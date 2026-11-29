@@ -41,11 +41,12 @@
 
   /* the grid: first letters down the side, last letters along the top, and a square for each song */
   #grid { display: grid; grid-template-columns: repeat(27, 1fr); gap: 2px; max-width: 720px; margin: 16px auto; scroll-margin-top: 8px; }
-  #grid button { aspect-ratio: 1; min-width: 0; padding: 0; font: inherit; cursor: pointer; }
-  .head { border: none; background: none; color: #444; font-size: 0.85rem; font-weight: 600; border-radius: 3px; }
+  /* square, but no shorter than the row labels, so narrow rows stay joined up rather than gapped */
+  #grid button { aspect-ratio: 1; min-width: 0; min-height: 1.05rem; padding: 0; font-family: inherit; cursor: pointer; }
+  .head { border: none; background: none; color: #444; font-size: 1rem; line-height: 1; border-radius: 3px; }
   .head:hover { background: #e8eef6; }
   .head[aria-pressed="true"] { background: #06c; color: #fff; }
-  .square { border: 1px solid #d8dbe0; border-radius: 3px; background: #f3f4f6; color: #b8bdc5; font-size: 0.62rem; line-height: 1; overflow: hidden; }
+  .square { border: 1px solid #d8dbe0; border-radius: 3px; background: #f3f4f6; color: #b8bdc5; font-size: 1rem; line-height: 1; overflow: hidden; }
   .square[aria-pressed="true"] { color: #fff; }
   .square:hover { border-color: #06c; background: #cfe0f4; }
   .square[aria-pressed="true"] { background: #06c; border-color: #06c; }
@@ -53,6 +54,7 @@
   @media (max-width: 600px) {
     #grid { gap: 1px; }
     .head { font-size: 0.7rem; }
+    #grid button { min-height: 0.8rem; }
     .square { border-radius: 2px; font-size: 0; } /* too small for the letters */
   }
 
