@@ -52,7 +52,26 @@
   #map-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 4px; }
   #map-footer .note { margin: 0; font-size: 0.85rem; }
   #legend { display: flex; gap: 10px; align-items: center; font-size: 0.85rem; color: #444; }
-  #legend[hidden] { display: none; }
+  #legend[hidden], #map-box[hidden], #map-footer[hidden], #solar-box[hidden] { display: none; }
+
+  /* the solar system: bodies to click (with a bigger invisible area around small ones), outlined in
+     orange when picked and faded when filtered out */
+  #solar-box { overflow-x: auto; border: 1px solid #ccd; background: #fbfbfd; }
+  #space { display: block; width: 100%; min-width: 720px; height: auto; aspect-ratio: 1000 / 220; }
+  #space .active { cursor: pointer; }
+  #space .hit { fill: transparent; }
+  #space .band { stroke: #e2e4ea; }
+  #space .band:hover { stroke: #fdae6b; }
+  #space .rings { fill: none; stroke: #c9b07a; stroke-width: 2; }
+  #space .tail { fill: #8fb7d9; opacity: 0.45; }
+  #space .trail { stroke: #999; stroke-width: 1; stroke-dasharray: 3 3; }
+  #space .label { font-size: 12px; fill: #555; }
+  #space .label:hover { fill: #06c; }
+  #space .label.picked { fill: #e0761a; font-weight: 600; }
+  #space .body :is(circle:not(.hit), path:not(.tail)) { stroke: transparent; stroke-width: 2.5; }
+  #space .body:hover :is(circle:not(.hit), path:not(.tail)) { stroke: #fdae6b; }
+  #space .body.picked :is(circle:not(.hit), path:not(.tail)) { stroke: #f28e2b; }
+  #space .body.dim { opacity: 0.2; }
   #legend span { display: flex; align-items: center; gap: 3px; }
   #legend i { display: inline-block; width: 12px; height: 12px; }
   #legend .level0 { background: #6baed6; } #legend .level1 { background: #3182bd; }
@@ -90,11 +109,13 @@
   .thumb .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #fff; text-shadow: 0 0 8px rgba(0, 0, 0, 0.7); opacity: 0.85; }
   .thumb:hover .play, .thumb:focus-visible .play { opacity: 1; color: #f28e2b; }
   iframe.thumb { cursor: auto; }
+  .thumb.missing { display: flex; align-items: center; justify-content: center; background: #eee; color: #888; font-size: 0.9rem; cursor: auto; }
   .info { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
   .title { font-size: 1.05rem; }
   .title a { color: inherit; font-weight: 600; }
   .artist { color: #555; }
   .where { font-size: 0.85rem; color: #666; }
+  .au { white-space: nowrap; }
   .link { font: inherit; padding: 0; border: none; background: none; color: #06c; cursor: pointer; text-align: left; }
   .link:hover { text-decoration: underline; }
   #empty { color: #666; }
@@ -106,7 +127,12 @@
   <div id="tabs" role="tablist" aria-label="Playlist"></div>
   <p class="intro" data-list="nations"><b>Independent Nations</b>: a playlist of mostly indie songs that namecheck countries. Also on <a href="https://music.apple.com/gb/playlist/independent-nations/pl.u-gxblM4RsMXrxb3" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/0KHMHACboVTnFnQbVtH2lc" target="_blank" rel="noopener">Spotify</a>.</p>
   <p class="intro" data-list="jazz" hidden><b>Jazz Countries</b>: a playlist of jazz tracks named after countries, including some historical ones (shown under their modern countries). Also on <a href="https://music.apple.com/gb/playlist/jazz-countries/pl.u-NpXmYAWspZbL4N" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/0BY3uGPo14ctfeJ9j53C06" target="_blank" rel="noopener">Spotify</a>.</p>
-  <div id="map-box">
+  <p class="intro" data-list="solar" hidden><b>Solar System</b>: a playlist of songs named after objects in the solar system, ordered by how far they get from the Sun. Also on <a href="https://music.apple.com/gb/playlist/solar-system/pl.u-KVXBY7VTmgB1L9" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/6GVI7VE3h1qIdGfD8Y69pY" target="_blank" rel="noopener">Spotify</a>.</p>
+  <div id="solar-box" data-list="solar" hidden>
+    <svg id="space" role="img" aria-label="The solar system, from the Sun outwards, with the songs' objects"></svg>
+  </div>
+  <p class="note" data-list="solar" hidden>Distances are on a log scale, and each object is placed by its furthest distance from the Sun. Click a planet, belt or Beyond for everything there (with any moons), or a moon, asteroid, dwarf planet or comet for just that.</p>
+  <div id="map-box" data-list="nations jazz">
     <svg id="map" role="img" aria-label="World map of the songs' countries"></svg>
     <div id="zoom">
       <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
@@ -114,13 +140,15 @@
       <button type="button" id="zoom-reset" title="Show the whole world" aria-label="Show the whole world">⟲</button>
     </div>
   </div>
-  <div id="map-footer">
+  <div id="map-footer" data-list="nations jazz">
     <div id="legend" data-list="jazz" hidden aria-label="Songs per country"></div>
     <p class="note">Click a country to show its songs; drag to move, Ctrl+scroll, double-click or pinch to zoom.</p>
   </div>
   <div id="filters">
-    <span class="label">Continent</span>
-    <div id="continents" class="chips"></div>
+    <span class="label" data-list="nations jazz">Continent</span>
+    <div id="continents" class="chips" data-list="nations jazz"></div>
+    <span class="label" data-list="solar" hidden>Type</span>
+    <div id="types" class="chips" data-list="solar" hidden></div>
     <label for="search">Search</label>
     <div><input id="search" type="search" placeholder="Country, song, artist…" autocomplete="off"></div>
   </div>

@@ -12,16 +12,26 @@
 // - src/countries/jazz.csv: the Jazz Countries playlist, likewise, but with a "Modern countries" column
 //   for songs named after historical countries (Abyssinia, Prussia): the modern countries they map to,
 //   separated by semicolons, and a "Continents" column to override their continents (Hawaii: OC)
-// Songs without a YouTube link are left out. Writes src/countries/data.json:
+// - src/countries/solar-system.csv: the Solar System playlist, songs named after objects in the solar
+//   system, ordered by how far they get from the Sun (aphelion), with each object's name, type (star,
+//   planet, dwarf, moon, asteroid, comet or spacecraft), region (the planet it's at or orbits, or
+//   asteroids, kuiper or beyond: see REGIONS in src/countries/filter.js), parent (the object a moon
+//   orbits), aphelion (its furthest distance from the Sun, in AU, to three significant figures: for a moon,
+//   its planet's plus its own furthest from the planet; ∞ for one leaving the solar system), then the song (cleaned up), the track as it is on Apple Music (title, artist, album, ISRC and
+//   ID) and the YouTube link
+// Songs without a YouTube link are left out (but kept in the Solar System, which shows every object).
+// Writes src/countries/data.json:
 // - lists: for each playlist, its songs in order, each with the country as named (name), the modern
 //   countries it maps to (countries: just the country itself, unless it's historical) and their flags
-//   and continents, and the song, artist, album and YouTube video ID
+//   and continents, and the song, artist, album and YouTube video ID; the Solar System's (solar) have
+//   the object, type, region, parent (if a moon) and aphelion (null for ∞) instead of the countries
 // - width, height, countries: the world map, with countries named as in countries.csv (see ALIASES)
 // The build fails on a modern country that isn't in countries.csv or on the map, or a link it can't read.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { parseCsv } from "./csv.mjs";
 import { worldMap } from "./world-map.mjs";
+import { REGIONS, TYPES } from "../src/countries/filter.js";
 
 const [topoPath] = process.argv.slice(2);
 if (!topoPath) {
@@ -90,9 +100,34 @@ for (const [list, file] of Object.entries(LISTS)) {
   if (unlinked) console.log(`${file}: ${unlinked} songs without a link left out`);
 }
 
+// the Solar System, from the Sun outwards
+lists.solar = [];
+{
+  const [header, ...rows] = parseCsv(await readFile(src("solar-system.csv"), "utf8")).filter((r) => r.some((s) => s.trim()));
+  const col = (r, name) => (r[header.indexOf(name)] ?? "").trim();
+  const order = Object.keys(REGIONS);
+  for (const r of rows) {
+    const [object, type, region, parent, aphelion, song, artist, album, link] = ["Object", "Type", "Region", "Parent", "Aphelion (AU)", "Song", "Artist", "Album", "YouTube link"].map((c) => col(r, c));
+    const where = `solar-system.csv: ${object}`;
+    if (!object || !song) throw new Error(`${where}: no object or song`);
+    if (!(type in TYPES)) throw new Error(`${where}: unknown type ${type}`);
+    if (!(region in REGIONS)) throw new Error(`${where}: unknown region ${region}`);
+    if ((type === "moon") !== Boolean(parent)) throw new Error(`${where}: a moon needs a parent, and only a moon`);
+    if (!/^(\d+(\.\d+)?|∞)$/.test(aphelion)) throw new Error(`${where}: bad aphelion ${aphelion}`);
+    const au = aphelion === "∞" ? Infinity : Number(aphelion);
+    const prev = lists.solar.at(-1);
+    if (prev && (order.indexOf(region) < order.indexOf(prev.region) || au < (prev.aphelion ?? Infinity))) throw new Error(`${where}: out of order`);
+    const id = link.match(/youtu(?:\.be\/|be\.com\/watch\?v=)([\w-]{11})\b/);
+    if (link && !id) throw new Error(`${where}: unrecognised YouTube link ${link}`);
+    lists.solar.push({ object, type, region, ...(parent && { parent }), aphelion: au === Infinity ? null : au, song, artist, album, video: id ? id[1] : null });
+  }
+  const objects = new Set(lists.solar.map((s) => s.object));
+  for (const s of lists.solar) if (s.parent && !objects.has(s.parent)) throw new Error(`solar-system.csv: ${s.object}: unknown parent ${s.parent}`);
+}
+
 const { width, height, countries } = worldMap(JSON.parse(await readFile(topoPath, "utf8")), { aliases: ALIASES, points: POINTS });
 const names = new Set(countries.map((c) => c.name));
-const missing = [...new Set(Object.values(lists).flat().flatMap((s) => s.countries).filter((c) => !names.has(c)))];
+const missing = [...new Set(Object.values(lists).flat().flatMap((s) => s.countries ?? []).filter((c) => !names.has(c)))];
 if (missing.length) {
   console.error(`Countries not on the map: ${missing.join(", ")} (add them to ALIASES or POINTS)`);
   process.exit(1);
