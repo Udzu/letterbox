@@ -20,7 +20,7 @@ export const CATEGORIES = [
     ["dates.html", "Dates"], ["dice.html", "Dice"], ["lsystems.html", "L-Systems"], ["numbers.html", "Numbers"]] },
   { page: "playlists.html", name: "Playlists", pages: [
     ["aatozz.html", "Aa to Zz"], ["chrismukkah.html", "Chrismukkah"], ["classical.html", "Classical"], ["countries.html", "Countries"],
-    ["lingtape.html", "Lingtape"], ["stage.html", "Stage"]] },
+    ["lgbt.html", "LGBT"], ["lingtape.html", "Lingtape"], ["stage.html", "Stage"]] },
 ];
 
 const SEPARATOR = " &nbsp;|&nbsp; ";

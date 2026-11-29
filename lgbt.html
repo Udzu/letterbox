@@ -1,0 +1,365 @@
+<!doctype html>
+<!-- Generated from src/lgbt/lgbt.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>LGBT</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+  }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #e8f5f2; box-shadow: 0 0 0 100vmax #e8f5f2, 0 1px 0 100vmax #bde0d8; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+  a { color: #06c; }
+  .intro { margin: 0 0 12px; }
+  .note { font-size: 0.9rem; color: #666; }
+
+  /* the timeline: a bar for each decade, with its number of songs, to click to choose it */
+  #timeline { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; align-items: end; height: 140px; padding-top: 4px; }
+  .decade { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; height: 100%; min-width: 0; padding: 0; font: inherit; border: none; background: none; cursor: pointer; }
+  .decade .n { font-size: 0.75rem; color: #555; text-align: center; }
+  .decade .bar { background: #6baed6; border-radius: 3px 3px 0 0; min-height: 2px; }
+  .decade:hover .bar { background: #fdae6b; }
+  .decade[aria-pressed="true"] .bar { background: #f28e2b; }
+  .decade[aria-pressed="true"] .n { color: #000; font-weight: 600; }
+  .decade.empty .bar { background: #e4e4e4; }
+  #decades { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; border-top: 1px solid #99a; }
+  #decades > span { font-size: 0.75rem; color: #444; text-align: center; padding-top: 2px; white-space: nowrap; }
+
+  /* the filters: a label column and rows of toggle chips */
+  #filters { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: baseline; margin: 16px 0; }
+  #filters > label, #filters > .label { font-weight: 600; font-size: 0.95rem; }
+  #filters > [hidden] { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+  .chip { font: inherit; font-size: 0.9rem; padding: 2px 9px; border: 1px solid #bbc; border-radius: 999px; background: #fff; cursor: pointer; }
+  .chip:hover { border-color: #06c; }
+  .chip[aria-pressed="true"] { background: #06c; border-color: #06c; color: #fff; }
+  .chip .count { color: #888; font-size: 0.8rem; }
+  .chip[aria-pressed="true"] .count { color: #cde; }
+  #search { width: 100%; max-width: 480px; box-sizing: border-box; padding: 6px 8px; font: inherit; }
+  @media (max-width: 600px) {
+    #filters { grid-template-columns: 1fr; gap: 4px; }
+    #filters > label, #filters > .label { margin-top: 6px; }
+  }
+
+  /* the results: a header with the count and playlist links, then a grid of song cards */
+  #results-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid #ccd; scroll-margin-top: 8px; }
+  #results-header button { font: inherit; font-size: 0.9rem; cursor: pointer; }
+  #play { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  #songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 8px; }
+  .song { display: flex; flex-direction: column; border: 1px solid #dde; border-radius: 6px; overflow: hidden; background: #fff; }
+  .thumb { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: none; background: #111; cursor: pointer; }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .thumb .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #fff; text-shadow: 0 0 8px rgba(0, 0, 0, 0.7); opacity: 0.85; }
+  .thumb:hover .play, .thumb:focus-visible .play { opacity: 1; color: #f28e2b; }
+  iframe.thumb { cursor: auto; }
+  .info { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .title { font-size: 1.05rem; }
+  .title a { color: inherit; font-weight: 600; }
+  .artist { color: #555; }
+  .about { font-size: 0.85rem; color: #666; }
+  .link { font: inherit; padding: 0; border: none; background: none; color: #06c; cursor: pointer; text-align: left; }
+  .link:hover { text-decoration: underline; }
+  .flag { font: inherit; padding: 0; border: none; background: none; cursor: pointer; }
+  .language { font-size: 0.8rem; color: #666; }
+  .thumb.missing { display: flex; align-items: center; justify-content: center; background: #eee; color: #888; font-size: 0.9rem; cursor: auto; }
+  #empty { color: #666; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html" style="font-weight: bold">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="aatozz.html">Aa to Zz</a>&nbsp;· <a href="chrismukkah.html">Chrismukkah</a>&nbsp;· <a href="classical.html">Classical</a>&nbsp;· <a href="countries.html">Countries</a>&nbsp;· <b>LGBT</b>&nbsp;· <a href="lingtape.html">Lingtape</a>&nbsp;· <a href="stage.html">Stage</a></div></nav>
+<main>
+  <p class="intro"><b>Queer Old Songs</b>: a playlist of openly queer songs from the 1920s to the 1980s, either in lyrics or performance. Also on <a href="https://music.apple.com/gb/playlist/queer-old-songs/pl.u-xlyNJMNtp0VoJG" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/26BwDyhNejY3tW9cQOu0gC" target="_blank" rel="noopener">Spotify</a>.</p>
+  <p class="intro note">The playlist is focused on songs and recordings whose queerness was open, rather than coded or adopted later as queer anthems. That said, it does include some unintentionally queer recordings from the 1920s–30s of songs sung by singers not of the intended gender with the pronouns unchanged, a result of overly strict music publishers.</p>
+  <div id="timeline" role="group" aria-label="Songs per decade"></div>
+  <div id="decades" aria-hidden="true"></div>
+  <p class="note">Songs per decade. Click a decade to choose it (and then a year, if you like).</p>
+  <div id="filters">
+    <span class="label" id="years-label">Year</span>
+    <div id="years-row"><div id="years" class="chips"></div></div>
+    <span class="label">Language</span>
+    <div id="languages" class="chips"></div>
+    <span class="label">Most songs</span>
+    <div id="artists" class="chips"></div>
+    <label for="search">Search</label>
+    <div><input id="search" type="search" placeholder="Song, artist, year…" autocomplete="off"></div>
+  </div>
+  <div id="results-header">
+    <span id="summary"></span>
+    <button type="button" id="clear" hidden>Clear filters</button>
+    <button type="button" id="random" title="Play a random song from these">Random song</button>
+    <span id="play"></span>
+  </div>
+  <p id="empty" hidden>No songs match these filters.</p>
+  <div id="songs"></div>
+</main>
+<script>
+(() => {
+  // src/lgbt/data.json
+  var data_default = { lists: { queer: [{ year: 1920, language: "German", song: "Das Lila Lied", artist: "Marek Weber", video: "rP3bRfGfUdk" }, { year: 1925, language: "English", song: "If You Knew Susie Like I Know Susie", artist: "Ella Shields", video: "Iwjr7X7vnTM" }, { year: 1926, language: "English", song: "Masculine Women! Feminine Men!", artist: "Irving Kaufman", video: "_0VRfInvY7Y" }, { year: 1927, language: "English", song: "The Man I Love", artist: "Sam Lanin and His Orchestra", video: "DI0pKgYsnqQ" }, { year: 1927, language: "English", song: "It All Belongs to Me", artist: "Ruth Etting", video: "HJijnGDrQbw" }, { year: 1927, language: "German", song: "Was hast du f\xFCr Gef\xFChle, Moritz", artist: "Paul O'Montis", video: "nS0OQuxA9K8" }, { year: 1928, language: "English", song: "Prove It On Me Blues", artist: "Ma Rainey", video: "srSLnF8xcj8" }, { year: 1928, language: "English", song: "Say I Do It", artist: "Sloppy Henry", video: "LtX62EwTlhA" }, { year: 1928, language: "German", song: "Wenn die beste Freundin", artist: "Marlene Dietrich", video: "dA3tpzcW_Do" }, { year: 1929, language: "English", song: "My Daddy Rocks Me With One Steady Roll", artist: 'Frankie "Half-Pint" Jaxon', video: "ZjHBVCkvo9A" }, { year: 1929, language: "English", song: "I Must Have That Man", artist: "Jack Hylton", video: "R2rfmcBfkyw" }, { year: 1929, language: "English", song: "He's So Unusual", artist: "Fred Rich", video: "NshKneOmSzE" }, { year: 1929, language: "English", song: "He\u2019s A Good Man to Have Around", artist: "Dick Cherwin", video: "r2uVVJTCeOs" }, { year: 1929, language: "English", song: "Am I Blue?", artist: "The Travelers", video: "GRCi1nHvHpA" }, { year: 1929, language: "French", song: "Henri, pourquoi n'aimes-tu pas les femmes?", artist: "Dranem", video: "VNw3F0IfClY" }, { year: 1930, language: "English", song: "He's My Secret Passion", artist: "Danny Yates & His Orchestra", video: "V_d8XEeq_BE" }, { year: 1930, language: "English", song: "He's My Kind of a Man", artist: "The Flamingo Melodians", video: "ccP3XrjW0ns" }, { year: 1930, language: "English", song: "Freakish Man Blues", artist: "George Hannah", video: "fKVELeQYeGs" }, { year: 1930, language: "English", song: "The Boy in the Boat", artist: "George Hannah", video: "pVtyq7_uXtQ" }, { year: 1931, language: "English", song: "If I Had A Girl Like You", artist: "Gwen Farrar", video: "qsRs4krp4e0" }, { year: 1932, language: "English", song: "Mad About The Boy", artist: "No\xEBl Coward", video: "9t7s1LhWWXU" }, { year: 1932, language: "English", song: "Oh Peter (You're So Nice)", artist: "Billy Banks & His Orchestra", video: "_cUmyR16DOo" }, { year: 1934, language: "English", song: "Sissy Man Blues", artist: "Kokomo Arnold", video: "7_fWkmyknW4" }, { year: 1935, language: "English", song: "B.D. Woman's Blues", artist: "Lucille Bogan", video: "8rfFn9taDRg" }, { year: 1936, language: "English", song: "Two Old Maids in a Folding Bed", artist: "Monette Moore", video: "jHlw2XRaCls" }, { year: 1938, language: "English", song: "Sissy Blues (with The Jazz Wizards)", artist: "Louis Powell", video: "tEXYgD_rN5U" }, { year: 1939, language: "English", song: "I've Been to a Marvellous Party", artist: "Beatrice Lillie", video: "qFMC15g2VW0" }, { year: 1949, language: "English", song: "I\u2019m Just Wild About Harry", artist: "Al Jolson", video: "MRKXu0Prsxk" }, { year: 1953, language: "English", song: "Queer Things", artist: "Ruth Wallis", video: "NkoG4-gA_dE" }, { year: 1959, language: "English", song: "Frances and her Friends", artist: "Frances Faye", video: "FvvMu8tm_CA" }, { year: 1960, language: "Italian", song: "Coccinella", artist: "Ghigo", video: "rXsvmz9GgWY" }, { year: 1961, language: "Spanish", song: "Macorina", artist: "Chavela Vargas", video: "7_9mIMN8u74" }, { year: 1962, language: "English", song: "Any Other Way", artist: "Jackie Shane", video: "otv0XZaXY1c" }, { year: 1962, language: "English", song: "Lover Man", artist: "Love Is A Drag", video: "6I1vGk3QleM" }, { year: 1962, language: "English", song: "My Man", artist: "Love Is A Drag", video: "IHezVoZVMK0" }, { year: 1963, language: "French", song: "Chercher La Femme", artist: "Coccinelle", video: "ZBVB6XHafFg" }, { year: 1964, language: "English", song: "Happiness Is a Thing Called Joe", artist: "Troy Walker", video: "qE6xPzs_cMM" }, { year: 1965, language: "English", song: "To Try for the Sun", artist: "Donovan", video: "IYtfaALPeHw" }, { year: 1966, language: "English", song: "Do You Come Here Often?", artist: "The Tornados", video: "PlKwvD7tkvA" }, { year: 1966, language: "English", song: "The Boy from ...", artist: "Linda Lavin", video: "bl5TMBf9ut4" }, { year: 1966, language: "English", song: "I'm a Boy", artist: "The Who", video: "qVneYpP5lX0" }, { year: 1966, language: "English", song: "Two Ladies", artist: "Cabaret", video: "liP7BKcHwsw" }, { year: 1967, language: "Italian", song: "Uno Strano Ragazzo", artist: "Gian Pieretti", video: "OKDa1cGkexY" }, { year: 1968, language: "English", song: "Emmie", artist: "Laura Nyro", video: "5hGdqJ6iDZM" }, { year: 1968, language: "English", song: "Triad", artist: "Jefferson Airplane", video: "jouh79Jjj2w" }, { year: 1969, language: "English", song: "Candy Says", artist: "The Velvet Underground", video: "O4rbTBKRedE" }, { year: 1969, language: "English", song: "Get Back", artist: "The Beatles", video: "IKJqecxswCA" }, { year: 1970, language: "English", song: "Lola", artist: "The Kinks", video: "SJPCeUAV23I" }, { year: 1970, language: "English", song: "Badge", artist: "Fanny", video: "t1vpIJwxGKY" }, { year: 1970, language: "French", song: "Comprend qui peut", artist: "Boby Lapointe", video: "liMJhk46QHM" }, { year: 1971, language: "English", song: "Hey Willy", artist: "The Hollies", video: "ybgHHTiL19c" }, { year: 1971, language: "English", song: "Queen Bitch", artist: "David Bowie", video: "2_ayFz62eYE" }, { year: 1971, language: "English", song: "Desiree", artist: "Laura Nyro & LaBelle", video: "flQ6rreJOGY" }, { year: 1972, language: "English", song: "Closet Queen", artist: "Harrison Kennedy", video: "hlw1-1ck7bg" }, { year: 1972, language: "French", song: "Comme ils disent", artist: "Charles Aznavour", video: "BURp0SNj_Vo" }, { year: 1972, language: "English", song: "John, I'm Only Dancing", artist: "David Bowie", video: "bAYtcQNmpkg" }, { year: 1972, language: "English", song: "Walk on the Wild Side", artist: "Lou Reed", video: "Qu6F-mMAQhk" }, { year: 1972, language: "English", song: "All the Young Dudes", artist: "David Bowie", video: "umMIvPJnS8o" }, { year: 1972, language: "English", song: "Fool Me A Good Night", artist: "Labi Siffre", video: "3xamyxi7vnA" }, { year: 1973, language: "English", song: "A Woman's Love", artist: "Alix Dobkin", video: "7PYh7BANmt8" }, { year: 1973, language: "English", song: "The Lesbian Power Authority", artist: "Alix Dobkin", video: "ddT1FFMA9Wk" }, { year: 1973, language: "English", song: "All the Girls Love Alice", artist: "Elton John", video: "hQBoetp2GRQ" }, { year: 1973, language: "English", song: "I'm a Man", artist: "Jobriath", video: "D0Yd6YfH4Xk" }, { year: 1973, language: "English", song: "Sweet Transvestite", artist: "Tim Curry", video: "csI2Q6A4iLE" }, { year: 1973, language: "English", song: "Lookin' For A Boy Tonight", artist: "Chris Robison", video: "SLx_kIlsi40" }, { year: 1973, language: "English", song: "Evil & Lusty", artist: "Mike Cohen", video: "aW_bFswx7po" }, { year: 1973, language: "English", song: "The One", artist: "Paul Wagner", video: "z46_8I3ClIQ" }, { year: 1973, language: "English", song: "Straight White Patterns", artist: "Lavender Country", video: "UzcORMGbhP0" }, { year: 1974, language: "English", song: "Out", artist: "Steven Grossman", video: "V7Kk3VasDhY" }, { year: 1974, language: "English", song: "Ac-DC", artist: "Sweet", video: "0DjdGY3btVs" }, { year: 1974, language: "English", song: "Toorak Cowboy", artist: "Skyhooks", video: "E03HpnmoyZ0" }, { year: 1974, language: "English", song: "I'm Gay", artist: "Let My People Come", video: "BizU5EPVksg" }, { year: 1974, language: "English", song: "Rebel Rebel", artist: "David Bowie", video: "8jxhpOYNcDY" }, { year: 1974, language: "English", song: "I'll Be Your Man", artist: "Chris Robison", video: "U20KdIPv0UE" }, { year: 1975, language: "English", song: "Gloria", artist: "Patti Smith", video: "bXXQNtsBXYU" }, { year: 1975, language: "German", song: "Wir sind die homosexuellen Frauen", artist: "Flying Lesbians", video: "knXLFA3BODQ" }, { year: 1975, language: "English", song: "Sweet Woman", artist: "Cris Williamson", video: "RKrgIM8HGt8" }, { year: 1975, language: "English", song: "Ain't Nobody Straight In L.A.", artist: "The Miracles", video: "j6gYwBvSf1g" }, { year: 1975, language: "English", song: "Leather", artist: "Smokey", video: "VKpPL_KLTW4" }, { year: 1975, language: "English", song: "Strong Love", artist: "Smokey", video: "jm3EvWRwU0g" }, { year: 1975, language: "Danish", song: "B\xF8sse", artist: "Bent Jacobsen", video: "lXaAPu4KgQw" }, { year: 1975, language: "Danish", song: "Hvordan kan du vide", artist: "Bent Jacobsen", video: "bBuPk9TFfM8" }, { year: 1976, language: "English", song: "Could I Leave You?", artist: "David Kernan", video: "bJpoilRyc0k" }, { year: 1976, language: "English", song: "I Like It Both Ways", artist: "Supernaut", video: "wAGsC3kLB_c" }, { year: 1976, language: "English", song: "The Killing of Georgie, Pts. 1 & 2", artist: "Rod Stewart", video: "UtCg0fcdIbE" }, { year: 1976, language: "English", song: "53rd & 3rd", artist: "Ramones", video: "jJ_q5Zu3LSg" }, { year: 1976, language: "Italian", song: "Pierre", artist: "Pooh", video: "laY09ElUp6s" }, { year: 1976, language: "Spanish", song: "Lib\xE9rate", artist: 'Rafael Conde "El Titi"', video: "hoApmhkbXL4" }, { year: 1977, language: "English", song: "I Was Born This Way", artist: "Carl Bean", video: "6ImA5V-1T8g" }, { year: 1977, language: "English", song: "Under One Roof", artist: "The Rubettes", video: "_Edh0WusVC8" }, { year: 1977, language: "Dutch", song: "Luister, Anita", artist: "Zangeres Zonder Naam", video: "oUAwUMbVD4k" }, { year: 1977, language: "French", song: "D\xE9r\xE9gl\xE9e", artist: "Marie France", video: "hbipEf5Q6WE" }, { year: 1977, language: "English", song: "Dreamboy", artist: "Robert Campbell", video: "IfopqxN1G28" }, { year: 1978, language: "English", song: "Glad To Be Gay", artist: "Tom Robinson Band", video: "-ShU5UPQ7Cs" }, { year: 1978, language: "English", song: "Jet Boy Jet Girl", artist: "Elton Motello", video: "G_2DDnj59Fo" }, { year: 1978, language: "English", song: "Kashka from Baghdad", artist: "Kate Bush", video: "2Y3F9touimg" }, { year: 1978, language: "English", song: "Big Dipper", artist: "Elton John", video: "zwmILs83wwM" }, { year: 1978, language: "English", song: "Cherry Poppin'", artist: "Mitch Ryder", video: "aC4W4SO2ukI" }, { year: 1978, language: "English", song: "Taking My Baby Up Town", artist: "Joan Armatrading", video: "MGLZDimtDw8" }, { year: 1978, language: "English", song: "Long Hot Summer", artist: "Tom Robinson Band", video: "U4XlyYUc92A" }, { year: 1978, language: "English", song: "You Make Me Feel (Mighty Real)", artist: "Sylvester", video: "MChQ721BxiM" }, { year: 1978, language: "English", song: "Man Enough to Be a Woman", artist: "Wayne County", video: "7IRbYeUgeOI" }, { year: 1978, language: "English", song: "Out of the Wardrobe", artist: "The Kinks", video: "qDOMw2EQvSY" }, { year: 1978, language: "Italian", song: "Luca", artist: "Raffaella Carr\xE0", video: "taX4MZauh0g" }, { year: 1978, language: "Italian", song: "Andrea", artist: "Fabrizio De Andr\xE9", video: "2ljyUQvCQDA" }, { year: 1978, language: "Spanish", song: "Tu Me Preguntaste", artist: "Betty Missiego", video: "xGLnW2aJ8g4" }, { year: 1978, language: "Portuguese", song: "Androginismo", artist: "Os Alm\xF4ndegas", video: "SXBMWue7Uig" }, { year: 1978, language: "English", song: "Imagine My Surprise", artist: "Holly Near", video: "KCGhLXaScBk" }, { year: 1978, language: "English", song: "Singing for Our Lives", artist: "Holly Near", video: "RwBwJ4W2IGs" }, { year: 1978, language: "English", song: "Muscleboys", artist: "Mumps", video: "YetuIDLDBTA" }, { year: 1978, language: "English", song: "Hot Magazine", artist: "Buena Vista", video: "J2XqbmWPu48" }, { year: 1979, language: "English", song: "Gay Spirit", artist: "Charlie Murphy", video: "e4vmHQdy2I8" }, { year: 1979, language: "Portuguese", song: "Cheirando a Amor", artist: "Angela Ro Ro", video: "a48tafZ3URA" }, { year: 1979, language: "English", song: "Asexual", artist: "Billy Clone and the Same", video: "G1KEBvHArp4" }, { year: 1979, language: "English", song: "Thank You Anita", artist: "Charlie King", video: "jYnBwdUZtIw" }, { year: 1979, language: "English", song: "Bobby Brown (Goes Down)", artist: "Frank Zappa", video: "ebngqGMj2Dk" }, { year: 1979, language: "English", song: "Whizzer Going Down", artist: "In Trousers", video: "aJrm3jW6_Vw" }, { year: 1980, language: "English", song: "I'm Coming Out", artist: "Diana Ross", video: "E2muOFNlvVk" }, { year: 1980, language: "Serbian", song: "Retko Te Vi\u0111am Sa Devojkama", artist: "Idoli", video: "jnGcGovRIaE" }, { year: 1980, language: "English", song: "Les Boys", artist: "Dire Straits", video: "eJqAwJCsKA0" }, { year: 1980, language: "English", song: "Rough Boys", artist: "Pete Townshend", video: "buuIl65pyzM" }, { year: 1980, language: "English", song: "Raw Deal", artist: "Judas Priest", video: "xAgJe7TTG8U" }, { year: 1980, language: "English", song: "High School Confidential", artist: "Rough Trade", video: "4fq7J8gqNJk" }, { year: 1980, language: "Italian", song: "Onda gay", artist: "Renato Zero", video: "AIbQArTo7ug" }, { year: 1980, language: "Italian", song: "Polisex", artist: "Ivan Cattaneo", video: "niHkycNJhDc" }, { year: 1980, language: "German", song: "Samen Im Darm", artist: "Cretins", video: "r0VT9LMX-uE" }, { year: 1981, language: "English", song: "Elton's Song", artist: "Elton John", video: "Nb72eVjzqXI" }, { year: 1981, language: "English", song: "Homosapien", artist: "Pete Shelley", video: "GSrGvjTuNRI" }, { year: 1981, language: "English", song: "Johnny Are You Queer", artist: "Josie Cotton", video: "pESE3VdoeYQ" }, { year: 1981, language: "English", song: "Crimson and Clover", artist: "Joan Jett & The Blackhearts", video: "ikdD7PmeKcQ" }, { year: 1981, language: "English", song: "The Games I Play", artist: "March of the Falsettos", video: "TficLhDCtz4" }, { year: 1981, language: "English", song: "It's Okay", artist: "Blackberri", video: "bvRYIYgwEcY" }, { year: 1982, language: "Croatian", song: "Moja Prijateljica", artist: "Xenia", video: "wQvOF63s3pE" }, { year: 1982, language: "Spanish", song: "Puerto Pollensa", artist: "Marilina Ross", video: "GtEwuYdmCqc" }, { year: 1982, language: "English", song: "Dead Cops / America's So Straight", artist: "MDC", video: "15BeBxIFjnI" }, { year: 1982, language: "English", song: "My Family Is A Little Weird", artist: "MDC", video: "l5EQDJDfOKQ" }, { year: 1983, language: "English", song: "Relax", artist: "Frankie Goes to Hollywood", video: "pJ2L1dh-dSo" }, { year: 1983, language: "English", song: "I Am What I Am", artist: "Gloria Gaynor", video: "vSGNhZOGxE8" }, { year: 1983, language: "English", song: "A Girl Called Johnny", artist: "The Waterboys", video: "9LwzUWQsqHI" }, { year: 1984, language: "English", song: "Smalltown Boy", artist: "Bronski Beat", video: "oxxAd89zy3Q" }, { year: 1984, language: "English", song: "Why?", artist: "Bronski Beat", video: "mx1ntCeYDwc" }, { year: 1984, language: "English", song: "Need a Man Blues", artist: "Bronski Beat", video: "u2ARijigKls" }, { year: 1984, language: "Finnish", song: "Poikarakkaus", artist: "Esa Saarinen", video: "FcXj1fcWjAo" }, { year: 1984, language: "English", song: "The Prince Charming Tango", artist: "Romanovsky & Phillips", video: "u2VBcmDHBSw" }, { year: 1984, language: "English", song: "Closet Case", artist: "Romanovsky & Phillips", video: "3yYsXyyjMcc" }, { year: 1984, language: "English", song: "Androgynous", artist: "The Replacements", video: "E3dFmNolsPA" }, { year: 1984, language: "English", song: "He's So Gay", artist: "Frank Zappa", video: "UWrh7atNYqc" }, { year: 1984, language: "English", song: "You Think You're a Man", artist: "Divine", video: "BjByDJF11Ps" }, { year: 1984, language: "English", song: "I Would Die 4 U", artist: "Prince & The Revolution", video: "iGCIdHrRXW0" }, { year: 1984, language: "Portuguese", song: "Can\xE7\xE3o de Engate", artist: "Ant\xF3nio Varia\xE7\xF5es", video: "iBOJBkno890" }, { year: 1985, language: "English", song: "One O' The Girls", artist: "Phranc", video: "HjJEcaBj-lM" }, { year: 1985, language: "French", song: "3e sexe", artist: "Indochine", video: "nilTojT5YXY" }, { year: 1985, language: "French", song: "Canary Bay", artist: "Indochine", video: "hMQv0yXvvpc" }, { year: 1985, language: "Slovene", song: "No\u010Dne \u0161etnje", artist: "Borghesia", video: "9bjqiKcoik0" }, { year: 1985, language: "Danish", song: "Hils din mor", artist: "Anne Linnet & Marquis de Sade", video: "ek5uFsH2Rek" }, { year: 1986, language: "English", song: "What Kind of Self Respecting Faggot am I", artist: "Romanovsky & Phillips", video: "aOcdXbTLUJI" }, { year: 1986, language: "English", song: "Homophobia", artist: "Romanovsky & Phillips", video: "Gftu5whoVqQ" }, { year: 1986, language: "English", song: "He Wasn't Talking to Me", artist: "Romanovsky & Phillips", video: "hpy_gUH4-7c" }, { year: 1987, language: "French", song: "Sans contrefa\xE7on", artist: "Myl\xE8ne Farmer", video: "61McmKvh9PM" }, { year: 1987, language: "English", song: "Obituary", artist: "Ten Percent Revue", video: "TKodTT50eRk" }, { year: 1988, language: "English", song: "Tweeter And The Monkey Man", artist: "The Traveling Wilburys", video: "G3MCMhC8FuQ" }, { year: 1988, language: "English", song: "Straightening Up the House", artist: "Romanovsky & Phillips", video: "SFP6Ca-jgVY" }, { year: 1988, language: "English", song: "Living With AIDS", artist: "Romanovsky & Phillips", video: "LWR2dgpKj2A" }, { year: 1988, language: "Yiddish", song: "Ale Brider", artist: "The Klezmatics", video: "NGphTRwA9L8" }, { year: 1988, language: "Turkish", song: "Geceler", artist: "B\xFClent Ersoy", video: "XifviIMMTmE" }, { year: 1988, language: "Spanish", song: "Mujer Contra Mujer", artist: "Mecano", video: "Y2sdPDVwfj8" }, { year: 1988, language: "Spanish", song: "Manuel Raquel", artist: "Tam Tam Go!", video: "xoMTCAx4VDM" }, { year: 1989, language: "Spanish", song: "El Gran Var\xF3n", artist: "Willie Col\xF3n", video: "US0GbUpQ9VU" }, { year: 1989, language: "Bosnian", song: "Javi mi", artist: "Zabranjeno pu\u0161enje", video: "m9cDdAS6vDw" }, { year: 1989, language: "English", song: "Under Clery's Clock", artist: "The Radiators (From Space)", video: "VlPtPzaOZ1s" }, { year: 1989, language: "English", song: "Angels, Punks and Raging Queens", artist: "Elegies for Angels, Punks and Raging Queens", video: "NSpfJiRu3co" }, { year: 1989, language: "English", song: "My Brother Lived In San Francisco", artist: "Elegies for Angels, Punks and Raging Queens", video: "ezCYYj5ylM8" }, { year: 1989, language: "English", song: "Read My Lips (Enough Is Enough)", artist: "Jimmy Somerville", video: "OB57YBVyOLY" }] }, flags: { English: "\u{1F1FA}\u{1F1F8}", Bosnian: "\u{1F1E7}\u{1F1E6}", Croatian: "\u{1F1ED}\u{1F1F7}", Danish: "\u{1F1E9}\u{1F1F0}", Dutch: "\u{1F1F3}\u{1F1F1}", Finnish: "\u{1F1EB}\u{1F1EE}", French: "\u{1F1EB}\u{1F1F7}", German: "\u{1F1E9}\u{1F1EA}", Italian: "\u{1F1EE}\u{1F1F9}", Portuguese: "\u{1F1F5}\u{1F1F9}", Serbian: "\u{1F1F7}\u{1F1F8}", Slovene: "\u{1F1F8}\u{1F1EE}", Spanish: "\u{1F1EA}\u{1F1F8}", Turkish: "\u{1F1F9}\u{1F1F7}" } };
+
+  // src/lgbt/filter.js
+  var KEYS = ["decade", "year", "language", "artist", "q"];
+  var decade = (year) => `${Math.floor(year / 10) * 10}s`;
+  var fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  var searchText = (song) => fold([song.song, song.artist, String(song.year)].join("\n"));
+  function matches(song, selection2, skip = null) {
+    const { language, artist, q } = selection2;
+    if (selection2.decade && skip !== "decade" && decade(song.year) !== selection2.decade) return false;
+    if (selection2.year && skip !== "decade" && skip !== "year" && String(song.year) !== selection2.year) return false;
+    if (language && skip !== "language" && song.language !== language) return false;
+    if (artist && skip !== "artist" && song.artist !== artist) return false;
+    if (q && skip !== "q") {
+      const text = searchText(song);
+      if (!fold(q).split(/\s+/).filter(Boolean).every((word) => text.includes(word))) return false;
+    }
+    return true;
+  }
+  var filterSongs = (songs2, selection2) => songs2.filter((song) => matches(song, selection2));
+  var VALUES = {
+    decade: (song) => [decade(song.year)],
+    year: (song) => [String(song.year)],
+    language: (song) => [song.language],
+    artist: (song) => [song.artist]
+  };
+  function counts(songs2, selection2, facet) {
+    const result = /* @__PURE__ */ new Map();
+    for (const song of songs2) {
+      if (!matches(song, selection2, facet)) continue;
+      for (const value of VALUES[facet](song)) result.set(value, (result.get(value) ?? 0) + 1);
+    }
+    return result;
+  }
+  function toHash(selection2) {
+    const params = new URLSearchParams();
+    for (const key of KEYS) if (selection2[key]) params.set(key, selection2[key]);
+    const s = params.toString();
+    return s ? `#${s}` : "";
+  }
+  function fromHash(hash) {
+    const params = new URLSearchParams(hash.replace(/^#/, ""));
+    const selection2 = {};
+    for (const key of KEYS) selection2[key] = params.get(key) || null;
+    if (selection2.decade && !/^\d{3}0s$/.test(selection2.decade)) selection2.decade = null;
+    if (selection2.year && !(/^\d{4}$/.test(selection2.year) && decade(Number(selection2.year)) === selection2.decade)) selection2.year = null;
+    return selection2;
+  }
+
+  // src/shared/songs.js
+  var el = (tag, props = {}, ...children) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...children.filter((c) => c != null && c !== false));
+    return e;
+  };
+  var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  var PLAYLIST_LIMIT = 50;
+  function playlistLinks(videos) {
+    const links = [];
+    for (let i = 0; i < videos.length; i += PLAYLIST_LIMIT) {
+      const chunk = videos.slice(i, i + PLAYLIST_LIMIT);
+      links.push({ from: i + 1, to: i + chunk.length, url: `https://www.youtube.com/watch_videos?video_ids=${chunk.join(",")}` });
+    }
+    return links;
+  }
+  function playLinks(videos) {
+    const links = playlistLinks(videos);
+    return links.map(({ from, to, url }, i) => el(
+      "a",
+      { href: url, target: "_blank", rel: "noopener", className: "play-link" },
+      links.length === 1 ? "\u25B6 Play on YouTube" : `${i ? "" : "\u25B6 Play on YouTube: "}${from}\u2013${to}`
+    ));
+  }
+  function createPlayer({ missing = () => el("div", { className: "thumb missing" }, "Not on YouTube") } = {}) {
+    let playing = null;
+    function thumbnail2(song) {
+      if (!song.video) return missing(song);
+      const button = el(
+        "button",
+        { type: "button", className: "thumb", title: `Play ${song.song}`, onclick: () => play(button.closest(".song")) },
+        el("img", { src: `https://i.ytimg.com/vi/${song.video}/mqdefault.jpg`, alt: "", loading: "lazy" }),
+        el("span", { className: "play", ariaHidden: "true" }, "\u25B6")
+      );
+      return button;
+    }
+    function play(card2) {
+      if (playing && playing !== card2) stop(playing);
+      playing = card2;
+      const song = card2.song;
+      card2.querySelector(".thumb").replaceWith(el("iframe", {
+        className: "thumb",
+        src: `https://www.youtube-nocookie.com/embed/${song.video}?autoplay=1&rel=0`,
+        title: `${song.song} by ${song.artist}`,
+        allow: "autoplay; encrypted-media; picture-in-picture; fullscreen",
+        allowFullscreen: true
+      }));
+    }
+    function stop(card2) {
+      card2.querySelector(".thumb").replaceWith(thumbnail2(card2.song));
+      if (playing === card2) playing = null;
+    }
+    function playRandom2(cards2) {
+      const playable = cards2.filter((c) => c.song.video);
+      if (!playable.length) return;
+      const card2 = playable[Math.floor(Math.random() * playable.length)];
+      card2.scrollIntoView({ block: "center", behavior: "smooth" });
+      play(card2);
+    }
+    return { thumbnail: thumbnail2, play, playRandom: playRandom2 };
+  }
+  function showCards(list, wanted) {
+    const keep = new Set(wanted);
+    for (const c of [...list.children]) if (!keep.has(c)) c.remove();
+    let next = list.firstElementChild;
+    for (const c of wanted) {
+      if (c === next) next = next.nextElementSibling;
+      else list.insertBefore(c, next);
+    }
+  }
+
+  // src/lgbt/page.js
+  var $ = (id) => document.getElementById(id);
+  var { flags } = data_default;
+  var flagged = (name) => flags[name] ? `${flags[name]} ${name}` : name;
+  var selection = fromHash(location.hash);
+  var songs = data_default.lists.queer;
+  function select(changes) {
+    if ("decade" in changes && !("year" in changes)) changes = { ...changes, year: null };
+    selection = { ...selection, ...changes };
+    history.replaceState(null, "", toHash(selection) || location.pathname + location.search);
+    render();
+  }
+  var firstDecade = Math.floor(Math.min(...songs.map((s) => s.year)) / 10) * 10;
+  var lastDecade = Math.floor(Math.max(...songs.map((s) => s.year)) / 10) * 10;
+  var DECADES = [];
+  for (let d = firstDecade; d <= lastDecade; d += 10) DECADES.push(`${d}s`);
+  $("decades").append(...DECADES.map((d) => el("span", {}, d)));
+  function renderTimeline() {
+    const n = counts(songs, selection, "decade");
+    const max = Math.max(1, ...n.values());
+    $("timeline").replaceChildren(...DECADES.map((d) => {
+      const count = n.get(d) ?? 0;
+      return el("button", {
+        type: "button",
+        className: `decade${count ? "" : " empty"}`,
+        ariaPressed: String(d === selection.decade),
+        title: `${d}: ${plural(count, "song")}`,
+        ariaLabel: `${d}: ${plural(count, "song")}`,
+        onclick: () => select({ decade: d === selection.decade ? null : d })
+      }, el("span", { className: "n" }, count ? String(count) : ""), el("span", { className: "bar", style: `height: ${count / max * 100}%` }));
+    }));
+  }
+  function chips(container, entries, selected, onClick) {
+    container.replaceChildren(...entries.filter(([value, , n]) => n || value === selected).map(([value, label, n]) => el(
+      "button",
+      { type: "button", className: "chip", ariaPressed: String(value === selected), onclick: () => onClick(value === selected ? null : value) },
+      label,
+      " ",
+      el("span", { className: "count" }, String(n))
+    )));
+  }
+  var byCount = (map, first = null) => [...map].sort((a, b) => (b[0] === first) - (a[0] === first) || b[1] - a[1] || a[0].localeCompare(b[0]));
+  var search = $("search");
+  search.value = selection.q ?? "";
+  search.addEventListener("input", () => select({ q: search.value.trim() || null }));
+  $("clear").addEventListener("click", () => {
+    search.value = "";
+    select(Object.fromEntries(KEYS.map((k) => [k, null])));
+  });
+  window.addEventListener("hashchange", () => {
+    selection = fromHash(location.hash);
+    search.value = selection.q ?? "";
+    render();
+  });
+  var { thumbnail, playRandom } = createPlayer();
+  var setFilter = (changes) => {
+    select(changes);
+    $("results-header").scrollIntoView({ block: "start" });
+  };
+  var filterLink = (text, changes, title) => el("button", { type: "button", className: "link", title, onclick: () => setFilter(changes) }, text);
+  var languageLink = (language) => el("button", {
+    type: "button",
+    className: flags[language] ? "flag" : "link language",
+    title: `${language}: show these songs`,
+    ariaLabel: `${language}: show these songs`,
+    onclick: () => setFilter({ language })
+  }, flags[language] ?? language);
+  var cards = /* @__PURE__ */ new Map();
+  function card(song) {
+    if (cards.has(song)) return cards.get(song);
+    const c = el(
+      "article",
+      { className: "song" },
+      thumbnail(song),
+      el(
+        "div",
+        { className: "info" },
+        el(
+          "div",
+          { className: "title" },
+          song.video ? el("a", { href: `https://youtu.be/${song.video}`, target: "_blank", rel: "noopener" }, song.song) : song.song,
+          song.language !== "English" && " ",
+          song.language !== "English" && languageLink(song.language)
+        ),
+        el(
+          "div",
+          { className: "about" },
+          filterLink(song.artist, { artist: song.artist }, "Show this artist's songs"),
+          " \xB7 ",
+          filterLink(String(song.year), { decade: decade(song.year), year: String(song.year) }, `Show songs from ${song.year}`)
+        )
+      )
+    );
+    c.song = song;
+    cards.set(song, c);
+    return c;
+  }
+  $("random").addEventListener("click", () => playRandom(filterSongs(songs, selection).map(card)));
+  function render() {
+    const results = filterSongs(songs, selection);
+    renderTimeline();
+    const years = selection.decade ? counts(songs, selection, "year") : /* @__PURE__ */ new Map();
+    $("years-row").hidden = $("years-label").hidden = !selection.decade;
+    chips($("years"), [...years].sort((a, b) => a[0] - b[0]).map(([y, n]) => [y, y, n]), selection.year, (year) => select({ year }));
+    chips(
+      $("languages"),
+      byCount(counts(songs, selection, "language"), "English").map(([l, n]) => [l, flagged(l), n]),
+      selection.language,
+      (language) => select({ language })
+    );
+    const artistCounts = counts(songs, selection, "artist");
+    const all = counts(songs, {}, "artist");
+    const artists = byCount(artistCounts).filter(([a]) => (all.get(a) ?? 0) > 1 || a === selection.artist);
+    if (selection.artist && !artistCounts.has(selection.artist)) artists.unshift([selection.artist, 0]);
+    chips($("artists"), artists.map(([a, n]) => [a, a, n]), selection.artist, (artist) => select({ artist }));
+    $("summary").replaceChildren(el("b", {}, results.length === songs.length ? `All ${plural(songs.length, "song")}` : plural(results.length, "song")));
+    $("clear").hidden = !KEYS.some((k) => selection[k]);
+    $("random").disabled = !results.some((s) => s.video);
+    $("play").replaceChildren(...playLinks(results.map((s) => s.video).filter(Boolean)));
+    showCards($("songs"), results.map(card));
+    $("empty").hidden = results.length > 0;
+  }
+  render();
+})();
+</script>
+</body>
+</html>
