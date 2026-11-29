@@ -1,30 +1,45 @@
-// The Aa to Zz page: a 26 × 26 grid of songs by first letter (rows) and last letter (columns), where
-// picking a square, a row or a column shows those songs as cards below, to play in place or on YouTube.
+// The Aa to Zz page, with two playlists in tabs. Aa to Zz: a 26 × 26 grid of songs by first letter
+// (rows) and last letter (columns), where picking a square, a row or a column shows those songs as cards
+// below. Count Up: a 10 × 6 grid of numbers of words (0 to 59), where picking a square with a song, or a
+// row of them, shows those songs. The cards play in place or on YouTube.
 
 import data from "./data.json";
-import { fromHash, label, LETTERS, letters, matches, toHash } from "./filter.js";
+import { fromHash, label, LETTERS, letters, matches, matchesWords, toHash } from "./filter.js";
 import { createPlayer, el, playLinks, plural, showCards } from "../shared/songs.js";
 
 const $ = (id) => document.getElementById(id);
-const { songs } = data;
+const { songs, countup } = data;
 const byPair = new Map(songs.map((s) => [s.pair, s]));
 
 let selection = fromHash(location.hash);
 
-function select(changes) {
-  selection = { ...selection, ...changes };
+// change the selection (or, with fresh, start a new one: picks don't carry over between the tabs)
+function select(changes, fresh = false) {
+  selection = fresh ? { ...fromHash(""), ...changes } : { ...selection, ...changes };
   history.replaceState(null, "", toHash(selection) || location.pathname + location.search);
   render();
 }
 window.addEventListener("hashchange", () => { selection = fromHash(location.hash); render(); });
 
-// clicking a row or column picks it (or unpicks it if it's already picked on its own), and clicking a
-// square picks it (or unpicks it)
+// --- the tabs, each with its own intro and picker (elements with data-list) ---
+const TABS = { aatozz: ["Aa to Zz", songs], countup: ["Count Up", countup] };
+const listOf = (selection) => selection.list ?? "aatozz";
+function renderTabs() {
+  const list = listOf(selection);
+  $("tabs").replaceChildren(...Object.entries(TABS).map(([l, [name, listSongs]]) => el("button", {
+    type: "button", role: "tab", className: "tab", ariaSelected: String(l === list),
+    onclick: () => { if (l !== list) select({ list: l === "aatozz" ? null : l }, true); },
+  }, name, " ", el("span", { className: "count" }, String(listSongs.length)))));
+  for (const e of document.querySelectorAll("[data-list]")) e.hidden = e.dataset.list !== list;
+}
+
+// --- Aa to Zz: clicking a row or column picks it (or unpicks it if it's already picked on its own), and
+// clicking a square picks it (or unpicks it) ---
 const pickRow = (first) => select(selection.first === first && !selection.last ? { first: null } : { first, last: null });
 const pickColumn = (last) => select(selection.last === last && !selection.first ? { last: null } : { first: null, last });
 const pickSquare = (first, last) => select(selection.first === first && selection.last === last ? { first: null, last: null } : { first, last });
 
-// --- the grid: a corner (everything), a header row of last letters, and a row for each first letter ---
+// the grid: a corner (everything), a header row of last letters, and a row for each first letter
 const header = (text, title, onclick) => el("button", { type: "button", className: "head", title, onclick }, text);
 const squares = new Map(); // pair → its square
 const rowHeads = new Map(), columnHeads = new Map();
@@ -47,6 +62,30 @@ for (const a of LETTERS) {
   }
 }
 
+// --- Count Up: a grid of numbers of words, tens down the side and units along the top (only the rows can
+// be picked), with a square for each number (only those with a song can be picked) ---
+const byWords = new Map(countup.map((s) => [s.words, s]));
+const pickNumber = (n) => select(selection.words === n ? { words: null, tens: null } : { words: n, tens: null });
+const pickTens = (tens) => select(selection.tens === tens ? { tens: null } : { words: null, tens });
+const numbers = new Map(); // number of words → its square, for those with a song
+const tensHeads = new Map();
+const lengths = $("lengths");
+lengths.append(header("", "All songs", () => select({ words: null, tens: null })));
+for (let u = 0; u < 10; u++) lengths.append(el("span", { className: "head units" }, String(u)));
+for (let t = 0; t < 6; t++) {
+  const has = countup.some((s) => Math.floor(s.words / 10) === t);
+  const h = has ? header(`${t * 10}s`, `Songs with ${t * 10} to ${t * 10 + 9} words`, () => pickTens(t)) : el("span", { className: "head units" }, `${t * 10}s`);
+  if (has) tensHeads.set(t, h);
+  lengths.append(h);
+  for (let u = 0; u < 10; u++) {
+    const n = t * 10 + u, song = byWords.get(n);
+    if (!song) { lengths.append(el("span", { className: "square empty", title: `No song with ${plural(n, "word")}` }, String(n))); continue; }
+    const square = el("button", { type: "button", className: "square", title: `${song.song} by ${song.artist}`, ariaLabel: `${plural(n, "word")}: ${song.song} by ${song.artist}`, onclick: () => pickNumber(n) }, String(n));
+    numbers.set(n, square);
+    lengths.append(square);
+  }
+}
+
 // --- the songs ---
 const { thumbnail, playRandom } = createPlayer();
 
@@ -59,25 +98,29 @@ function highlighted(title) {
 }
 
 const cards = new Map(); // song → card, made once and reused so playing videos survive filtering
-function card(song) {
+function makeCard(song, title, about) {
   if (cards.has(song)) return cards.get(song);
-  const [a, b] = song.pair;
   const c = el("article", { className: "song" },
     thumbnail(song),
     el("div", { className: "info" },
-      el("div", { className: "title" }, song.video ? el("a", { href: `https://youtu.be/${song.video}`, target: "_blank", rel: "noopener" }, ...highlighted(song.song)) : el("span", {}, ...highlighted(song.song))),
-      el("div", { className: "about" },
-        el("button", { type: "button", className: "link", title: `Show only ${label(song.pair)}`, onclick: () => { pickSquare(a, b); grid.scrollIntoView({ block: "nearest" }); } }, label(song.pair)),
-        " · ", song.artist)));
+      el("div", { className: "title" }, song.video ? el("a", { href: `https://youtu.be/${song.video}`, target: "_blank", rel: "noopener" }, ...title) : el("span", {}, ...title)),
+      el("div", { className: "about" }, ...about)));
   c.song = song;
   cards.set(song, c);
   return c;
 }
+const pickLink = (text, title, onclick, picker) => el("button", { type: "button", className: "link", title, onclick: () => { onclick(); picker.scrollIntoView({ block: "nearest" }); } }, text);
+const card = (song) => (song.pair
+  ? makeCard(song, highlighted(song.song), [pickLink(label(song.pair), `Show only ${label(song.pair)}`, () => pickSquare(...song.pair), grid), " · ", song.artist])
+  : makeCard(song, [song.song], [pickLink(plural(song.words, "word"), `Show only ${plural(song.words, "word")}`, () => pickNumber(song.words), lengths), " · ", song.artist]));
 
-$("random").addEventListener("click", () => playRandom(songs.filter((s) => matches(s, selection)).map(card)));
+const results = () => (selection.list === "countup" ? countup.filter((s) => matchesWords(s, selection)) : songs.filter((s) => matches(s, selection)));
+$("random").addEventListener("click", () => playRandom(results().map(card)));
 
 // --- rendering ---
-function summary({ first, last }, n) {
+function summary(n) {
+  const { list, first, last, words: w, tens } = selection;
+  if (list === "countup") return w != null ? plural(w, "word") : tens != null ? `${plural(n, "song")} with ${tens * 10} to ${tens * 10 + 9} words` : `All ${plural(n, "song")}`;
   if (first && last) return label(first + last);
   if (first) return `${plural(n, "song")} starting with ${first.toUpperCase()}`;
   if (last) return `${plural(n, "song")} ending in ${last}`;
@@ -85,19 +128,22 @@ function summary({ first, last }, n) {
 }
 
 function render() {
-  const { first, last } = selection;
-  const any = Boolean(first || last);
-  for (const [pair, square] of squares) square.ariaPressed = String(any && matches({ pair }, selection));
+  renderTabs();
+  const { first, last, words: w, tens } = selection;
+  const any = Boolean(first || last) || w != null || tens != null;
+  for (const [pair, square] of squares) square.ariaPressed = String(Boolean(first || last) && matches({ pair }, selection));
   for (const [a, h] of rowHeads) h.ariaPressed = String(a === first);
   for (const [b, h] of columnHeads) h.ariaPressed = String(b === last);
+  for (const [n, square] of numbers) square.ariaPressed = String((w != null || tens != null) && matchesWords({ words: n }, selection));
+  for (const [t, h] of tensHeads) h.ariaPressed = String(t === tens);
 
-  const results = songs.filter((s) => matches(s, selection));
-  $("summary").replaceChildren(el("b", {}, summary(selection, results.length)));
+  const shown = results();
+  $("summary").replaceChildren(el("b", {}, summary(shown.length)));
   $("clear").hidden = !any;
-  $("random").disabled = !results.some((s) => s.video);
-  $("play").replaceChildren(...playLinks(results.map((s) => s.video).filter(Boolean)));
-  showCards($("songs"), results.map(card));
+  $("random").disabled = !shown.some((s) => s.video);
+  $("play").replaceChildren(...playLinks(shown.map((s) => s.video).filter(Boolean)));
+  showCards($("songs"), shown.map(card));
 }
 
-$("clear").addEventListener("click", () => select({ first: null, last: null }));
+$("clear").addEventListener("click", () => select({ first: null, last: null, words: null, tens: null }));
 render();
