@@ -1,0 +1,70 @@
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+// Write the title bar (the <nav>) of every page from the list of pages below.
+//
+// Usage: node scripts/nav.mjs (run by npm run build, before the pages are built)
+//
+// The bar's first line has the site icon (linking to the index) and the three categories, each linking
+// to its own index (Letters, Maths and Playlists). On a category's index and its pages, a second line
+// has the category's pages. The current page or category index is in bold. To add a page, add it below
+// and give it a box on its category's index (the main index lists them too).
+
+export const CATEGORIES = [
+  { page: "letters.html", name: "Letters", pages: [
+    ["anagrams.html", "Anagrams"], ["lipograms.html", "Lipograms"], ["palindromes.html", "Palindromes"], ["pangrams.html", "Pangrams"],
+    ["patterns.html", "Patterns"], ["rhymes.html", "Rhymes"], ["unicode.html", "Unicode"], ["wordlists.html", "Wordlists"],
+    ["ladders.html", "Ladders"], ["words.html", "Words"]] },
+  { page: "maths.html", name: "Maths", pages: [
+    ["dates.html", "Dates"], ["dice.html", "Dice"], ["lsystems.html", "L-Systems"], ["numbers.html", "Numbers"]] },
+  { page: "playlists.html", name: "Playlists", pages: [
+    ["aatozz.html", "Aa to Zz"], ["chrismukkah.html", "Chrismukkah"], ["classical.html", "Classical"], ["countries.html", "Countries"],
+    ["lingtape.html", "Lingtape"], ["stage.html", "Stage"]] },
+];
+
+const SEPARATOR = " &nbsp;|&nbsp; ";
+const DOT = "&nbsp;· "; // a line can break after the dot, but not before it
+const link = ([file, name], page) => (file === page ? `<b>${name}</b>` : `<a href="${file}">${name}</a>`);
+
+// The <nav> for a page (its output file name, e.g. "dice.html", or "index.html").
+export function nav(page) {
+  const category = CATEGORIES.find((c) => c.page === page || c.pages.some(([file]) => file === page));
+  if (page !== "index.html" && !category) throw new Error(`${page} isn't in scripts/nav.mjs`);
+  const icon = page === "index.html" ? '<img src="icons/icon.svg" alt="Letterbox" title="Letterbox">'
+    : '<a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a>';
+  const first = icon + SEPARATOR + CATEGORIES.map((c) => link([c.page, c.name], page)).join(DOT);
+  if (!category) return `<nav>${first}</nav>`;
+  // (styled here rather than in each page's own styles)
+  return `<nav><div>${first}</div><div class="pages" style="margin-top: 3px">${category.pages.map((p) => link(p, page)).join(DOT)}</div></nav>`;
+}
+
+// the files holding each page's nav: the page templates (written to <name>.html) and the pages kept as is
+export async function navFiles(root) {
+  const files = [];
+  for (const dir of await readdir(path.join(root, "src"))) {
+    const template = path.join("src", dir, `${dir}.template.html`);
+    try {
+      await readFile(path.join(root, template));
+      files.push([template, `${dir}.html`]);
+    } catch {}
+  }
+  const built = new Set(files.map(([, page]) => page));
+  for (const file of await readdir(root)) {
+    if (file.endsWith(".html") && !built.has(file) && (await readFile(path.join(root, file), "utf8")).includes("<nav>")) files.push([file, file]);
+  }
+  return files;
+}
+
+const NAV = /<nav>.*?<\/nav>/s;
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
+  let changed = 0;
+  for (const [file, page] of await navFiles(root)) {
+    const text = await readFile(path.join(root, file), "utf8");
+    if (!NAV.test(text)) throw new Error(`${file} has no <nav>`);
+    const updated = text.replace(NAV, nav(page));
+    if (updated !== text) { await writeFile(path.join(root, file), updated); changed++; }
+  }
+  console.log(`Updated the nav in ${changed} file${changed === 1 ? "" : "s"}`);
+}
