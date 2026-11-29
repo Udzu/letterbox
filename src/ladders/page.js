@@ -1,5 +1,5 @@
 // The Ladders page: change one word into another a letter at a time, with the puzzles taken
-// from the word list and @ list shared with the Patterns and Words pages.
+// from the word list and @ list shared with the other pages.
 
 import { parseWords } from "../patterns/wordlist.js";
 import { buildGraph, changedPositions, distances, entryInfo, hint, isStep, ladderWords, lengthRange, letters, makePuzzle, stepError, stepKind } from "./game.js";
