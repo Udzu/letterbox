@@ -7,7 +7,8 @@ import path from "node:path";
 //
 // The bar's first line has the site icon (linking to the index) and the three categories, each linking
 // to its own index (Letters, Maths and Playlists). On a category's index and its pages, a second line
-// has the category's pages. The current page or category index is in bold. To add a page, add it below
+// has the category's pages. The current page or category index is in bold, and on a category's pages
+// the category is a bold link (back to its index). To add a page, add it below
 // and give it a box on its category's index (the main index lists them too).
 
 export const CATEGORIES = [
@@ -32,7 +33,9 @@ export function nav(page) {
   if (page !== "index.html" && !category) throw new Error(`${page} isn't in scripts/nav.mjs`);
   const icon = page === "index.html" ? '<img src="icons/icon.svg" alt="Letterbox" title="Letterbox">'
     : '<a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a>';
-  const first = icon + SEPARATOR + CATEGORIES.map((c) => link([c.page, c.name], page)).join(DOT);
+  // (the current category, on one of its pages: a bold link, styled here rather than in each page's styles)
+  const section = (c) => (c === category && c.page !== page ? `<a href="${c.page}" style="font-weight: bold">${c.name}</a>` : link([c.page, c.name], page));
+  const first = icon + SEPARATOR + CATEGORIES.map(section).join(DOT);
   if (!category) return `<nav>${first}</nav>`;
   // (styled here rather than in each page's own styles)
   return `<nav><div>${first}</div><div class="pages" style="margin-top: 3px">${category.pages.map((p) => link(p, page)).join(DOT)}</div></nav>`;

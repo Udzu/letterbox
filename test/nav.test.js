@@ -7,9 +7,11 @@ const root = new URL("..", import.meta.url).pathname;
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
 test("the nav has the categories, bolds the current page, and lists the current category's pages", () => {
-  assert.match(nav("dice.html"), /<a href="maths.html">Maths<\/a>.*<div class="pages"[^>]*>.*<b>Dice<\/b>/);
+  assert.match(nav("dice.html"), /<a href="maths.html" style="font-weight: bold">Maths<\/a>.*<div class="pages"[^>]*>.*<b>Dice<\/b>/);
   assert.doesNotMatch(nav("dice.html"), /stage\.html|anagrams\.html/);
   assert.match(nav("stage.html"), /<div class="pages"[^>]*>.*<b>Stage<\/b>/);
+  assert.match(nav("stage.html"), /<a href="playlists.html" style="font-weight: bold">Playlists<\/a>/);
+  assert.match(nav("stage.html"), /<a href="letters.html">Letters<\/a>/);
   assert.match(nav("playlists.html"), /<b>Playlists<\/b>.*<div class="pages"[^>]*><a href="aatozz.html">/);
   assert.equal(nav("index.html"), '<nav><img src="icons/icon.svg" alt="Letterbox" title="Letterbox"> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></nav>');
   assert.throws(() => nav("nowhere.html"));
