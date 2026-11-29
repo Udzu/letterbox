@@ -31,6 +31,13 @@
   nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
   a { color: #06c; }
   .intro { margin: 0 0 12px; }
+  [hidden] { display: none !important; }
+
+  /* the tabs for the two playlists */
+  #tabs { display: flex; gap: 6px; border-bottom: 1px solid #ccd; margin-bottom: 12px; }
+  .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
+  .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
+  .tab .count { color: #888; font-size: 0.85rem; font-weight: normal; }
 
   /* the grid: first letters down the side, last letters along the top, and a square for each song */
   #grid { display: grid; grid-template-columns: repeat(27, 1fr); gap: 2px; max-width: 720px; margin: 16px auto; scroll-margin-top: 8px; }
@@ -48,6 +55,17 @@
     .head { font-size: 0.7rem; }
     .square { border-radius: 2px; font-size: 0; } /* too small for the letters */
   }
+
+  /* the Count Up grid: tens down the side, units along the top, and a square for each number of words
+     (those with no song faded and not clickable) */
+  #lengths { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; max-width: 460px; margin: 16px auto; scroll-margin-top: 8px; }
+  #lengths > * { aspect-ratio: 1; min-width: 0; padding: 0; font: inherit; display: flex; align-items: center; justify-content: center; }
+  #lengths button { cursor: pointer; }
+  #lengths .square { font-size: 0.85rem; color: #8a929c; }
+  #lengths .square[aria-pressed="true"] { color: #fff; }
+  #lengths .square.empty, #lengths .square.empty:hover { background: #fff; border: 1px dashed #e2e4e8; color: #d4d7dc; }
+  .head.units, .head.units:hover { background: none; color: #888; font-weight: 600; font-size: 0.85rem; }
+  @media (max-width: 600px) { #lengths .square, .head.units { font-size: 0.75rem; } }
 
   /* the results: a header with the count and playlist links, then a grid of song cards */
   #results-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid #ccd; }
@@ -73,8 +91,11 @@
 <body>
 <nav><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="anagrams.html">Anagrams</a> · <a href="lipograms.html">Lipograms</a> · <a href="palindromes.html">Palindromes</a> · <a href="pangrams.html">Pangrams</a> · <a href="patterns.html">Patterns</a> · <a href="rhymes.html">Rhymes</a> · <a href="unicode.html">Unicode</a> · <a href="wordlists.html">Wordlists</a> · <a href="ladders.html">Ladders</a> · <a href="words.html">Words</a> &nbsp;|&nbsp; <a href="dates.html">Dates</a> · <a href="dice.html">Dice</a> · <a href="lsystems.html">L-Systems</a> · <a href="numbers.html">Numbers</a> &nbsp;|&nbsp; <b>Aa to Zz</b> · <a href="chrismukkah.html">Chrismukkah</a> · <a href="classical.html">Classical</a> · <a href="countries.html">Countries</a> · <a href="lingtape.html">Lingtape</a> · <a href="stage.html">Stage</a></nav>
 <main>
-  <p class="intro"><b>Aa to Zz</b>: songs with one-word titles that start and end with every pair of letters. Pick a square, a row or a column. Also on <a href="https://music.apple.com/gb/playlist/aa-to-zz/pl.u-oZylKRZF0ejqGo" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/3lNJtmVF2nuE5TS1ffXlts" target="_blank" rel="noopener">Spotify</a>.</p>
-  <div id="grid" role="group" aria-label="Songs by first letter (rows) and last letter (columns)"></div>
+  <div id="tabs" role="tablist" aria-label="Playlist"></div>
+  <p class="intro" data-list="aatozz"><b>Aa to Zz</b>: songs with one-word titles that start and end with every pair of letters. Pick a square, a row or a column. Also on <a href="https://music.apple.com/gb/playlist/aa-to-zz/pl.u-oZylKRZF0ejqGo" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/3lNJtmVF2nuE5TS1ffXlts" target="_blank" rel="noopener">Spotify</a>.</p>
+  <p class="intro" data-list="countup" hidden><b>Count Up</b>: songs whose titles have more and more words, from none to 53. Pick a square or a row. Also on <a href="https://music.apple.com/gb/playlist/count-up/pl.u-xlyNA73Cp0VoJG" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/3RhYQX9leaHwZYmaZ9GvsZ" target="_blank" rel="noopener">Spotify</a>.</p>
+  <div id="lengths" data-list="countup" role="group" aria-label="Songs by number of words (rows of ten)" hidden></div>
+  <div id="grid" data-list="aatozz" role="group" aria-label="Songs by first letter (rows) and last letter (columns)"></div>
   <div id="results-header">
     <span id="summary"></span>
     <button type="button" id="clear" hidden>Show all</button>

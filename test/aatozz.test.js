@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fromHash, label, LETTERS, matches, pairOf, toHash } from "../src/aatozz/filter.js";
+import { fromHash, label, LETTERS, matches, matchesWords, pairOf, toHash, words } from "../src/aatozz/filter.js";
 
 test("a title's pair is its first and last letters, ignoring anything else", () => {
   assert.equal(pairOf("Abacab"), "ab");
@@ -24,14 +24,39 @@ test("a selection is a row, a column, a square or everything", () => {
   assert.ok(!matches(song, { first: "b", last: null }));
 });
 
+test("a title's words have a letter, digit, & or + in them", () => {
+  assert.equal(words("★").length, 0);
+  assert.equal(words("Both Sides, Now").length, 3);
+  assert.equal(words("I'm Like a Lawyer With the Way I'm Always Trying to Get You Off (Me & You)").length, 17);
+  assert.equal(words("hope is a dangerous thing for a woman like me to have - but I have it").length, 16);
+  assert.ok(matchesWords({ words: 3 }, { words: null, tens: null }));
+  assert.ok(matchesWords({ words: 0 }, { words: 0, tens: null }));
+  assert.ok(!matchesWords({ words: 3 }, { words: 4, tens: null }));
+  assert.ok(matchesWords({ words: 14 }, { words: null, tens: 1 }));
+  assert.ok(!matchesWords({ words: 20 }, { words: null, tens: 1 }));
+});
+
 test("the selection round-trips through the URL hash", () => {
-  for (const selection of [{ first: "a", last: "b" }, { first: "q", last: null }, { first: null, last: "z" }]) assert.deepEqual(fromHash(toHash(selection)), selection);
-  assert.equal(toHash({ first: null, last: null }), "");
-  assert.deepEqual(fromHash("#first=ab&last=1"), { first: null, last: null });
+  const none = { list: null, first: null, last: null, words: null, tens: null };
+  for (const selection of [{ first: "a", last: "b" }, { first: "q" }, { last: "z" }, { list: "countup" }, { list: "countup", words: 0 }, { list: "countup", words: 53 }, { list: "countup", tens: 0 }, { list: "countup", tens: 5 }]) {
+    assert.deepEqual(fromHash(toHash({ ...none, ...selection })), { ...none, ...selection });
+  }
+  assert.equal(toHash(none), "");
+  assert.equal(toHash({ ...none, list: "countup", words: 12 }), "#countup&words=12");
+  assert.deepEqual(fromHash("#first=ab&last=1"), none);
+  assert.equal(toHash({ ...none, list: "countup", tens: 1 }), "#countup&words=10-19");
+  assert.deepEqual(fromHash("#countup&words=x"), { ...none, list: "countup" });
+  assert.deepEqual(fromHash("#countup&words=10-29"), { ...none, list: "countup" });
 });
 
 test("the built data has a song for each pair, Aa to Zz, in order", () => {
   const { songs } = JSON.parse(readFileSync(new URL("../src/aatozz/data.json", import.meta.url), "utf8"));
   assert.deepEqual(songs.map((s) => s.pair), LETTERS.flatMap((a) => LETTERS.map((b) => a + b)));
   for (const s of songs) assert.equal(pairOf(s.song), s.pair);
+});
+
+test("the built Count Up songs have more and more words, from none", () => {
+  const { countup } = JSON.parse(readFileSync(new URL("../src/aatozz/data.json", import.meta.url), "utf8"));
+  assert.equal(countup[0].words, 0);
+  countup.forEach((s, i) => { assert.equal(words(s.song).length, s.words); if (i) assert.ok(s.words > countup[i - 1].words); });
 });
