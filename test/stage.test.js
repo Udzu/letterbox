@@ -11,7 +11,7 @@ const SONGS = [
   song(1786, "operas", "Le nozze di Figaro", "Voi che sapete", ["Wolfgang Amadeus Mozart"]),
   song(1738, "baroque", "Serse", "Ombra mai fù", ["George Frideric Handel"]),
 ];
-const none = { era: null, decade: null, year: null, language: null, composer: null, q: null, sort: null };
+const none = { list: null, era: null, decade: null, year: null, language: null, composer: null, show: null, q: null, sort: null };
 const titles = (selection) => filterSongs(SONGS, { ...none, ...selection }).map((s) => s.song);
 
 test("filters combine, and search covers works and composers, ignoring case and accents", () => {
@@ -54,8 +54,11 @@ test("surnames are the last word, apart from a few", () => {
 });
 
 test("the selection round-trips through the URL hash, dropping a year outside its decade", () => {
-  const selection = { era: "operas", decade: "1780s", year: "1786", language: "Italian", composer: "Wolfgang Amadeus Mozart", q: "a b&c", sort: "oldest" };
+  const selection = { ...none, era: "operas", decade: "1780s", year: "1786", language: "Italian", composer: "Wolfgang Amadeus Mozart", q: "a b&c", sort: "oldest" };
   assert.deepEqual(fromHash(toHash(selection)), selection);
+  const sondheim = { ...none, list: "sondheim", decade: "1970s", show: "Company" };
+  assert.deepEqual(fromHash(toHash(sondheim)), sondheim);
+  assert.equal(toHash(sondheim), "#sondheim&decade=1970s&show=Company");
   assert.equal(toHash(none), "");
   assert.equal(fromHash("#era=operetta").era, null);
   assert.equal(fromHash("#decade=1780s&year=1791").year, null);
@@ -74,4 +77,24 @@ test("the built data has a song a year from 1637 to 2024 but 1646, newest first,
     assert.equal(s.era, eraOf(s.year), `${s.year} ${s.song}`);
     assert.ok(s.work && s.song && s.composers.length && flags[s.language], `${s.year} ${s.song}`);
   }
+});
+
+test("Sondheim in Jazz filters by show, and its search covers the song, show, singer and year", () => {
+  const covers = [
+    { year: 1970, work: "Company", song: "Being Alive", artist: "Tony Bennett", video: "a" },
+    { year: 1970, work: "Company", song: "The Ladies Who Lunch", artist: "Don Byron", video: "b" },
+    { year: 1979, work: "Sweeney Todd", song: "Pretty Women", artist: "Daniel Benzali", video: "c" },
+  ];
+  const names = (selection) => filterSongs(covers, { ...none, list: "sondheim", ...selection }).map((s) => s.song);
+  assert.deepEqual(names({ show: "Company" }), ["Being Alive", "The Ladies Who Lunch"]);
+  assert.deepEqual(names({ q: "sweeney" }), ["Pretty Women"]);
+  assert.deepEqual(names({ q: "bennett" }), ["Being Alive"]);
+  assert.deepEqual(names({ q: "1979" }), ["Pretty Women"]);
+  assert.deepEqual(counts(covers, { ...none, decade: "1970s" }, "show"), new Map([["Company", 2], ["Sweeney Todd", 1]]));
+});
+
+test("the built Sondheim in Jazz songs are in the order they were written, each with a show", () => {
+  const { sondheim } = JSON.parse(readFileSync(new URL("../src/stage/data.json", import.meta.url), "utf8"));
+  assert.equal(sondheim.length, 39);
+  sondheim.forEach((s, i) => { if (i) assert.ok(s.year >= sondheim[i - 1].year, s.song); assert.ok(s.work && s.song && s.artist, s.song); });
 });
