@@ -83,7 +83,7 @@ test("the built Queer Old Songs run from the 1920s to the 1980s, in order, each 
 test("the built LGBTQ Jazz songs are in order of their songwriters' birth, each in a generation", () => {
   const { lists } = JSON.parse(readFileSync(new URL("../src/lgbtq/data.json", import.meta.url), "utf8"));
   const songs = lists.jazz;
-  assert.equal(songs.length, 99);
+  assert.equal(songs.length, 100);
   songs.forEach((s, i) => { if (i) assert.ok(s.year >= songs[i - 1].year, s.song); assert.ok(generation(s.year), s.song); assert.ok(s.writers.length, s.song); });
   const { flags } = JSON.parse(readFileSync(new URL("../src/lgbtq/data.json", import.meta.url), "utf8"));
   for (const s of songs) for (const w of s.writers) assert.ok(flags[w.nationality], `${w.name}: ${w.nationality}`);
