@@ -11,7 +11,7 @@ const FILES = {
   "index.html": "05824add5edd",
   "ladders.html": "0fb5ca0a0f6b",
   "letters.html": "416e73ff6abf",
-  "lgbtq.html": "e1d88b7abc4b",
+  "lgbtq.html": "c6a44c36df17",
   "lingtape.html": "7fa3ef9c1c52",
   "lipograms.html": "fee05bce9978",
   "lsystems.html": "b03f0a0f1cee",
