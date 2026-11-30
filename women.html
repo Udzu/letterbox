@@ -1,0 +1,359 @@
+<!doctype html>
+<!-- Generated from src/women/women.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Women</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+  }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #e8f5f2; box-shadow: 0 0 0 100vmax #e8f5f2, 0 1px 0 100vmax #bde0d8; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+  a { color: #06c; }
+  .intro { margin: 0 0 12px; }
+  .note { font-size: 0.9rem; color: #666; }
+
+  /* the timeline: a bar for each decade, with its number of songs, to click to choose it */
+  #timeline { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; align-items: end; height: 140px; padding-top: 4px; }
+  .decade { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; height: 100%; min-width: 0; padding: 0; font: inherit; border: none; background: none; cursor: pointer; }
+  .decade .n { font-size: 0.75rem; color: #555; text-align: center; }
+  .decade .bar { background: #6baed6; border-radius: 3px 3px 0 0; min-height: 2px; }
+  .decade:hover .bar { background: #fdae6b; }
+  .decade[aria-pressed="true"] .bar { background: #f28e2b; }
+  .decade[aria-pressed="true"] .n { color: #000; font-weight: 600; }
+  .decade.empty .bar { background: #e4e4e4; }
+  #decades { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; border-top: 1px solid #99a; }
+  #decades > span { font-size: 0.75rem; color: #444; text-align: center; padding-top: 2px; white-space: nowrap; }
+
+  /* the filters: a label column and rows of toggle chips */
+  #filters { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: baseline; margin: 16px 0; }
+  #filters > label, #filters > .label { font-weight: 600; font-size: 0.95rem; }
+  #filters > [hidden] { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+  .chip { font: inherit; font-size: 0.9rem; padding: 2px 9px; border: 1px solid #bbc; border-radius: 999px; background: #fff; cursor: pointer; }
+  .chip:hover { border-color: #06c; }
+  .chip[aria-pressed="true"] { background: #06c; border-color: #06c; color: #fff; }
+  .chip .count { color: #888; font-size: 0.8rem; }
+  .chip[aria-pressed="true"] .count { color: #cde; }
+  #search { width: 100%; max-width: 480px; box-sizing: border-box; padding: 6px 8px; font: inherit; }
+  @media (max-width: 600px) {
+    #filters { grid-template-columns: 1fr; gap: 4px; }
+    #filters > label, #filters > .label { margin-top: 6px; }
+  }
+
+  /* the results: a header with the count and playlist links, then a grid of song cards */
+  #results-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid #ccd; scroll-margin-top: 8px; }
+  #results-header button { font: inherit; font-size: 0.9rem; cursor: pointer; }
+  #play { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  #songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 8px; }
+  .song { display: flex; flex-direction: column; border: 1px solid #dde; border-radius: 6px; overflow: hidden; background: #fff; }
+  .thumb { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: none; background: #111; cursor: pointer; }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .thumb .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #fff; text-shadow: 0 0 8px rgba(0, 0, 0, 0.7); opacity: 0.85; }
+  .thumb:hover .play, .thumb:focus-visible .play { opacity: 1; color: #f28e2b; }
+  iframe.thumb { cursor: auto; }
+  .info { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .title { font-size: 1.05rem; }
+  .title a { color: inherit; font-weight: 600; }
+  .artist { color: #555; }
+  .about { font-size: 0.85rem; color: #666; }
+  .link { font: inherit; padding: 0; border: none; background: none; color: #06c; cursor: pointer; text-align: left; }
+  .link:hover { text-decoration: underline; }
+  .flag { font: inherit; padding: 0; border: none; background: none; cursor: pointer; }
+  .language { font-size: 0.8rem; color: #666; }
+  .thumb.missing { display: flex; align-items: center; justify-content: center; background: #eee; color: #888; font-size: 0.9rem; cursor: auto; }
+  #empty { color: #666; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html" style="font-weight: bold">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="aatozz.html">Aa to Zz</a>&nbsp;· <a href="chrismukkah.html">Chrismukkah</a>&nbsp;· <a href="classical.html">Classical</a>&nbsp;· <a href="countries.html">Countries</a>&nbsp;· <a href="lgbtq.html">LGBTQ</a>&nbsp;· <a href="lingtape.html">Lingtape</a>&nbsp;· <a href="stage.html">Stage</a>&nbsp;· <b>Women</b></div></nav>
+<main>
+  <p class="intro"><b>100 Women Challenge</b>: a playlist of songs named after historical women, inspired by the <a href="https://nameawoman.co.uk/" target="_blank" rel="noopener">100 Women Challenge</a>. Also on <a href="https://music.apple.com/gb/playlist/100-women-challenge/pl.u-8aAVzm6faGbmvW" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/44xBb5u46nc129RAkOMuUf" target="_blank" rel="noopener">Spotify</a>.</p>
+  <div id="timeline" role="group" aria-label="Songs per period"></div>
+  <div id="decades" aria-hidden="true"></div>
+  <p class="note">Songs by when the women were born. Click a period to choose it (and then a decade, from the 1400s on, if you like).</p>
+  <div id="filters">
+    <span class="label" id="decades-label">Decade</span>
+    <div id="decades-row"><div id="decade-chips" class="chips"></div></div>
+    <span class="label">Occupation</span>
+    <div id="occupations" class="chips"></div>
+    <label for="search">Search</label>
+    <div><input id="search" type="search" placeholder="Song, artist, woman, year…" autocomplete="off"></div>
+    <span class="label">Order</span>
+    <div id="sorts" class="chips"></div>
+  </div>
+  <div id="results-header">
+    <span id="summary"></span>
+    <button type="button" id="clear" hidden>Clear filters</button>
+    <button type="button" id="random" title="Play a random song from these">Random song</button>
+    <span id="play"></span>
+  </div>
+  <p id="empty" hidden>No songs match these filters.</p>
+  <div id="songs"></div>
+</main>
+<script>
+(() => {
+  // src/women/data.json
+  var data_default = { songs: [{ song: "Hatshepsut", artist: "Rapsody", occupations: ["Royalty"], nameOrder: 37, video: "y63NBZakbDE", women: [{ name: "Hatshepsut", born: -1507, approx: 1, died: -1458, diedApprox: 0 }], year: -1507, approx: 1 }, { song: "NeferTiti", artist: "Gillian Hills", occupations: ["Royalty"], nameOrder: 64, video: "6h9qMSh3AY4", women: [{ name: "Nefertiti", born: -1370, approx: 1, died: -1330, diedApprox: 1 }], year: -1370, approx: 1 }, { song: "Jezebel", artist: "Depeche Mode", occupations: ["Royalty"], nameOrder: 45, video: "t9OUxSjdFuo", women: [{ name: "Jezebel", born: -870, approx: 2, died: -842, diedApprox: 1 }], year: -870, approx: 2 }, { song: "Sappho", artist: "Frankie Cosmos", occupations: ["Literature"], nameOrder: 80, video: "0gwbxCI2L3w", women: [{ name: "Sappho", born: -630, approx: 1, died: -570, diedApprox: 1 }], year: -630, approx: 1 }, { song: "Cleopatra", artist: "The Lumineers", occupations: ["Royalty"], nameOrder: 17, video: "9uQUFqdTZag", women: [{ name: "Cleopatra", born: -69, approx: 0, died: -30, diedApprox: 0 }], year: -69, approx: 0 }, { song: "St. Mary of Nazareth", artist: "volcano!", occupations: ["Religion"], nameOrder: 59, video: "lxtwUOpfUAQ", women: [{ name: "Mary, mother of Jesus", born: -18, approx: 2, died: null, diedApprox: 0 }], year: -18, approx: 2 }, { song: "mary magdalene", artist: "FKA twigs", occupations: ["Religion"], nameOrder: 58, video: "YUvJOZfdGQg", women: [{ name: "Mary Magdalene", born: 1, approx: 2, died: null, diedApprox: 0 }], year: 1, approx: 2 }, { song: "Salome", artist: "Peter Doherty", occupations: ["Royalty"], nameOrder: 78, video: "8OoeUNqY83o", women: [{ name: "Salome", born: 14, approx: 1, died: null, diedApprox: 0 }], year: 14, approx: 1 }, { song: "Boadicea", artist: "Enya", occupations: ["Royalty"], nameOrder: 7, video: "56i4CPub1_c", women: [{ name: "Boudica", born: 30, approx: 1, died: 61, diedApprox: 0 }], year: 30, approx: 1 }, { song: "Saint Cecilia", artist: "Foo Fighters", occupations: ["Religion"], nameOrder: 13, video: "NijDUHIzNCk", women: [{ name: "Saint Cecilia", born: 200, approx: 2, died: 230, diedApprox: 1 }], year: 200, approx: 2 }, { song: "Hypatia", artist: "Wray", occupations: ["Science & exploration"], nameOrder: 42, video: "1XlwVHISTpE", women: [{ name: "Hypatia", born: 355, approx: 1, died: 415, diedApprox: 0 }], year: 355, approx: 1 }, { song: "Etheldreda", artist: "Hen Ogledd", occupations: ["Royalty", "Religion"], nameOrder: 27, video: "LOuS3JUMafU", women: [{ name: "Etheldreda", born: 636, approx: 1, died: 679, diedApprox: 0 }], year: 636, approx: 1 }, { song: "Joan of Arc", artist: "Leonard Cohen", occupations: ["Religion"], nameOrder: 46, video: "r2sO9he6CsE", women: [{ name: "Joan of Arc", born: 1412, approx: 1, died: 1431, diedApprox: 0 }], year: 1412, approx: 1 }, { song: "Queen Isabella", artist: "Cab Calloway", occupations: ["Royalty"], nameOrder: 43, video: "0JDEwop5Jpw", women: [{ name: "Isabella I of Castile", born: 1451, approx: 0, died: 1504, diedApprox: 0 }], year: 1451, approx: 0 }, { song: "Lucretia Borgia", artist: "Momus", occupations: ["Royalty"], nameOrder: 9, video: "1qonsah90cw", women: [{ name: "Lucrezia Borgia", born: 1480, approx: 0, died: 1519, diedApprox: 0 }], year: 1480, approx: 0 }, { song: "Anne Boleyn", artist: "Eux Autres", occupations: ["Royalty"], nameOrder: 8, video: "OXHDMdFoDu0", women: [{ name: "Anne Boleyn", born: 1501, approx: 1, died: 1536, diedApprox: 0 }], year: 1501, approx: 1 }, { song: "Saint Teresa of Avila", artist: "Nanci Griffith", occupations: ["Religion"], nameOrder: 91, video: "YZuNvltcnYY", women: [{ name: "Teresa of \xC1vila", born: 1515, approx: 0, died: 1582, diedApprox: 0 }], year: 1515, approx: 0 }, { song: "Bloody Mary", artist: "Lady Gaga", occupations: ["Royalty"], nameOrder: 57, video: "1e32cgJrbBo", women: [{ name: "Mary I", born: 1516, approx: 0, died: 1558, diedApprox: 0 }], year: 1516, approx: 0 }, { song: "Queen Elizabeth", artist: "Hot Buttered Rum", occupations: ["Royalty"], nameOrder: 26, video: "W1Iq06YTVZc", women: [{ name: "Elizabeth I", born: 1533, approx: 0, died: 1603, diedApprox: 0 }], year: 1533, approx: 0 }, { song: "Lady Jane Grey", artist: "Why Mona", occupations: ["Royalty"], nameOrder: 34, video: "b4u3_1-tt4w", women: [{ name: "Lady Jane Grey", born: 1537, approx: 1, died: 1554, diedApprox: 0 }], year: 1537, approx: 1 }, { song: "Mary Queen Of Scots", artist: "Dougie Maclean", occupations: ["Royalty"], nameOrder: 60, video: "9yARma-yvEs", women: [{ name: "Mary, Queen of Scots", born: 1542, approx: 0, died: 1587, diedApprox: 0 }], year: 1542, approx: 0 }, { song: "Pocahontas", artist: "Neil Young & Crazy Horse", occupations: ["Royalty"], nameOrder: 71, video: "p13gx9wnNBc", women: [{ name: "Pocahontas", born: 1596, approx: 1, died: 1617, diedApprox: 0 }], year: 1596, approx: 1 }, { song: "Queen Anne", artist: "The Wedding Present", occupations: ["Royalty"], nameOrder: 2, video: "Qp2zhfTm1B0", women: [{ name: "Queen Anne", born: 1665, approx: 0, died: 1714, diedApprox: 0 }], year: 1665, approx: 0 }, { song: "Catherine the Great", artist: "The Divine Comedy", occupations: ["Royalty"], nameOrder: 12, video: "kOHKQe_qW2Q", women: [{ name: "Catherine the Great", born: 1729, approx: 0, died: 1796, diedApprox: 0 }], year: 1729, approx: 0 }, { song: "Martha Washington", artist: "Stealing December", occupations: ["Politics & law"], nameOrder: 96, video: "zQKRJlNaCfQ", women: [{ name: "Martha Washington", born: 1731, approx: 0, died: 1802, diedApprox: 0 }], year: 1731, approx: 0 }, { song: "Marie Antoinette", artist: "Lucy Schwartz", occupations: ["Royalty"], nameOrder: 56, video: "i_r6YI4Ep6Y", women: [{ name: "Marie Antoinette", born: 1755, approx: 0, died: 1793, diedApprox: 0 }], year: 1755, approx: 0 }, { song: "The Schuyler Sisters", artist: "Hamilton", occupations: ["Politics & law"], nameOrder: 79, video: "UeqKF_NF1Qs", women: [{ name: "Angelica Schuyler", born: 1756, approx: 0, died: 1814, diedApprox: 0 }, { name: "Eliza Schuyler", born: 1757, approx: 0, died: 1854, diedApprox: 0 }, { name: "Peggy Schuyler", born: 1758, approx: 0, died: 1801, diedApprox: 0 }], year: 1756, approx: 0 }, { song: "Mary Wollstonecraft", artist: "Magdalena Laymore", occupations: ["Literature", "Activism"], nameOrder: 98, video: "WXlR4gkC3FM", women: [{ name: "Mary Wollstonecraft", born: 1759, approx: 0, died: 1797, diedApprox: 0 }], year: 1759, approx: 0 }, { song: "Mary Shelley", artist: "Amanda Sum", occupations: ["Literature"], nameOrder: 83, video: "FmqtiUdV0zM", women: [{ name: "Mary Shelley", born: 1797, approx: 0, died: 1851, diedApprox: 0 }], year: 1797, approx: 0 }, { song: "Mary Anning", artist: "Artichoke", occupations: ["Science & exploration"], nameOrder: 3, video: "H6dfvJmuchc", women: [{ name: "Mary Anning", born: 1799, approx: 0, died: 1847, diedApprox: 0 }], year: 1799, approx: 0 }, { song: "Ada Lovelace", artist: "Imaginary Family", occupations: ["Science & exploration"], nameOrder: 55, video: "3hnbxWN3bs8", women: [{ name: "Ada Lovelace", born: 1815, approx: 0, died: 1852, diedApprox: 0 }], year: 1815, approx: 0 }, { song: "George Eliot", artist: "Zykos", occupations: ["Literature"], nameOrder: 25, video: "ebD3aiRJ6r4", women: [{ name: "George Eliot", born: 1819, approx: 0, died: 1880, diedApprox: 0 }], year: 1819, approx: 0 }, { song: "Queen Victoria", artist: "Leonard Cohen", occupations: ["Royalty"], nameOrder: 95, video: "dpT11FGHa3Y", women: [{ name: "Queen Victoria", born: 1819, approx: 0, died: 1901, diedApprox: 0 }], year: 1819, approx: 0 }, { song: "Florence Nightingale", artist: "Henry Jamison", occupations: ["Science & exploration"], nameOrder: 65, video: "yLvMlcijAsY", women: [{ name: "Florence Nightingale", born: 1820, approx: 0, died: 1910, diedApprox: 0 }], year: 1820, approx: 0 }, { song: "Harriet Tubman", artist: "Holly Near", occupations: ["Activism"], nameOrder: 93, video: "mrsHbluDEso", women: [{ name: "Harriet Tubman", born: 1822, approx: 1, died: 1913, diedApprox: 0 }], year: 1822, approx: 1 }, { song: "Emily Dickinson", artist: "Clutch", occupations: ["Literature"], nameOrder: 22, video: "T86cUiSEukI", women: [{ name: "Emily Dickinson", born: 1830, approx: 0, died: 1886, diedApprox: 0 }], year: 1830, approx: 0 }, { song: "\xC7alamity J\xE2ne", artist: "Cam\xE9lia Jordana", occupations: ["Stage & screen"], nameOrder: 11, video: "OxanMam1kI4", women: [{ name: "Calamity Jane", born: 1852, approx: 0, died: 1903, diedApprox: 0 }], year: 1852, approx: 0 }, { song: "Marie Curie", artist: "Artichoke", occupations: ["Science & exploration"], nameOrder: 19, video: "7xZrtPXmyB8", women: [{ name: "Marie Curie", born: 1867, approx: 0, died: 1934, diedApprox: 0 }], year: 1867, approx: 0 }, { song: "Emma Goldman", artist: "Jolie Rickman", occupations: ["Activism"], nameOrder: 33, video: "DPcRopTHL1c", women: [{ name: "Emma Goldman", born: 1869, approx: 0, died: 1940, diedApprox: 0 }], year: 1869, approx: 0 }, { song: "Gertrude Stein", artist: "Stuck Out Here", occupations: ["Literature"], nameOrder: 87, video: "JOUdM64Fr-0", women: [{ name: "Gertrude Stein", born: 1874, approx: 0, died: 1946, diedApprox: 0 }], year: 1874, approx: 0 }, { song: "Virginia Woolf", artist: "Indigo Girls", occupations: ["Literature"], nameOrder: 100, video: "dEu38h6Ug58", women: [{ name: "Virginia Woolf", born: 1882, approx: 0, died: 1941, diedApprox: 0 }], year: 1882, approx: 0 }, { song: "Coco Chanel", artist: "GAIA", occupations: ["Art & fashion"], nameOrder: 14, video: "BHek8CIItlw", women: [{ name: "Coco Chanel", born: 1883, approx: 0, died: 1971, diedApprox: 0 }], year: 1883, approx: 0 }, { song: "Eleanor Roosevelt", artist: "Parker", occupations: ["Politics & law", "Activism"], nameOrder: 76, video: "7vPLEuNjObs", women: [{ name: "Eleanor Roosevelt", born: 1884, approx: 0, died: 1962, diedApprox: 0 }], year: 1884, approx: 0 }, { song: "Theda Bara", artist: "The Dress Rehearsal", occupations: ["Stage & screen"], nameOrder: 5, video: "n-0qgVx2qGg", women: [{ name: "Theda Bara", born: 1885, approx: 0, died: 1955, diedApprox: 0 }], year: 1885, approx: 0 }, { song: "Georgia O'Keefe", artist: "Duke Special", occupations: ["Art & fashion"], nameOrder: 66, video: "M6i5uWlL2Nc", women: [{ name: "Georgia O'Keeffe", born: 1887, approx: 0, died: 1986, diedApprox: 0 }], year: 1887, approx: 0 }, { song: "Agatha Christie", artist: "Samantha Whates & M.G. Boulter", occupations: ["Literature"], nameOrder: 16, video: "6NB8nK5qOFg", women: [{ name: "Agatha Christie", born: 1890, approx: 0, died: 1976, diedApprox: 0 }], year: 1890, approx: 0 }, { song: "Mary Pickford", artist: "Katie Melua", occupations: ["Stage & screen"], nameOrder: 69, video: "gv-57zSLXvw", women: [{ name: "Mary Pickford", born: 1892, approx: 0, died: 1979, diedApprox: 0 }], year: 1892, approx: 0 }, { song: "Bessie Smith", artist: "The Crust Brothers", occupations: ["Music"], nameOrder: 84, video: "RrP_4CdL4s0", women: [{ name: "Bessie Smith", born: 1892, approx: 0, died: 1937, diedApprox: 0 }], year: 1892, approx: 0 }, { song: "Marie Provost", artist: "Nick Lowe", occupations: ["Stage & screen"], nameOrder: 72, video: "GS5nd9YOv3Q", women: [{ name: "Marie Prevost", born: 1896, approx: 0, died: 1937, diedApprox: 0 }], year: 1896, approx: 0 }, { song: "Amelia Earhart", artist: "The Inbreds", occupations: ["Science & exploration"], nameOrder: 24, video: "Qydw7dcLpuo", women: [{ name: "Amelia Earhart", born: 1897, approx: 0, died: 1937, diedApprox: 0 }], year: 1897, approx: 0 }, { song: "Peggy Guggenheim", artist: "They Might Be Giants", occupations: ["Art & fashion"], nameOrder: 35, video: "QT4patH1WEI", women: [{ name: "Peggy Guggenheim", born: 1898, approx: 0, died: 1979, diedApprox: 0 }], year: 1898, approx: 0 }, { song: "Marlene Dietrich", artist: "black midi", occupations: ["Stage & screen", "Music"], nameOrder: 23, video: "t-GM18LE1lA", women: [{ name: "Marlene Dietrich", born: 1901, approx: 0, died: 1992, diedApprox: 0 }], year: 1901, approx: 0 }, { song: "Joan Crawford", artist: "Blue \xD6yster Cult", occupations: ["Stage & screen"], nameOrder: 18, video: "30AHijrUYOo", women: [{ name: "Joan Crawford", born: 1904, approx: 0, died: 1977, diedApprox: 0 }], year: 1904, approx: 0 }, { song: "Clara Bow", artist: "Taylor Swift", occupations: ["Stage & screen"], nameOrder: 10, video: "iJJDUmk8XNA", women: [{ name: "Clara Bow", born: 1905, approx: 0, died: 1965, diedApprox: 0 }], year: 1905, approx: 0 }, { song: "Greta Garbo", artist: "Poems", occupations: ["Stage & screen"], nameOrder: 30, video: "acjyXzd-NQM", women: [{ name: "Greta Garbo", born: 1905, approx: 0, died: 1990, diedApprox: 0 }], year: 1905, approx: 0 }, { song: "Ayn Rand", artist: "Julia Brown", occupations: ["Literature"], nameOrder: 73, video: "bKg9FqYmT0s", women: [{ name: "Ayn Rand", born: 1905, approx: 0, died: 1982, diedApprox: 0 }], year: 1905, approx: 0 }, { song: "Katherine Hepburn", artist: "Sparks", occupations: ["Stage & screen"], nameOrder: 39, video: "Cspky5_gjQg", women: [{ name: "Katharine Hepburn", born: 1907, approx: 0, died: 2003, diedApprox: 0 }], year: 1907, approx: 0 }, { song: "Frida Kahlo", artist: "Still Woozy", occupations: ["Art & fashion"], nameOrder: 49, video: "4BgX9vvBVH0", women: [{ name: "Frida Kahlo", born: 1907, approx: 0, died: 1954, diedApprox: 0 }], year: 1907, approx: 0 }, { song: "lee miller", artist: "the Endless", occupations: ["Art & fashion"], nameOrder: 61, video: "vn62jhbGR6A", women: [{ name: "Lee Miller", born: 1907, approx: 0, died: 1977, diedApprox: 0 }], year: 1907, approx: 0 }, { song: "Barbara Stanwyck", artist: "Curl", occupations: ["Stage & screen"], nameOrder: 86, video: "OI1h4iCDwrA", women: [{ name: "Barbara Stanwyck", born: 1907, approx: 0, died: 1990, diedApprox: 0 }], year: 1907, approx: 0 }, { song: "Mother Teresa", artist: "Dead Sara", occupations: ["Religion"], nameOrder: 90, video: "TfTbMbxGJJk", women: [{ name: "Mother Teresa", born: 1910, approx: 0, died: 1997, diedApprox: 0 }], year: 1910, approx: 0 }, { song: "Ginger Rogers", artist: "Camille Miller", occupations: ["Stage & screen"], nameOrder: 75, video: "Isg6OIgYyN4", women: [{ name: "Ginger Rogers", born: 1911, approx: 0, died: 1995, diedApprox: 0 }], year: 1911, approx: 0 }, { song: "Rosa Parks", artist: "Outkast", occupations: ["Activism"], nameOrder: 68, video: "oGT9W_Hqzrk", women: [{ name: "Rosa Parks", born: 1913, approx: 0, died: 2005, diedApprox: 0 }], year: 1913, approx: 0 }, { song: "Hedy Lamarr", artist: "Hannah Rose Platt", occupations: ["Stage & screen", "Science & exploration"], nameOrder: 52, video: "Ac3V8dmow7s", women: [{ name: "Hedy Lamarr", born: 1914, approx: 0, died: 2e3, diedApprox: 0 }], year: 1914, approx: 0 }, { song: "Ingrid Bergman", artist: "Billy Bragg & Wilco", occupations: ["Stage & screen"], nameOrder: 6, video: "Q1zzTPw8PKE", women: [{ name: "Ingrid Bergman", born: 1915, approx: 0, died: 1982, diedApprox: 0 }], year: 1915, approx: 0 }, { song: "Billie Holiday", artist: "Warpaint", occupations: ["Music"], nameOrder: 40, video: "3bOIKc-wo9E", women: [{ name: "Billie Holiday", born: 1915, approx: 0, died: 1959, diedApprox: 0 }], year: 1915, approx: 0 }, { song: "Sister Rosetta", artist: "Frank Turner", occupations: ["Music"], nameOrder: 77, video: "aqu-DvYbKwY", women: [{ name: "Sister Rosetta Tharpe", born: 1915, approx: 0, died: 1973, diedApprox: 0 }], year: 1915, approx: 0 }, { song: "Betty Ford", artist: "Friendship", occupations: ["Politics & law"], nameOrder: 29, video: "nvAnVnnSQlw", women: [{ name: "Betty Ford", born: 1918, approx: 0, died: 2011, diedApprox: 0 }], year: 1918, approx: 0 }, { song: "Evita!", artist: "DeVita", occupations: ["Politics & law"], nameOrder: 28, video: "1Mk4k73RV6I", women: [{ name: "Eva Per\xF3n", born: 1919, approx: 0, died: 1952, diedApprox: 0 }], year: 1919, approx: 0 }, { song: "Peggy Lee", artist: "Onsen", occupations: ["Music"], nameOrder: 54, video: "wPysPKMeY3Y", women: [{ name: "Peggy Lee", born: 1920, approx: 0, died: 2002, diedApprox: 0 }], year: 1920, approx: 0 }, { song: "Sophie Scholl", artist: "Zatopeks", occupations: ["Activism"], nameOrder: 81, video: "bwuJ-9l049o", women: [{ name: "Sophie Scholl", born: 1921, approx: 0, died: 1943, diedApprox: 0 }], year: 1921, approx: 0 }, { song: "Cyd Charisse", artist: "John Dog", occupations: ["Stage & screen"], nameOrder: 15, video: "CISRD7mboi8", women: [{ name: "Cyd Charisse", born: 1922, approx: 0, died: 2008, diedApprox: 0 }], year: 1922, approx: 0 }, { song: "Doris Day", artist: "Sordid Humor", occupations: ["Stage & screen", "Music"], nameOrder: 20, video: "hlNiGuYn5Ig", women: [{ name: "Doris Day", born: 1922, approx: 0, died: 2019, diedApprox: 0 }], year: 1922, approx: 0 }, { song: "Judy Garland", artist: "Frog", occupations: ["Stage & screen", "Music"], nameOrder: 31, video: "ZHmnJu1yY2o", women: [{ name: "Judy Garland", born: 1922, approx: 0, died: 1969, diedApprox: 0 }], year: 1922, approx: 0 }, { song: "Betty White", artist: "AyoDylan", occupations: ["Stage & screen"], nameOrder: 97, video: "ruccrI_WFos", women: [{ name: "Betty White", born: 1922, approx: 0, died: 2021, diedApprox: 0 }], year: 1922, approx: 0 }, { song: "Lauren Bacall", artist: "Stolen Nova", occupations: ["Stage & screen"], nameOrder: 4, video: "u_EByi_2dpY", women: [{ name: "Lauren Bacall", born: 1924, approx: 0, died: 2014, diedApprox: 0 }], year: 1924, approx: 0 }, { song: "Margaret Thatcher", artist: "The Fallers", occupations: ["Politics & law"], nameOrder: 92, video: "tw0lOPuwk6E", women: [{ name: "Margaret Thatcher", born: 1925, approx: 0, died: 2013, diedApprox: 0 }], year: 1925, approx: 0 }, { song: "Harper Lee", artist: "Little Green Cars", occupations: ["Literature"], nameOrder: 53, video: "GzAnMVP75IM", women: [{ name: "Harper Lee", born: 1926, approx: 0, died: 2016, diedApprox: 0 }], year: 1926, approx: 0 }, { song: "Marilyn Monroe", artist: "Jamie T", occupations: ["Stage & screen"], nameOrder: 62, video: "9Bw2HrrhaiA", women: [{ name: "Marilyn Monroe", born: 1926, approx: 0, died: 1962, diedApprox: 0 }], year: 1926, approx: 0 }, { song: "Shirley Temple", artist: "Lauren Watkins", occupations: ["Stage & screen", "Politics & law"], nameOrder: 89, video: "YhmtSACX0Gg", women: [{ name: "Shirley Temple", born: 1928, approx: 0, died: 2014, diedApprox: 0 }], year: 1928, approx: 0 }, { song: "Audrey Hepburn", artist: "Maisie Peters", occupations: ["Stage & screen"], nameOrder: 38, video: "gc4zNKVNmJA", women: [{ name: "Audrey Hepburn", born: 1929, approx: 0, died: 1993, diedApprox: 0 }], year: 1929, approx: 0 }, { song: "Grace Kelly", artist: "MIKA", occupations: ["Royalty", "Stage & screen"], nameOrder: 51, video: "OAX4nJAK_wg", women: [{ name: "Grace Kelly", born: 1929, approx: 0, died: 1982, diedApprox: 0 }], year: 1929, approx: 0 }, { song: "Jackie Onassis", artist: "Sammy Rae & The Friends", occupations: ["Politics & law"], nameOrder: 67, video: "tD8xsC2NAFg", women: [{ name: "Jackie Kennedy Onassis", born: 1929, approx: 0, died: 1994, diedApprox: 0 }], year: 1929, approx: 0 }, { song: "Toni Morrison", artist: "Akua Naru", occupations: ["Literature"], nameOrder: 63, video: "Dv2WyKV2X38", women: [{ name: "Toni Morrison", born: 1931, approx: 0, died: 2019, diedApprox: 0 }], year: 1931, approx: 0 }, { song: "Sylvia Plath", artist: "Ryan Adams", occupations: ["Literature"], nameOrder: 70, video: "-xx6TFd9Xmw", women: [{ name: "Sylvia Plath", born: 1932, approx: 0, died: 1963, diedApprox: 0 }], year: 1932, approx: 0 }, { song: "Elizabeth Taylor", artist: "Taylor Swift", occupations: ["Stage & screen"], nameOrder: 88, video: "JqvoWvbnRDo", women: [{ name: "Elizabeth Taylor", born: 1932, approx: 0, died: 2011, diedApprox: 0 }], year: 1932, approx: 0 }, { song: "Ruth Bader Ginsburg", artist: "Ann Reed", occupations: ["Politics & law"], nameOrder: 32, video: "aEYHB1A-jeY", women: [{ name: "Ruth Bader Ginsburg", born: 1933, approx: 0, died: 2020, diedApprox: 0 }], year: 1933, approx: 0 }, { song: "Susan Sontag", artist: "Dominic Waxing Lyrical", occupations: ["Literature"], nameOrder: 85, video: "qxMIzZvm7Ao", women: [{ name: "Susan Sontag", born: 1933, approx: 0, died: 2004, diedApprox: 0 }], year: 1933, approx: 0 }, { song: "Etta James", artist: "Brian Fallon", occupations: ["Music"], nameOrder: 44, video: "gUs5t7seZWE", women: [{ name: "Etta James", born: 1938, approx: 0, died: 2012, diedApprox: 0 }], year: 1938, approx: 0 }, { song: "Natalie Wood", artist: "TV Girl", occupations: ["Stage & screen"], nameOrder: 99, video: "tXYzNprdTn0", women: [{ name: "Natalie Wood", born: 1938, approx: 0, died: 1981, diedApprox: 0 }], year: 1938, approx: 0 }, { song: "Tina Turner", artist: "Rapsody", occupations: ["Music"], nameOrder: 94, video: "Q-Na1p5sEMM", women: [{ name: "Tina Turner", born: 1939, approx: 0, died: 2023, diedApprox: 0 }], year: 1939, approx: 0 }, { song: "Christine Keeler", artist: "Phil Ochs", occupations: ["Art & fashion"], nameOrder: 50, video: "NG6TwWXET-o", women: [{ name: "Christine Keeler", born: 1942, approx: 0, died: 2017, diedApprox: 0 }], year: 1942, approx: 0 }, { song: "Janis Joplin", artist: "Rakele", occupations: ["Music"], nameOrder: 48, video: "tspeu7Ei4YQ", women: [{ name: "Janis Joplin", born: 1943, approx: 0, died: 1970, diedApprox: 0 }], year: 1943, approx: 0 }, { song: "Edie Sedgwick", artist: "Maija Sofia", occupations: ["Art & fashion"], nameOrder: 82, video: "KTXJ7lP4Q9g", women: [{ name: "Edie Sedgwick", born: 1943, approx: 0, died: 1971, diedApprox: 0 }], year: 1943, approx: 0 }, { song: "Marsha P Johnson", artist: "Maddie Morris", occupations: ["Activism"], nameOrder: 47, video: "UNFRSoZjEAU", women: [{ name: "Marsha P. Johnson", born: 1945, approx: 0, died: 1992, diedApprox: 0 }], year: 1945, approx: 0 }, { song: "Sally Ride", artist: "Janelle Mon\xE1e", occupations: ["Science & exploration"], nameOrder: 74, video: "5IN-uTm0DrM", women: [{ name: "Sally Ride", born: 1951, approx: 0, died: 2012, diedApprox: 0 }], year: 1951, approx: 0 }, { song: "Princess Diana", artist: "Ice Spice & Nicki Minaj", occupations: ["Royalty"], nameOrder: 21, video: "rfqrathbar0", women: [{ name: "Princess Diana", born: 1961, approx: 0, died: 1997, diedApprox: 0 }], year: 1961, approx: 0 }, { song: "Whitney Houston", artist: "Kye Alfred Hillig", occupations: ["Music"], nameOrder: 41, video: "DKwtdG1j5As", women: [{ name: "Whitney Houston", born: 1963, approx: 0, died: 2012, diedApprox: 0 }], year: 1963, approx: 0 }, { song: "Saskia Hamilton", artist: "Ben Folds & Nick Hornby", occupations: ["Literature"], nameOrder: 36, video: "_s8ho439Yvo", women: [{ name: "Saskia Hamilton", born: 1967, approx: 0, died: 2023, diedApprox: 0 }], year: 1967, approx: 0 }, { song: "Aaliyah", artist: "Rapsody", occupations: ["Music"], nameOrder: 1, video: "EvC8iF-dQlU", women: [{ name: "Aaliyah", born: 1979, approx: 0, died: 2001, diedApprox: 0 }], year: 1979, approx: 0 }] };
+
+  // src/women/filter.js
+  var KEYS = ["period", "decade", "occupation", "q"];
+  var OCCUPATIONS = ["Royalty", "Religion", "Politics & law", "Activism", "Science & exploration", "Literature", "Art & fashion", "Music", "Stage & screen"];
+  var PERIODS = ["BC", "1\u20131399", "1400s", "1500s", "1600s", "1700s", "1800s", "1900s"];
+  var period = (year) => year < 0 ? "BC" : year < 1400 ? "1\u20131399" : `${Math.floor(year / 100) * 100}s`;
+  var decade = (year) => year < 1400 ? null : `${Math.floor(year / 10) * 10}s`;
+  var yearText = (year, approx = 0, bc = year < 0) => `${approx ? "~" : ""}${Math.abs(year)}${approx > 1 ? "?" : ""}${bc ? " BC" : ""}`;
+  function lifeText(woman) {
+    const { born, approx, died, diedApprox } = woman;
+    if (died === null) return `${yearText(born, approx)}\u2013?`;
+    if (born < 0 && died < 0) return `${yearText(born, approx, false)}\u2013${yearText(died, diedApprox)}`;
+    return `${yearText(born, approx)}\u2013${yearText(died, diedApprox)}`;
+  }
+  var fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  var searchText = (song) => fold([song.song, song.artist, ...song.women.flatMap((w) => [w.name, lifeText(w)]), ...song.occupations].join("\n"));
+  function matches(song, selection2, skip = null) {
+    if (selection2.period && skip !== "period" && period(song.year) !== selection2.period) return false;
+    if (selection2.decade && skip !== "period" && skip !== "decade" && decade(song.year) !== selection2.decade) return false;
+    if (selection2.occupation && skip !== "occupation" && !song.occupations.includes(selection2.occupation)) return false;
+    if (selection2.q && skip !== "q") {
+      const text = searchText(song);
+      if (!fold(selection2.q).split(/\s+/).filter(Boolean).every((word) => text.includes(word))) return false;
+    }
+    return true;
+  }
+  var filterSongs = (songs2, selection2) => songs2.filter((song) => matches(song, selection2));
+  var sortSongs = (songs2, sort) => sort === "name" ? [...songs2].sort((a, b) => a.nameOrder - b.nameOrder) : songs2;
+  var VALUES = {
+    period: (song) => [period(song.year)],
+    decade: (song) => [decade(song.year)].filter(Boolean),
+    occupation: (song) => song.occupations
+  };
+  function counts(songs2, selection2, facet) {
+    const result = /* @__PURE__ */ new Map();
+    for (const song of songs2) {
+      if (!matches(song, selection2, facet)) continue;
+      for (const value of VALUES[facet](song)) result.set(value, (result.get(value) ?? 0) + 1);
+    }
+    return result;
+  }
+  function toHash(selection2) {
+    const params = new URLSearchParams();
+    for (const key of KEYS) if (selection2[key]) params.set(key, selection2[key]);
+    if (selection2.sort) params.set("sort", selection2.sort);
+    const s = params.toString();
+    return s ? `#${s}` : "";
+  }
+  function fromHash(hash) {
+    const params = new URLSearchParams(hash.replace(/^#/, ""));
+    const selection2 = {};
+    for (const key of KEYS) selection2[key] = params.get(key) || null;
+    selection2.sort = params.get("sort") === "name" ? "name" : null;
+    if (selection2.period && !PERIODS.includes(selection2.period)) selection2.period = null;
+    if (selection2.decade && !(/^\d{3}0s$/.test(selection2.decade) && period(Number(selection2.decade.slice(0, 4))) === selection2.period && Number(selection2.decade.slice(0, 4)) >= 1400)) selection2.decade = null;
+    if (selection2.occupation && !OCCUPATIONS.includes(selection2.occupation)) selection2.occupation = null;
+    return selection2;
+  }
+
+  // src/shared/songs.js
+  var el = (tag, props = {}, ...children) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...children.filter((c) => c != null && c !== false));
+    return e;
+  };
+  var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  var PLAYLIST_LIMIT = 50;
+  function playlistLinks(videos) {
+    const links = [];
+    for (let i = 0; i < videos.length; i += PLAYLIST_LIMIT) {
+      const chunk = videos.slice(i, i + PLAYLIST_LIMIT);
+      links.push({ from: i + 1, to: i + chunk.length, url: `https://www.youtube.com/watch_videos?video_ids=${chunk.join(",")}` });
+    }
+    return links;
+  }
+  function playLinks(videos) {
+    const links = playlistLinks(videos);
+    return links.map(({ from, to, url }, i) => el(
+      "a",
+      { href: url, target: "_blank", rel: "noopener", className: "play-link" },
+      links.length === 1 ? "\u25B6 Play on YouTube" : `${i ? "" : "\u25B6 Play on YouTube: "}${from}\u2013${to}`
+    ));
+  }
+  function createPlayer({ missing = () => el("div", { className: "thumb missing" }, "Not on YouTube") } = {}) {
+    let playing = null;
+    function thumbnail2(song) {
+      if (!song.video) return missing(song);
+      const button = el(
+        "button",
+        { type: "button", className: "thumb", title: `Play ${song.song}`, onclick: () => play(button.closest(".song")) },
+        el("img", { src: `https://i.ytimg.com/vi/${song.video}/mqdefault.jpg`, alt: "", loading: "lazy" }),
+        el("span", { className: "play", ariaHidden: "true" }, "\u25B6")
+      );
+      return button;
+    }
+    function play(card2) {
+      if (playing && playing !== card2) stop(playing);
+      playing = card2;
+      const song = card2.song;
+      card2.querySelector(".thumb").replaceWith(el("iframe", {
+        className: "thumb",
+        src: `https://www.youtube-nocookie.com/embed/${song.video}?autoplay=1&rel=0`,
+        title: `${song.song} by ${song.artist}`,
+        allow: "autoplay; encrypted-media; picture-in-picture; fullscreen",
+        allowFullscreen: true
+      }));
+    }
+    function stop(card2) {
+      card2.querySelector(".thumb").replaceWith(thumbnail2(card2.song));
+      if (playing === card2) playing = null;
+    }
+    function playRandom2(cards2) {
+      const playable = cards2.filter((c) => c.song.video);
+      if (!playable.length) return;
+      const card2 = playable[Math.floor(Math.random() * playable.length)];
+      card2.scrollIntoView({ block: "center", behavior: "smooth" });
+      play(card2);
+    }
+    return { thumbnail: thumbnail2, play, playRandom: playRandom2 };
+  }
+  function showCards(list, wanted) {
+    const keep = new Set(wanted);
+    for (const c of [...list.children]) if (!keep.has(c)) c.remove();
+    let next = list.firstElementChild;
+    for (const c of wanted) {
+      if (c === next) next = next.nextElementSibling;
+      else list.insertBefore(c, next);
+    }
+  }
+
+  // src/women/page.js
+  var $ = (id) => document.getElementById(id);
+  var { songs } = data_default;
+  var selection = fromHash(location.hash);
+  function select(changes) {
+    if ("period" in changes && !("decade" in changes)) changes = { ...changes, decade: null };
+    selection = { ...selection, ...changes };
+    history.replaceState(null, "", toHash(selection) || location.pathname + location.search);
+    render();
+  }
+  $("decades").append(...PERIODS.map((p) => el("span", {}, p === "1\u20131399" ? "AD 1\u20131399" : p)));
+  function renderTimeline() {
+    const n = counts(songs, selection, "period");
+    const max = Math.max(1, ...n.values());
+    $("timeline").replaceChildren(...PERIODS.map((p) => {
+      const count = n.get(p) ?? 0;
+      const label = `${p === "1\u20131399" ? "AD 1\u20131399" : p}: ${plural(count, "song")}`;
+      return el("button", {
+        type: "button",
+        className: `decade${count ? "" : " empty"}`,
+        ariaPressed: String(p === selection.period),
+        title: label,
+        ariaLabel: label,
+        onclick: () => select({ period: p === selection.period ? null : p })
+      }, el("span", { className: "n" }, count ? String(count) : ""), el("span", { className: "bar", style: `height: ${count / max * 100}%` }));
+    }));
+  }
+  function chips(container, entries, selected, onClick) {
+    container.replaceChildren(...entries.filter(([value, , n]) => n || value === selected).map(([value, label, n]) => el(
+      "button",
+      { type: "button", className: "chip", ariaPressed: String(value === selected), onclick: () => onClick(value === selected ? null : value) },
+      label,
+      " ",
+      el("span", { className: "count" }, String(n))
+    )));
+  }
+  var SORTS = { birth: "By birth", name: "By name" };
+  function renderSorts() {
+    const current = selection.sort ?? "birth";
+    $("sorts").replaceChildren(...Object.entries(SORTS).map(([sort, label]) => el("button", {
+      type: "button",
+      className: "chip",
+      ariaPressed: String(sort === current),
+      onclick: () => select({ sort: sort === "birth" ? null : sort })
+    }, label)));
+  }
+  var search = $("search");
+  search.value = selection.q ?? "";
+  search.addEventListener("input", () => select({ q: search.value.trim() || null }));
+  $("clear").addEventListener("click", () => {
+    search.value = "";
+    select(Object.fromEntries(KEYS.map((k) => [k, null])));
+  });
+  window.addEventListener("hashchange", () => {
+    selection = fromHash(location.hash);
+    search.value = selection.q ?? "";
+    render();
+  });
+  var { thumbnail, playRandom } = createPlayer();
+  var filterLink = (text, changes, title) => el("button", { type: "button", className: "link", title, onclick: () => {
+    select(changes);
+    $("results-header").scrollIntoView({ block: "start" });
+  } }, text);
+  var cards = /* @__PURE__ */ new Map();
+  function card(song) {
+    if (cards.has(song)) return cards.get(song);
+    const c = el(
+      "article",
+      { className: "song" },
+      thumbnail(song),
+      el(
+        "div",
+        { className: "info" },
+        el("div", { className: "title" }, song.video ? el("a", { href: `https://youtu.be/${song.video}`, target: "_blank", rel: "noopener" }, song.song) : song.song),
+        el("div", { className: "artist" }, song.artist),
+        el(
+          "div",
+          { className: "about" },
+          song.women.map((w) => `${w.name} (${lifeText(w)})`).join(", "),
+          " \xB7 ",
+          ...song.occupations.flatMap((o, i) => [i ? ", " : "", filterLink(o, { occupation: o }, `${o}: show these songs`)])
+        )
+      )
+    );
+    c.song = song;
+    cards.set(song, c);
+    return c;
+  }
+  $("random").addEventListener("click", () => playRandom(filterSongs(songs, selection).map(card)));
+  function render() {
+    const results = sortSongs(filterSongs(songs, selection), selection.sort);
+    renderTimeline();
+    renderSorts();
+    const century = /^\d{4}s$/.test(selection.period ?? "");
+    const decades = century ? counts(songs, selection, "decade") : /* @__PURE__ */ new Map();
+    $("decades-row").hidden = $("decades-label").hidden = !century;
+    chips($("decade-chips"), [...decades].sort((a, b) => a[0].localeCompare(b[0])).map(([d, n]) => [d, d, n]), selection.decade, (d) => select({ decade: d }));
+    const occupations = counts(songs, selection, "occupation");
+    chips($("occupations"), OCCUPATIONS.map((o) => [o, o, occupations.get(o) ?? 0]), selection.occupation, (occupation) => select({ occupation }));
+    $("summary").replaceChildren(el("b", {}, results.length === songs.length ? `All ${plural(songs.length, "song")}` : plural(results.length, "song")));
+    $("clear").hidden = !KEYS.some((k) => selection[k]);
+    $("random").disabled = !results.some((s) => s.video);
+    $("play").replaceChildren(...playLinks(results.map((s) => s.video).filter(Boolean)));
+    showCards($("songs"), results.map(card));
+    $("empty").hidden = results.length > 0;
+  }
+  render();
+})();
+</script>
+</body>
+</html>
