@@ -34,6 +34,26 @@
   .note { font-size: 0.9rem; color: #666; }
 
   /* the filters: a label column and rows of toggle chips */
+  /* the tabs for the playlists */
+  #tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid #ccd; margin-bottom: 12px; }
+  .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
+  .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
+  .tab .count { color: #888; font-size: 0.85rem; font-weight: normal; }
+  @media (max-width: 420px) { .tab { font-size: 0.95rem; padding: 5px 8px; } }
+
+  /* the Sondheim in Jazz timeline: a bar for each decade, with its number of songs, to click to choose it */
+  #timeline { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; align-items: end; height: 140px; padding-top: 4px; }
+  #timeline[hidden], #decade-labels[hidden] { display: none; }
+  .decade { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; height: 100%; min-width: 0; padding: 0; font: inherit; border: none; background: none; cursor: pointer; }
+  .decade .n { font-size: 0.75rem; color: #555; text-align: center; }
+  .decade .bar { background: #6baed6; border-radius: 3px 3px 0 0; min-height: 2px; }
+  .decade:hover .bar { background: #fdae6b; }
+  .decade[aria-pressed="true"] .bar { background: #f28e2b; }
+  .decade[aria-pressed="true"] .n { color: #000; font-weight: 600; }
+  .decade.empty .bar { background: #e4e4e4; }
+  #decade-labels { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; border-top: 1px solid #99a; }
+  #decade-labels > span { font-size: 0.75rem; color: #444; text-align: center; padding-top: 2px; white-space: nowrap; }
+
   #filters { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: baseline; margin: 16px 0; }
   #filters > label, #filters > .label { font-weight: 600; font-size: 0.95rem; }
   #filters > [hidden] { display: none; }
@@ -81,22 +101,29 @@
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html" style="font-weight: bold">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="aatozz.html">Aa to Zz</a>&nbsp;· <a href="chrismukkah.html">Chrismukkah</a>&nbsp;· <a href="classical.html">Classical</a>&nbsp;· <a href="countries.html">Countries</a>&nbsp;· <a href="lgbtq.html">LGBTQ</a>&nbsp;· <a href="lingtape.html">Lingtape</a>&nbsp;· <b>Stage</b></div></nav>
 <main>
-  <p class="intro"><b>Stage Timeline</b>: a song from a musical or opera for every year from 1637 to 2024 (bar 1646). Also on Apple Music: <a href="https://music.apple.com/gb/playlist/musicals-timeline/pl.u-WabZljPCvXZRey" target="_blank" rel="noopener">Musicals</a>, <a href="https://music.apple.com/gb/playlist/opera-timeline/pl.u-oZylKAWt0ejqGo" target="_blank" rel="noopener">Operas</a>, <a href="https://music.apple.com/gb/playlist/baroque-opera-timeline/pl.u-8aAVz7VSaGbmvW" target="_blank" rel="noopener">Baroque Operas</a>.</p>
+  <div id="tabs" role="tablist" aria-label="Playlist"></div>
+  <p class="intro" data-list="stage"><b>Stage Timeline</b>: a song from a musical or opera for every year from 1637 to 2024 (bar 1646). Also on Apple Music: <a href="https://music.apple.com/gb/playlist/musicals-timeline/pl.u-WabZljPCvXZRey" target="_blank" rel="noopener">Musicals</a>, <a href="https://music.apple.com/gb/playlist/opera-timeline/pl.u-oZylKAWt0ejqGo" target="_blank" rel="noopener">Operas</a>, <a href="https://music.apple.com/gb/playlist/baroque-opera-timeline/pl.u-8aAVz7VSaGbmvW" target="_blank" rel="noopener">Baroque Operas</a>.</p>
+  <p class="intro" data-list="sondheim" hidden><b>Sondheim in Jazz</b>: a playlist of vocal jazz covers of Stephen Sondheim songs, one per song, in the order they were written. Also on <a href="https://music.apple.com/gb/playlist/sondheim-in-jazz/pl.u-NpXmYYGspZbL4N" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/26i4kZREm70AcWmZ9V1KKu" target="_blank" rel="noopener">Spotify</a>.</p>
+  <div id="timeline" role="group" aria-label="Songs per decade" data-list="sondheim" hidden></div>
+  <div id="decade-labels" aria-hidden="true" data-list="sondheim" hidden></div>
+  <p class="note" data-list="sondheim" hidden>Songs per decade written. Click a decade to choose it (and then a year, if you like).</p>
   <div id="filters">
-    <span class="label">Era</span>
-    <div id="eras" class="chips"></div>
+    <span class="label" data-list="stage">Era</span>
+    <div id="eras" class="chips" data-list="stage"></div>
     <span class="label" id="decades-label">Decade</span>
     <div id="decades" class="chips"></div>
     <span class="label" id="years-label">Year</span>
     <div id="years" class="chips"></div>
-    <span class="label">Language</span>
-    <div id="languages" class="chips"></div>
-    <span class="label">Composer</span>
-    <div id="composers" class="chips"></div>
+    <span class="label" data-list="stage">Language</span>
+    <div id="languages" class="chips" data-list="stage"></div>
+    <span class="label" data-list="stage">Composer</span>
+    <div id="composers" class="chips" data-list="stage"></div>
+    <span class="label" data-list="sondheim" hidden>Show</span>
+    <div id="shows" class="chips" data-list="sondheim" hidden></div>
     <label for="search">Search</label>
     <div><input id="search" type="search" placeholder="Song, musical, opera, composer, year…" autocomplete="off"></div>
-    <span class="label">Order</span>
-    <div id="sorts" class="chips"></div>
+    <span class="label" data-list="stage">Order</span>
+    <div id="sorts" class="chips" data-list="stage"></div>
   </div>
   <div id="results-header">
     <span id="summary"></span>
