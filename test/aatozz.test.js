@@ -22,6 +22,8 @@ test("a selection is a row, a column, a square or everything", () => {
   assert.ok(matches(song, { first: "a", last: "b" }));
   assert.ok(!matches(song, { first: "a", last: "c" }));
   assert.ok(!matches(song, { first: "b", last: null }));
+  assert.ok(!matches(song, { first: null, last: null, diagonal: true }));
+  assert.ok(matches({ pair: "aa" }, { first: null, last: null, diagonal: true }));
 });
 
 test("a title's words have a letter, digit, & or + in them", () => {
@@ -37,11 +39,12 @@ test("a title's words have a letter, digit, & or + in them", () => {
 });
 
 test("the selection round-trips through the URL hash", () => {
-  const none = { list: null, first: null, last: null, words: null, tens: null };
-  for (const selection of [{ first: "a", last: "b" }, { first: "q" }, { last: "z" }, { list: "countup" }, { list: "countup", words: 0 }, { list: "countup", words: 53 }, { list: "countup", tens: 0 }, { list: "countup", tens: 5 }]) {
+  const none = { list: null, first: null, last: null, diagonal: false, words: null, tens: null };
+  for (const selection of [{ first: "a", last: "b" }, { first: "q" }, { last: "z" }, { diagonal: true }, { list: "countup" }, { list: "countup", words: 0 }, { list: "countup", words: 53 }, { list: "countup", tens: 0 }, { list: "countup", tens: 5 }]) {
     assert.deepEqual(fromHash(toHash({ ...none, ...selection })), { ...none, ...selection });
   }
   assert.equal(toHash(none), "");
+  assert.equal(toHash({ ...none, diagonal: true }), "#diagonal");
   assert.equal(toHash({ ...none, list: "countup", words: 12 }), "#countup&words=12");
   assert.deepEqual(fromHash("#first=ab&last=1"), none);
   assert.equal(toHash({ ...none, list: "countup", tens: 1 }), "#countup&words=10-19");

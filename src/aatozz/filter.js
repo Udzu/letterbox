@@ -2,7 +2,7 @@
 // last letters (Aa, Ab, … Zz), shown as a 26 × 26 grid of first letter by last letter. Count Up: songs
 // whose titles have more and more words, shown as a 10 × 6 grid of numbers of words (0 to 59). A selection
 // is a list (null for Aa to Zz or "countup"), and in Aa to Zz a first letter (a row), a last letter (a
-// column), both (a square) or neither (every song), or in Count Up a number of words (a square), a tens
+// column), both (a square), the diagonal (first letter = last letter) or none of these (every song), or in Count Up a number of words (a square), a tens
 // (a row: 1 for 10 to 19 words) or neither; it's kept as a URL hash.
 
 export const LETTERS = "abcdefghijklmnopqrstuvwxyz".split("");
@@ -26,11 +26,11 @@ export const words = (title) => title.split(/\s+/).filter((w) => /[\p{L}\p{N}&+]
 // whether a Count Up song is in the selection ({ words, tens }, null for any)
 export const matchesWords = (song, { words: n, tens }) => (n == null || song.words === n) && (tens == null || Math.floor(song.words / 10) === tens);
 
-// whether a song is in the selection ({ first, last }, either of them null for any letter)
-export const matches = (song, { first, last }) => (!first || song.pair[0] === first) && (!last || song.pair[1] === last);
+// whether a song is in the selection ({ first, last, diagonal }, first or last null for any letter)
+export const matches = (song, { first, last, diagonal }) => (!first || song.pair[0] === first) && (!last || song.pair[1] === last) && (!diagonal || song.pair[0] === song.pair[1]);
 
-// the selection as a URL hash (#first=a&last=b, or #countup&words=12 or #countup&words=10-19), and back
-export function toHash({ list, first, last, words: n, tens }) {
+// the selection as a URL hash (#first=a&last=b or #diagonal, or #countup&words=12 or #countup&words=10-19), and back
+export function toHash({ list, first, last, diagonal, words: n, tens }) {
   const params = new URLSearchParams();
   if (list === "countup") {
     if (n != null) params.set("words", n);
@@ -39,7 +39,7 @@ export function toHash({ list, first, last, words: n, tens }) {
     if (first) params.set("first", first);
     if (last) params.set("last", last);
   }
-  const s = [list === "countup" ? "countup" : "", params.toString()].filter(Boolean).join("&");
+  const s = [list === "countup" ? "countup" : diagonal ? "diagonal" : "", params.toString()].filter(Boolean).join("&");
   return s ? `#${s}` : "";
 }
 
@@ -48,8 +48,9 @@ export function fromHash(hash) {
   if (params.has("countup")) {
     const w = params.get("words") ?? "";
     const range = w.match(/^([1-5]?)0-\1?9$/);
-    return { list: "countup", first: null, last: null, words: /^[1-5]?\d$/.test(w) ? Number(w) : null, tens: range ? Number(range[1] || 0) : null };
+    return { list: "countup", first: null, last: null, diagonal: false, words: /^[1-5]?\d$/.test(w) ? Number(w) : null, tens: range ? Number(range[1] || 0) : null };
   }
   const letter = (key) => (LETTERS.includes(params.get(key)) ? params.get(key) : null);
-  return { list: null, first: letter("first"), last: letter("last"), words: null, tens: null };
+  if (params.has("diagonal")) return { list: null, first: null, last: null, diagonal: true, words: null, tens: null };
+  return { list: null, first: letter("first"), last: letter("last"), diagonal: false, words: null, tens: null };
 }
