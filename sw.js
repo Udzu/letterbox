@@ -21,7 +21,7 @@ const FILES = {
   "pangrams.html": "7f1c2138c44a",
   "patterns.html": "e546ea38b4c8",
   "playlists.html": "230eeae3fe95",
-  "rhymes.html": "72deaa89f22a",
+  "rhymes.html": "f27fec277eb6",
   "stage.html": "7bd188824ff6",
   "unicode.html": "89aa30870884",
   "women.html": "900e64f1e3f9",
