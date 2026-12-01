@@ -34,17 +34,19 @@ function renderTabs() {
 }
 
 // --- Aa to Zz: clicking a row or column picks it (or unpicks it if it's already picked on its own), and
-// clicking a square picks it (or unpicks it) ---
-const pickRow = (first) => select(selection.first === first && !selection.last ? { first: null } : { first, last: null });
-const pickColumn = (last) => select(selection.last === last && !selection.first ? { last: null } : { first: null, last });
-const pickSquare = (first, last) => select(selection.first === first && selection.last === last ? { first: null, last: null } : { first, last });
+// clicking a square or the corner (the diagonal) picks it (or unpicks it) ---
+const pickRow = (first) => select(selection.first === first && !selection.last ? { first: null } : { first, last: null, diagonal: false });
+const pickColumn = (last) => select(selection.last === last && !selection.first ? { last: null } : { first: null, last, diagonal: false });
+const pickSquare = (first, last) => select(selection.first === first && selection.last === last ? { first: null, last: null } : { first, last, diagonal: false });
+const pickDiagonal = () => select({ first: null, last: null, diagonal: !selection.diagonal });
 
-// the grid: a corner (everything), a header row of last letters, and a row for each first letter
+// the grid: a corner (the diagonal), a header row of last letters, and a row for each first letter
 const header = (text, title, onclick) => el("button", { type: "button", className: "head", title, onclick }, text);
 const squares = new Map(); // pair → its square
 const rowHeads = new Map(), columnHeads = new Map();
 const grid = $("grid");
-grid.append(header("", "All songs", () => select({ first: null, last: null })));
+const diagonalHead = header("↘\uFE0E", "Songs starting and ending with the same letter", pickDiagonal);
+grid.append(diagonalHead);
 for (const b of LETTERS) {
   const h = header(b, `Songs ending in ${b}`, () => pickColumn(b));
   columnHeads.set(b, h);
@@ -119,19 +121,21 @@ $("random").addEventListener("click", () => playRandom(results().map(card)));
 
 // --- rendering ---
 function summary(n) {
-  const { list, first, last, words: w, tens } = selection;
+  const { list, first, last, diagonal, words: w, tens } = selection;
   if (list === "countup") return w != null ? plural(w, "word") : tens != null ? `${plural(n, "song")} with ${tens * 10} to ${tens * 10 + 9} words` : `All ${plural(n, "song")}`;
   if (first && last) return label(first + last);
   if (first) return `${plural(n, "song")} starting with ${first.toUpperCase()}`;
   if (last) return `${plural(n, "song")} ending in ${last}`;
+  if (diagonal) return `${plural(n, "song")} starting and ending with the same letter`;
   return `All ${plural(n, "song")}`;
 }
 
 function render() {
   renderTabs();
-  const { first, last, words: w, tens } = selection;
-  const any = Boolean(first || last) || w != null || tens != null;
-  for (const [pair, square] of squares) square.ariaPressed = String(Boolean(first || last) && matches({ pair }, selection));
+  const { first, last, diagonal, words: w, tens } = selection;
+  const any = Boolean(first || last || diagonal) || w != null || tens != null;
+  for (const [pair, square] of squares) square.ariaPressed = String(Boolean(first || last || diagonal) && matches({ pair }, selection));
+  diagonalHead.ariaPressed = String(Boolean(diagonal));
   for (const [a, h] of rowHeads) h.ariaPressed = String(a === first);
   for (const [b, h] of columnHeads) h.ariaPressed = String(b === last);
   for (const [n, square] of numbers) square.ariaPressed = String((w != null || tens != null) && matchesWords({ words: n }, selection));
@@ -145,5 +149,5 @@ function render() {
   showCards($("songs"), shown.map(card));
 }
 
-$("clear").addEventListener("click", () => select({ first: null, last: null, words: null, tens: null }));
+$("clear").addEventListener("click", () => select({ first: null, last: null, diagonal: false, words: null, tens: null }));
 render();

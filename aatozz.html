@@ -117,8 +117,8 @@
   var letters = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z]/g, "");
   var label = (pair) => pair[0].toUpperCase() + pair[1];
   var matchesWords = (song, { words: n, tens }) => (n == null || song.words === n) && (tens == null || Math.floor(song.words / 10) === tens);
-  var matches = (song, { first, last }) => (!first || song.pair[0] === first) && (!last || song.pair[1] === last);
-  function toHash({ list, first, last, words: n, tens }) {
+  var matches = (song, { first, last, diagonal }) => (!first || song.pair[0] === first) && (!last || song.pair[1] === last) && (!diagonal || song.pair[0] === song.pair[1]);
+  function toHash({ list, first, last, diagonal, words: n, tens }) {
     const params = new URLSearchParams();
     if (list === "countup") {
       if (n != null) params.set("words", n);
@@ -127,7 +127,7 @@
       if (first) params.set("first", first);
       if (last) params.set("last", last);
     }
-    const s = [list === "countup" ? "countup" : "", params.toString()].filter(Boolean).join("&");
+    const s = [list === "countup" ? "countup" : diagonal ? "diagonal" : "", params.toString()].filter(Boolean).join("&");
     return s ? `#${s}` : "";
   }
   function fromHash(hash) {
@@ -135,10 +135,11 @@
     if (params.has("countup")) {
       const w = params.get("words") ?? "";
       const range = w.match(/^([1-5]?)0-\1?9$/);
-      return { list: "countup", first: null, last: null, words: /^[1-5]?\d$/.test(w) ? Number(w) : null, tens: range ? Number(range[1] || 0) : null };
+      return { list: "countup", first: null, last: null, diagonal: false, words: /^[1-5]?\d$/.test(w) ? Number(w) : null, tens: range ? Number(range[1] || 0) : null };
     }
     const letter = (key) => LETTERS.includes(params.get(key)) ? params.get(key) : null;
-    return { list: null, first: letter("first"), last: letter("last"), words: null, tens: null };
+    if (params.has("diagonal")) return { list: null, first: null, last: null, diagonal: true, words: null, tens: null };
+    return { list: null, first: letter("first"), last: letter("last"), diagonal: false, words: null, tens: null };
   }
 
   // src/shared/songs.js
@@ -241,15 +242,17 @@
     }, name, " ", el("span", { className: "count" }, String(listSongs.length)))));
     for (const e of document.querySelectorAll("[data-list]")) e.hidden = e.dataset.list !== list;
   }
-  var pickRow = (first) => select(selection.first === first && !selection.last ? { first: null } : { first, last: null });
-  var pickColumn = (last) => select(selection.last === last && !selection.first ? { last: null } : { first: null, last });
-  var pickSquare = (first, last) => select(selection.first === first && selection.last === last ? { first: null, last: null } : { first, last });
+  var pickRow = (first) => select(selection.first === first && !selection.last ? { first: null } : { first, last: null, diagonal: false });
+  var pickColumn = (last) => select(selection.last === last && !selection.first ? { last: null } : { first: null, last, diagonal: false });
+  var pickSquare = (first, last) => select(selection.first === first && selection.last === last ? { first: null, last: null } : { first, last, diagonal: false });
+  var pickDiagonal = () => select({ first: null, last: null, diagonal: !selection.diagonal });
   var header = (text, title, onclick) => el("button", { type: "button", className: "head", title, onclick }, text);
   var squares = /* @__PURE__ */ new Map();
   var rowHeads = /* @__PURE__ */ new Map();
   var columnHeads = /* @__PURE__ */ new Map();
   var grid = $("grid");
-  grid.append(header("", "All songs", () => select({ first: null, last: null })));
+  var diagonalHead = header("\u2198\uFE0E", "Songs starting and ending with the same letter", pickDiagonal);
+  grid.append(diagonalHead);
   for (const b of LETTERS) {
     const h = header(b, `Songs ending in ${b}`, () => pickColumn(b));
     columnHeads.set(b, h);
@@ -323,18 +326,20 @@
   var results = () => selection.list === "countup" ? countup.filter((s) => matchesWords(s, selection)) : songs.filter((s) => matches(s, selection));
   $("random").addEventListener("click", () => playRandom(results().map(card)));
   function summary(n) {
-    const { list, first, last, words: w, tens } = selection;
+    const { list, first, last, diagonal, words: w, tens } = selection;
     if (list === "countup") return w != null ? plural(w, "word") : tens != null ? `${plural(n, "song")} with ${tens * 10} to ${tens * 10 + 9} words` : `All ${plural(n, "song")}`;
     if (first && last) return label(first + last);
     if (first) return `${plural(n, "song")} starting with ${first.toUpperCase()}`;
     if (last) return `${plural(n, "song")} ending in ${last}`;
+    if (diagonal) return `${plural(n, "song")} starting and ending with the same letter`;
     return `All ${plural(n, "song")}`;
   }
   function render() {
     renderTabs();
-    const { first, last, words: w, tens } = selection;
-    const any = Boolean(first || last) || w != null || tens != null;
-    for (const [pair, square] of squares) square.ariaPressed = String(Boolean(first || last) && matches({ pair }, selection));
+    const { first, last, diagonal, words: w, tens } = selection;
+    const any = Boolean(first || last || diagonal) || w != null || tens != null;
+    for (const [pair, square] of squares) square.ariaPressed = String(Boolean(first || last || diagonal) && matches({ pair }, selection));
+    diagonalHead.ariaPressed = String(Boolean(diagonal));
     for (const [a, h] of rowHeads) h.ariaPressed = String(a === first);
     for (const [b, h] of columnHeads) h.ariaPressed = String(b === last);
     for (const [n, square] of numbers) square.ariaPressed = String((w != null || tens != null) && matchesWords({ words: n }, selection));
@@ -346,7 +351,7 @@
     $("play").replaceChildren(...playLinks(shown.map((s) => s.video).filter(Boolean)));
     showCards($("songs"), shown.map(card));
   }
-  $("clear").addEventListener("click", () => select({ first: null, last: null, words: null, tens: null }));
+  $("clear").addEventListener("click", () => select({ first: null, last: null, diagonal: false, words: null, tens: null }));
   render();
 })();
 </script>
