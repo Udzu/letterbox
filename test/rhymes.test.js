@@ -460,6 +460,15 @@ her\thR1\tCU\t70\tn
   // 'll after nouns
   assert.deepEqual(mosaic("battle"), ["cat'll"]);
   assert.deepEqual(rhymes.mosaic(rhymes.pronunciations("letter")[0]).get("get her").zipf, 65);
+  // ya for words ending /jə/, following the same words as you (and built as an unstressed tail)
+  const ya = new Rhymes(parsePronunciations(`hallelujah\tha2lVlu1jV\tCU\t33\tn
+through\tTru1\tCU\t65\tp
+blue\tblu1\tCU\t55\tn
+ya\tjA1\tCW\t47
+ya\tjV\tW\t15
+`).entries);
+  assert.deepEqual([...ya.mosaic(ya.pronunciations("hallelujah")[0]).keys()], ["through ya"]);
+  assert.equal(ya.phrasePronunciation("through ya").pron, "Tru1 jV");
   // you and it can be subjects after conjunctions and adverbs, which have no parts of speech in the data
   const menu = new Rhymes(parsePronunciations("menu\tmE1nju\tCU\t43\nthen\tDE1n\tCU\t61\nden\tdE1n\tCU\t40\tn\n").entries);
   assert.deepEqual([...menu.mosaic(menu.pronunciations("menu")[0]).keys()], ["then you"]);

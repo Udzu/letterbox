@@ -429,7 +429,8 @@ const soundKey = (pron) => pron.replace(/[ 2]/g, "").replace(/[IUV](?!1)/g, "V")
 
 // Mosaic rhymes: a stressed word followed by an unstressed word that leans on it, like know it for
 // poet, get her for letter or cat'll for battle. Each tail has its unstressed pronunciation (as said
-// after another word: her without its h; him isn't needed, as /ɪm/ rhymes like 'em) and the parts of speech (see the data file) that
+// after another word: her without its h; him isn't needed, as /ɪm/ rhymes like 'em; ya for words ending
+// /jə/, like through ya for hallelujah or fail ya for Australia) and the parts of speech (see the data file) that
 // the word before it must be able to have: n for the nouns and pronouns that 'll follows, v and p for
 // the verbs that can take an object and the prepositions that object pronouns follow, and i for the other
 // verbs, which in and a can follow too (come in, wait a minute, struggle a lot). Some idioms add other
@@ -437,7 +438,7 @@ const soundKey = (pron) => pron.replace(/[ 2]/g, "").replace(/[IUV](?!1)/g, "V")
 // BEFORE_SUBJECT (then you, so it) and the verbs in CLAUSE_VERBS (hope it).
 export const MOSAIC_TAILS = [
   ["it", "It", "vp", "go goes went going gone wait waits waited waiting slum slums slummed slumming"],
-  ["her", "R", "vp"], ["'em", "Vm", "vp"], ["us", "Vs", "vp"], ["me", "mi", "vp"], ["you", "ju", "vp"],
+  ["her", "R", "vp"], ["'em", "Vm", "vp"], ["us", "Vs", "vp"], ["me", "mi", "vp"], ["you", "ju", "vp"], ["ya", "jV", "vp"],
   ["a", "V", "vip"], ["in", "In", "vi"], ["'ll", "Vl", "n"],
 ].map(([word, pron, after, also = ""]) => ({
   word, pron, after, also: new Set(also.split(" ")), rhyme: pron.replace(/[IU]/g, "V"), attached: word === "'ll",
@@ -462,7 +463,7 @@ const FUNCTION_WORDS = new Set(`a an the of to in on at by for with from into on
 down over and or but nor if that i me my mine you your yours he him his she her hers it its we us our ours they them
 their theirs one's oneself someone someone's somebody somebody's something anyone anyone's anything who whom whose
 which is are was were be been being am do does did has have had will would shall should can could may might must 's
-'d 'll 're 've 'em`.split(/\s+/));
+'d 'll 're 've 'em ya`.split(/\s+/));
 const PARTICLES = new Set("up down out off in on over away back around about through along by apart aside".split(" "));
 
 // A rhyming dictionary over a list of entries.
