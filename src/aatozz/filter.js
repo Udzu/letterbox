@@ -25,8 +25,8 @@ export const label = (pair) => pair[0].toUpperCase() + pair[1];
 // the dash in "to have - but" isn't one, and "★" has none)
 export const words = (title) => title.split(/\s+/).filter((w) => /[\p{L}\p{N}&+]/u.test(w));
 
-// a One title's character: the title itself, or without quotes around it or a full stop after it ("A" and
-// H. count as A and H), or null if that still isn't one character
+// a One title's character: the title itself, or without quotes around it or a full stop after it ("A"
+// would count as A, and H. counts as H), or null if that still isn't one character
 export function charOf(title) {
   const bare = [...title].length > 1 ? title.replace(/^(["'“‘])(.*)["'”’]$/u, "$2").replace(/\.$/, "") : title;
   return [...bare].length === 1 ? bare : null;
