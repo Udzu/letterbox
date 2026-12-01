@@ -33,7 +33,7 @@
   .intro { margin: 0 0 12px; }
   [hidden] { display: none !important; }
 
-  /* the tabs for the two playlists */
+  /* the tabs for the three playlists */
   #tabs { display: flex; gap: 6px; border-bottom: 1px solid #ccd; margin-bottom: 12px; }
   .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
   .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
@@ -69,6 +69,34 @@
   .head.units, .head.units:hover { background: none; color: #888; font-weight: 600; font-size: 0.85rem; }
   @media (max-width: 600px) { #lengths .square, .head.units { font-size: 0.75rem; } }
 
+  /* One: buttons for the groups of characters, then a grid of printable ASCII (hex digits along the top
+     and down the side) and rows of the other characters with songs, laid out like Count Up's */
+  #groups { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 16px auto 0; }
+  .chip { font: inherit; font-size: 0.9rem; padding: 4px 10px; border: 1px solid #ccd; border-radius: 999px; background: #f4f4f8; color: #333; cursor: pointer; }
+  .chip:hover { border-color: #06c; background: #e8eef6; }
+  .chip[aria-pressed="true"] { background: #06c; border-color: #06c; color: #fff; }
+  .chip[aria-pressed="true"] .count { color: #dde8f6; }
+  .chip .count { color: #888; font-size: 0.8rem; }
+  .chip:focus-visible { outline: 2px solid #f28e2b; outline-offset: 1px; position: relative; }
+  /* Letters, Upper and Lower joined into one chip */
+  .chips { display: inline-flex; }
+  .chips .chip { border-radius: 0; margin-left: -1px; }
+  .chips .chip:first-child { border-radius: 999px 0 0 999px; margin-left: 0; }
+  .chips .chip:last-child { border-radius: 0 999px 999px 0; }
+  .chips .chip:hover, .chips .chip[aria-pressed="true"] { position: relative; }
+  .divider { width: 1px; background: #ccd; margin: 2px 4px; }
+  @media (max-width: 600px) { .divider { display: none; } }
+  #chars { display: grid; grid-template-columns: repeat(17, 1fr); gap: 3px; max-width: 640px; margin: 16px auto 8px; scroll-margin-top: 8px; }
+  /* the other characters on the same 16 columns as the grid (skipping its label column), a little apart from it */
+  #beyond { display: grid; grid-template-columns: repeat(17, 1fr); gap: 3px; max-width: 640px; margin: 0 auto 16px; }
+  #beyond > :nth-child(16n + 1) { grid-column-start: 2; }
+  #chars > *, #beyond > * { aspect-ratio: 1; min-width: 0; padding: 0; font: inherit; display: flex; align-items: center; justify-content: center; }
+  #chars button, #beyond button { cursor: pointer; }
+  #chars .square, #beyond .square { font-size: 1.1rem; color: #333; }
+  #chars .square[aria-pressed="true"], #beyond .square[aria-pressed="true"] { color: #fff; }
+  #chars .square.empty, #chars .square.empty:hover { background: #fff; border: 1px dashed #e2e4e8; color: #d4d7dc; }
+  @media (max-width: 600px) { #chars .square, #beyond .square { font-size: 0.85rem; } #chars { gap: 2px; } #beyond { gap: 2px; } }
+
   /* the results: a header with the count and playlist links, then a grid of song cards */
   #results-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid #ccd; }
   #results-header button { font: inherit; font-size: 0.9rem; cursor: pointer; }
@@ -96,6 +124,10 @@
   <div id="tabs" role="tablist" aria-label="Playlist"></div>
   <p class="intro" data-list="aatozz"><b>Aa to Zz</b>: songs with one-word titles that start and end with every pair of letters. Pick a square, a row or a column. Also on <a href="https://music.apple.com/gb/playlist/aa-to-zz/pl.u-oZylKRZF0ejqGo" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/3lNJtmVF2nuE5TS1ffXlts" target="_blank" rel="noopener">Spotify</a>.</p>
   <p class="intro" data-list="countup" hidden><b>Count Up</b>: songs whose titles have more and more words, from none to 53. Pick a square or a row. Also on <a href="https://music.apple.com/gb/playlist/count-up/pl.u-xlyNA73Cp0VoJG" target="_blank" rel="noopener">Apple Music</a> and <a href="https://open.spotify.com/playlist/3RhYQX9leaHwZYmaZ9GvsZ" target="_blank" rel="noopener">Spotify</a>.</p>
+  <p class="intro" data-list="one" hidden><b>One</b>: songs with one-character titles, in Unicode order. Pick a character or a group. Also on <a href="https://music.apple.com/gb/playlist/1/pl.u-WabZzmRHvXZRey" target="_blank" rel="noopener">Apple Music</a>.</p>
+  <div id="groups" data-list="one" role="group" aria-label="Groups of characters" hidden></div>
+  <div id="chars" data-list="one" role="group" aria-label="Printable ASCII characters (rows of sixteen)" hidden></div>
+  <div id="beyond" data-list="one" role="group" aria-label="Non-ASCII characters" hidden></div>
   <div id="lengths" data-list="countup" role="group" aria-label="Songs by number of words (rows of ten)" hidden></div>
   <div id="grid" data-list="aatozz" role="group" aria-label="Songs by first letter (rows) and last letter (columns)"></div>
   <div id="results-header">
