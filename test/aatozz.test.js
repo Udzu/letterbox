@@ -51,10 +51,12 @@ test("a One title's character ignores quotes around it and a full stop after it"
   assert.equal(codePoint("¥"), "U+00A5");
   assert.equal(codePoint("🌈"), "U+1F308");
   const groups = (c) => Object.keys(GROUPS).filter((g) => inGroup(c, g));
-  assert.deepEqual([" ", "!", "~", "0", "Q", "q", "¥", "‽", "Á", "🌈"].map(groups), [[], ["punctuation"], ["symbols"], ["numbers"], ["letters", "upper"], ["letters", "lower"], ["symbols", "beyond"], ["punctuation", "beyond"], ["letters", "upper", "beyond"], ["symbols", "beyond"]]);
+  assert.deepEqual([" ", "!", "~", "0", "Q", "q", "¥", "‽", "Á", "🌈", "花", "ʰ", "ǅ"].map(groups), [[], ["punctuation"], ["symbols"], ["numbers"], ["letters", "upper"], ["letters", "lower"], ["symbols", "beyond"], ["punctuation", "beyond"], ["letters", "upper", "beyond"], ["symbols", "beyond"], ["letters", "unicase", "beyond"], ["letters", "unicase", "beyond"], ["letters", "beyond"]]);
   assert.ok(matchesChar({ char: "q" }, { char: null, group: "lower" }));
   assert.ok(matchesChar({ char: "Â" }, { char: null, group: "upper" }));
   assert.ok(!matchesChar({ char: "Q" }, { char: null, group: "lower" }));
+  assert.ok(matchesChar({ char: "魚" }, { char: null, group: "unicase" }));
+  assert.ok(!matchesChar({ char: "a" }, { char: null, group: "unicase" }));
   assert.ok(matchesChar({ char: "Q" }, { char: "Q", group: null }));
 });
 
