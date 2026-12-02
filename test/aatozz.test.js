@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fromHash, label, LETTERS, matches, matchesWords, pairOf, toHash, words } from "../src/aatozz/filter.js";
+import { charOf, codePoint, fromHash, GROUPS, inGroup, label, LETTERS, matches, matchesChar, matchesWords, pairOf, toHash, words } from "../src/aatozz/filter.js";
 
 test("a title's pair is its first and last letters, ignoring anything else", () => {
   assert.equal(pairOf("Abacab"), "ab");
@@ -38,9 +38,27 @@ test("a title's words have a letter, digit, & or + in them", () => {
   assert.ok(!matchesWords({ words: 20 }, { words: null, tens: 1 }));
 });
 
+test("a One title's character ignores quotes around it and a full stop after it", () => {
+  assert.equal(charOf("!"), "!");
+  assert.equal(charOf('"'), '"');
+  assert.equal(charOf("."), ".");
+  assert.equal(charOf('"A"'), "A");
+  assert.equal(charOf("H."), "H");
+  assert.equal(charOf("🌈"), "🌈");
+  assert.equal(charOf("No"), null);
+  assert.equal(codePoint("¥"), "U+00A5");
+  assert.equal(codePoint("🌈"), "U+1F308");
+  const groups = (c) => Object.keys(GROUPS).filter((g) => inGroup(c, g));
+  assert.deepEqual([" ", "!", "~", "0", "Q", "q", "¥", "‽", "Á", "🌈"].map(groups), [[], ["punctuation"], ["symbols"], ["numbers"], ["letters", "upper"], ["letters", "lower"], ["symbols", "beyond"], ["punctuation", "beyond"], ["letters", "upper", "beyond"], ["symbols", "beyond"]]);
+  assert.ok(matchesChar({ char: "q" }, { char: null, group: "lower" }));
+  assert.ok(matchesChar({ char: "Â" }, { char: null, group: "upper" }));
+  assert.ok(!matchesChar({ char: "Q" }, { char: null, group: "lower" }));
+  assert.ok(matchesChar({ char: "Q" }, { char: "Q", group: null }));
+});
+
 test("the selection round-trips through the URL hash", () => {
-  const none = { list: null, first: null, last: null, diagonal: false, words: null, tens: null };
-  for (const selection of [{ first: "a", last: "b" }, { first: "q" }, { last: "z" }, { diagonal: true }, { list: "countup" }, { list: "countup", words: 0 }, { list: "countup", words: 53 }, { list: "countup", tens: 0 }, { list: "countup", tens: 5 }]) {
+  const none = { list: null, first: null, last: null, diagonal: false, words: null, tens: null, char: null, group: null };
+  for (const selection of [{ list: "one" }, { list: "one", char: "&" }, { list: "one", char: "+" }, { list: "one", char: " " }, { list: "one", char: "🌈" }, { list: "one", group: "numbers" }, { first: "a", last: "b" }, { first: "q" }, { last: "z" }, { diagonal: true }, { list: "countup" }, { list: "countup", words: 0 }, { list: "countup", words: 53 }, { list: "countup", tens: 0 }, { list: "countup", tens: 5 }]) {
     assert.deepEqual(fromHash(toHash({ ...none, ...selection })), { ...none, ...selection });
   }
   assert.equal(toHash(none), "");
@@ -50,6 +68,8 @@ test("the selection round-trips through the URL hash", () => {
   assert.equal(toHash({ ...none, list: "countup", tens: 1 }), "#countup&words=10-19");
   assert.deepEqual(fromHash("#countup&words=x"), { ...none, list: "countup" });
   assert.deepEqual(fromHash("#countup&words=10-29"), { ...none, list: "countup" });
+  assert.equal(toHash({ ...none, list: "one", group: "numbers" }), "#one&group=numbers");
+  assert.deepEqual(fromHash("#one&char=ab&group=x"), { ...none, list: "one" });
 });
 
 test("the built data has a song for each pair, Aa to Zz, in order", () => {
@@ -62,4 +82,9 @@ test("the built Count Up songs have more and more words, from none", () => {
   const { countup } = JSON.parse(readFileSync(new URL("../src/aatozz/data.json", import.meta.url), "utf8"));
   assert.equal(countup[0].words, 0);
   countup.forEach((s, i) => { assert.equal(words(s.song).length, s.words); if (i) assert.ok(s.words > countup[i - 1].words); });
+});
+
+test("the built One songs each have a character, in Unicode order", () => {
+  const { one } = JSON.parse(readFileSync(new URL("../src/aatozz/data.json", import.meta.url), "utf8"));
+  one.forEach((s, i) => { assert.equal(charOf(s.song), s.char); if (i) assert.ok(s.char.codePointAt(0) > one[i - 1].char.codePointAt(0)); });
 });
