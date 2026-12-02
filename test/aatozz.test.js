@@ -44,6 +44,8 @@ test("a One title's character ignores quotes around it and a full stop after it"
   assert.equal(charOf("."), ".");
   assert.equal(charOf('"A"'), "A");
   assert.equal(charOf("H."), "H");
+  assert.equal(charOf("Y?"), "Y");
+  assert.equal(charOf("?"), "?");
   assert.equal(charOf("🌈"), "🌈");
   assert.equal(charOf("No"), null);
   assert.equal(codePoint("¥"), "U+00A5");
