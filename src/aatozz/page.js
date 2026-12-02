@@ -116,7 +116,7 @@ for (let t = 2; t < 8; t++) {
 }
 const beyond = $("beyond");
 beyond.append(...one.filter((s) => s.char.codePointAt(0) > 0x7f).map((s) => charSquare(s.char)));
-// the group buttons: Letters joined to Upper and Lower (which narrow it down), then the other categories,
+// the group buttons: Letters joined to Upper, Lower and Unicase (which narrow it down), then the other categories,
 // then (set apart, as it overlaps them) Non-ASCII
 const groupButtons = new Map();
 const groupButton = (g, name = GROUPS[g]) => {
@@ -126,7 +126,7 @@ const groupButton = (g, name = GROUPS[g]) => {
   return b;
 };
 $("groups").append(
-  el("span", { className: "chips" }, groupButton("letters"), groupButton("upper", "Upper"), groupButton("lower", "Lower")),
+  el("span", { className: "chips" }, groupButton("letters"), groupButton("upper", "Upper"), groupButton("lower", "Lower"), groupButton("unicase")),
   groupButton("numbers"), groupButton("punctuation"), groupButton("symbols"),
   el("span", { className: "divider", ariaHidden: "true" }), groupButton("beyond"));
 

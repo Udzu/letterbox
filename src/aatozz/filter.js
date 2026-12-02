@@ -35,10 +35,11 @@ export function charOf(title) {
 // a character's code point as it's usually written: "U+00A5"
 export const codePoint = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
 
-// the groups of One characters: by Unicode category (so Á is a letter and ‽ punctuation; Letters includes
-// Uppercase and Lowercase, and also letters without case), and those non-ASCII, which overlaps the others
-export const GROUPS = { letters: "Letters", upper: "Uppercase", lower: "Lowercase", numbers: "Numbers", punctuation: "Punctuation", symbols: "Symbols", beyond: "Non-ASCII" };
-const IN_GROUP = { punctuation: /\p{P}/u, numbers: /\p{N}/u, letters: /\p{L}/u, upper: /\p{Lu}/u, lower: /\p{Ll}/u, symbols: /\p{S}/u, beyond: /[^\x00-\x7f]/u };
+// the groups of One characters: by Unicode category (so Á is a letter and ‽ punctuation), with Letters split
+// into Uppercase, Lowercase and Unicase (letters of scripts without case, like 花, and modifier letters; the
+// rare titlecase ones, like ǅ, are only Letters), and those non-ASCII, which overlaps the others
+export const GROUPS = { letters: "Letters", upper: "Uppercase", lower: "Lowercase", unicase: "Unicase", numbers: "Numbers", punctuation: "Punctuation", symbols: "Symbols", beyond: "Non-ASCII" };
+const IN_GROUP = { punctuation: /\p{P}/u, numbers: /\p{N}/u, letters: /\p{L}/u, upper: /\p{Lu}/u, lower: /\p{Ll}/u, unicase: /[\p{Lo}\p{Lm}]/u, symbols: /\p{S}/u, beyond: /[^\x00-\x7f]/u };
 export const inGroup = (c, group) => IN_GROUP[group].test(c);
 
 // whether a One song is in the selection ({ char, group }, null for any)
