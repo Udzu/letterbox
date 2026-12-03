@@ -30,8 +30,9 @@
     gap: 8px 20px;
     align-items: center;
   }
-  /* each group of buttons wraps to a new line as a unit */
-  .group { display: flex; gap: 8px; align-items: center; }
+  /* each group of buttons wraps to a new line as a unit, and within itself only if it has to */
+  .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+  .keep { display: flex; gap: 8px; align-items: center; } /* (Reflow and its width) */
   #below { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: 8px; }
   button, select, input { font-size: 1rem; font-family: inherit; }
   button, select { cursor: pointer; }
@@ -96,7 +97,10 @@
   #find-options { grid-column: 2; gap: 8px 16px; }
   #regex-hint { grid-column: 2; font-size: 0.9rem; color: #666; }
   #regex-hint[hidden] { display: none; }
-  #findbar input[type="text"] { width: 12em; padding: 2px 4px; }
+  #findbar input[type="text"] { width: 12em; min-width: 0; padding: 2px 4px; }
+  /* on narrow screens, the Find and Replace boxes go on lines of their own and shrink to fit */
+  #findbar > .tools { min-width: 0; }
+  #findbar label { display: flex; gap: 4px; align-items: baseline; min-width: 0; }
   #find-info { color: #666; font-size: 0.9rem; }
   #find-info.error { color: #c00; }
   label { white-space: nowrap; }
@@ -121,8 +125,10 @@
     <span class="group">
       <button data-op="unwrap" title="Join each paragraph's lines into one">Unwrap</button>
       <button data-op="sentences" title="Put each sentence on a line of its own">Sentences</button>
-      <button data-op="reflow" title="Rewrap each paragraph to the width">Reflow</button>
-      <label>to <input id="width" type="number" min="10" max="999" value="80" title="Width in characters"></label>
+      <span class="keep">
+        <button data-op="reflow" title="Rewrap each paragraph to the width">Reflow</button>
+        <label>to <input id="width" type="number" min="10" max="999" value="80" title="Width in characters"></label>
+      </span>
     </span>
     <span class="group">
       <button data-op="plain" title="Straight quotes, plain dashes, ... for …, ordinary spaces, and no invisible characters">Plain punctuation</button>
