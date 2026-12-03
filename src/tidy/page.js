@@ -1,6 +1,6 @@
 // The Tidy page: a text box with buttons that tidy its text (see tidy.js), undoable with Ctrl+Z.
 
-import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "./tidy.js";
+import { compatible, counts, lower, plain, reflow, removeAccents, removeAllAccents, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "./tidy.js";
 import { decodeEntities, decodeUrl, stripHtml, unescapeBackslashes } from "./decode.js";
 import { extract, matches, replaceAll, searchRegex } from "./find.js";
 import { markup } from "./marks.js";
@@ -13,6 +13,7 @@ const box = document.getElementById("text");
 const widthBox = document.getElementById("width");
 const caseMenu = document.getElementById("case");
 const decodeMenu = document.getElementById("decode");
+const normaliseMenu = document.getElementById("normalise");
 const countsLine = document.getElementById("counts");
 const marks = document.getElementById("marks");
 const showWhitespace = document.getElementById("show-whitespace");
@@ -36,6 +37,9 @@ const OPS = {
   sentences: [sentences, true],
   squeeze: [squeeze, true],
   plain: [plain, false],
+  compatible: [compatible, false],
+  accents: [removeAccents, false],
+  allAccents: [removeAllAccents, false],
   upper: [upper, false],
   lower: [lower, false],
   title: [title, false],
@@ -94,7 +98,7 @@ function replaceText(start, end, after, select) {
 }
 
 for (const button of document.querySelectorAll("[data-op]")) button.addEventListener("click", () => apply(button.dataset.op));
-for (const menu of [caseMenu, decodeMenu]) {
+for (const menu of [normaliseMenu, caseMenu, decodeMenu]) {
   menu.addEventListener("change", () => {
     apply(menu.value);
     menu.value = "";
