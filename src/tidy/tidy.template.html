@@ -11,7 +11,7 @@
   // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
 </script>
-<title>Text Cleanup</title>
+<title>Tidy Text</title>
 <style>
   body {
     margin: 0;
@@ -78,6 +78,7 @@
   #marks .odd::before { content: "·"; width: 100%; text-align: center; color: #b60; }
   #marks .zw::before { content: ""; left: -1px; width: 2px; height: 1.4em; background: #d33; }
   #marks .trail { background: #fcd6d6; }
+  #marks .long { background: #e4dcf7; }
   label { white-space: nowrap; }
   #counts { color: #444; }
   #counts .which { color: #888; }
@@ -89,7 +90,7 @@
 </style>
 </head>
 <body>
-<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <b>Cleanup</b>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;· <a href="ladders.html">Ladders</a>&nbsp;· <a href="words.html">Words</a></div></nav>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <b>Tidy</b>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;· <a href="ladders.html">Ladders</a>&nbsp;· <a href="words.html">Words</a></div></nav>
 <main>
   <div id="tools">
     <span class="group">
@@ -99,6 +100,7 @@
     </span>
     <span class="group">
       <button data-op="unwrap" title="Join each paragraph's lines into one">Unwrap</button>
+      <button data-op="sentences" title="Put each sentence on a line of its own">Sentences</button>
       <button data-op="reflow" title="Rewrap each paragraph to the width">Reflow</button>
       <label>to <input id="width" type="number" min="10" max="999" value="80" title="Width in characters"></label>
     </span>
@@ -113,7 +115,7 @@
       </select>
     </span>
   </div>
-  <p class="note">Paste some text below. The buttons act on the selected lines (or selected text, for punctuation and case) if there's a selection, otherwise on everything, and Undo takes them back a step at a time. Paragraphs are separated by blank lines, and a line starting with a bullet or number starts a new one.</p>
+  <p class="note">Paste some text below. The buttons act on the selected lines (or selected text, for punctuation and case) if there's a selection, otherwise on everything, and Undo takes them back a step at a time. Paragraphs are separated by blank lines, and a line starting with a bullet or number starts a new one. Quote and comment prefixes (&gt; and #) are kept.</p>
   <div id="editor">
     <div id="marks" aria-hidden="true"></div>
     <textarea id="text" spellcheck="false" autocomplete="off" autofocus placeholder="Paste text here…"></textarea>
@@ -121,7 +123,7 @@
   <div id="below">
     <div id="counts"></div>
     <span class="group" id="actions">
-      <label title="Show spaces (·), tabs (→), line ends (¶), trailing whitespace (red), odd spaces (orange) and invisible characters (|)"><input type="checkbox" id="show-whitespace"> Whitespace</label>
+      <label title="Show spaces (·), tabs (→), line ends (¶), trailing whitespace (red), text past the width (purple), odd spaces (orange) and invisible characters (|)"><input type="checkbox" id="show-whitespace"> Whitespace</label>
       <button id="undo" title="Ctrl+Z">Undo</button>
       <button id="redo" title="Ctrl+Shift+Z">Redo</button>
       <button id="copy" title="Copy all the text">Copy</button>

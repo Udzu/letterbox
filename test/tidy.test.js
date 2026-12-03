@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { counts, lower, plain, reflow, sentence, squeeze, title, trim, unindent, unwrap, upper } from "../src/cleanup/cleanup.js";
-import { whitespaceMarkup } from "../src/cleanup/whitespace.js";
+import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "../src/tidy/tidy.js";
+import { whitespaceMarkup } from "../src/tidy/whitespace.js";
 
 test("trim removes trailing whitespace and blank lines at either end", () => {
   assert.equal(trim("\n  \n  a  \t\nb \n\n \n"), "  a\nb");
@@ -58,4 +58,22 @@ test("whitespace markup marks spaces, tabs, odd and invisible characters, line e
   assert.equal(whitespaceMarkup("a b\t\n< ​> "),
     'a<span class="sp"> </span>b<span class="tab trail">\t</span><span class="eol"></span>\n'
     + '&lt;<span class="odd"> </span><span class="zw">​</span>&gt;<span class="sp trail"> </span> ');
+});
+
+test("unwrap and reflow keep quote and comment prefixes", () => {
+  assert.equal(unwrap("> one\n> two\n>\n> > three\n> > four\nfive"), "> one two\n>\n> > three four\nfive");
+  assert.equal(unwrap("# a\n# b\n#!/bin/sh\n#tag"), "# a b\n#!/bin/sh #tag");
+  assert.equal(reflow("> aaa bbb ccc", 9), "> aaa bbb\n> ccc");
+  assert.equal(reflow(">> - aaa bbb ccc", 12), ">> - aaa bbb\n>>   ccc");
+});
+
+test("sentences puts each sentence on its own line", () => {
+  assert.equal(sentences("One. Two! \"Three?\" e.g. four\nfive. 6 is next.\n\n  - Item. Next"),
+    "One.\nTwo!\n\"Three?\" e.g. four five.\n6 is next.\n\n  - Item.\n    Next");
+  assert.equal(sentences("> A. B."), "> A.\n> B.");
+});
+
+test("whitespace markup marks text past the width", () => {
+  assert.equal(whitespaceMarkup("abcd\nab", 2), 'ab<span class="long">cd</span><span class="eol"></span>\nab ');
+  assert.equal(whitespaceMarkup("😀😀😀", 2), '😀😀<span class="long">😀</span> ');
 });

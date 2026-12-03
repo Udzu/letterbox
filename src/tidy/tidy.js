@@ -1,4 +1,4 @@
-// The Cleanup page's text transformations: each takes a string (lines separated by \n) and returns
+// The Tidy page's text transformations: each takes a string (lines separated by \n) and returns
 // the cleaned-up string.
 
 const isBlank = (line) => /^\s*$/.test(line);
@@ -43,18 +43,27 @@ export function unindent(text) {
 // a list item's marker: a bullet, or a number followed by . or )
 const MARKER = /^([-*+•‣◦]|\d+[.)])\s+/u;
 
-// Split the lines into paragraphs, separated by blank lines or starting with a list marker.
+// A quote or comment prefix: any indent and runs of > or # (each # followed by a space), with one space after.
+const PREFIX = /^[ \t]*(?:>|#+(?=[ \t]|$))(?:[ \t]*(?:>|#+(?=[ \t]|$)))*[ \t]?/u;
+const prefixOf = (line) => line.match(PREFIX)?.[0] ?? "";
+const prefixKey = (prefix) => prefix.replace(/\s/gu, "");
+
+// Split the lines into paragraphs, separated by blank lines (after any prefix) or a change of prefix,
+// or starting with a list marker. Each is { prefix, lines } (the lines without the prefix) or, for a
+// blank line, { blank } (the line with only its prefix kept).
 function paragraphs(lines) {
-  const out = []; // each a list of lines, or null for a blank line
+  const out = [];
   let current = null;
   for (const line of lines) {
-    if (isBlank(line)) {
+    const prefix = prefixOf(line);
+    const body = line.slice(prefix.length);
+    if (isBlank(body)) {
       current = null;
-      out.push(null);
-    } else if (current === null || MARKER.test(line.slice(indentOf(line).length))) {
-      current = [line];
+      out.push({ blank: prefix.trimEnd() });
+    } else if (current === null || prefixKey(prefix) !== prefixKey(current.prefix) || MARKER.test(body.slice(indentOf(body).length))) {
+      current = { prefix, lines: [body] };
       out.push(current);
-    } else current.push(line);
+    } else current.lines.push(body);
   }
   return out;
 }
@@ -70,21 +79,31 @@ function words(lines) {
   return out;
 }
 
-// Rewrap each paragraph to the given width (in characters), keeping its indent and any list marker,
-// with later lines indented to the second line's indent (or to line up after the marker). Words longer
-// than the width get a line of their own. With a width of Infinity, this joins each paragraph into one line.
-export function reflow(text, maxWidth = Infinity) {
+// Lay out each paragraph as lines from its words, keeping its prefix, its indent and any list marker
+// on the first line, with later lines indented to the second line's indent (or to line up after the
+// marker). lines(words, first, rest) returns the paragraph's lines, given the first line's start and the rest's.
+function layout(text, lines) {
   const out = [];
   for (const para of paragraphs(text.split("\n"))) {
-    if (para === null) {
-      out.push("");
+    if ("blank" in para) {
+      out.push(para.blank);
       continue;
     }
-    const indent = indentOf(para[0]);
-    const marker = para[0].slice(indent.length).match(MARKER);
-    const first = indent + (marker ? marker[1] + " " : "");
-    const rest = marker ? indent + " ".repeat(width(marker[1]) + 1) : para.length > 1 ? indentOf(para[1]) : indent;
-    const ws = words([para[0].slice(indent.length + (marker ? marker[0].length : 0)), ...para.slice(1)]);
+    const [head, ...tail] = para.lines;
+    const indent = indentOf(head);
+    const marker = head.slice(indent.length).match(MARKER);
+    const first = para.prefix + indent + (marker ? marker[1] + " " : "");
+    const rest = para.prefix + (marker ? indent + " ".repeat(width(marker[1]) + 1) : tail.length > 0 ? indentOf(tail[0]) : indent);
+    out.push(...lines(words([head.slice(indent.length + (marker ? marker[0].length : 0)), ...tail]), first, rest));
+  }
+  return out.join("\n");
+}
+
+// Rewrap each paragraph to the given width (in characters, counting any prefix and indent). Words
+// longer than the width get a line of their own. With a width of Infinity, this joins each paragraph into one line.
+export function reflow(text, maxWidth = Infinity) {
+  return layout(text, (ws, first, rest) => {
+    const out = [];
     let line = first;
     let empty = true;
     for (const word of ws) {
@@ -95,8 +114,33 @@ export function reflow(text, maxWidth = Infinity) {
       empty = false;
     }
     out.push(line);
-  }
-  return out.join("\n");
+    return out;
+  });
+}
+
+// a word that ends a sentence (with . ! or ?, then any closing quotes or brackets), and one that can start one
+const SENTENCE_END = /[.!?]+["'”’)\]]*$/u;
+const SENTENCE_START = /^["'“‘(\[]*[\p{Lu}\p{N}]/u;
+
+// Put each sentence of each paragraph on a line of its own. A sentence ends with . ! or ? before a word
+// starting with a capital or a digit (so "Mr. Smith" is split, but "e.g. this" isn't).
+export function sentences(text) {
+  return layout(text, (ws, first, rest) => {
+    const out = [];
+    let line = first;
+    let empty = true;
+    ws.forEach((word, i) => {
+      line += (empty ? "" : " ") + word;
+      empty = false;
+      if (i < ws.length - 1 && SENTENCE_END.test(word) && SENTENCE_START.test(ws[i + 1])) {
+        out.push(line);
+        line = rest;
+        empty = true;
+      }
+    });
+    out.push(line);
+    return out;
+  });
 }
 
 export const unwrap = (text) => reflow(text);
@@ -122,8 +166,8 @@ export function plain(text) {
     .replace(/[“”„‟″]/gu, '"')
     .replace(/[‐‑‒–—―−]/gu, "-")
     .replace(/…/gu, "...")
-    .replace(/[  -   　]/gu, " ")
-    .replace(/[​⁠﻿­]/gu, "");
+    .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/gu, " ")
+    .replace(/[\u200b\u2060\ufeff\u00ad]/gu, "");
 }
 
 // a word for title case: letters, marks and digits, with apostrophes inside
