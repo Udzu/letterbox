@@ -23,7 +23,7 @@ const FILES = {
   "playlists.html": "230eeae3fe95",
   "rhymes.html": "ad0ce9995483",
   "stage.html": "7bd188824ff6",
-  "tidy.html": "bb7d397357e0",
+  "tidy.html": "7fe5844d8e7d",
   "unicode.html": "5707bb1007c4",
   "women.html": "900e64f1e3f9",
   "wordlists.html": "911ecab4a9bf",

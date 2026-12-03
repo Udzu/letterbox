@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "../src/tidy/tidy.js";
+import { decodeEntities, decodeUrl, stripHtml, unescapeBackslashes } from "../src/tidy/decode.js";
 import { markup } from "../src/tidy/marks.js";
 import { foldAccents, followCase, matches, replaceAll, searchRegex } from "../src/tidy/find.js";
 
@@ -129,4 +130,32 @@ test("ignoring accents finds and replaces the text as it is", () => {
   const re = searchRegex("(\\w+) (\\w+)", { regex: true, ignoreAccents: true });
   assert.equal(replaceAll("Zoë Brontë", re, "$2, $1 [$&]", { regex: true }), "Brontë, Zoë [Zoë Brontë]");
   assert.equal(replaceAll("Éclair éclair", searchRegex("eclair", { ignoreAccents: true, ignoreCase: true }), "cake", { preserveCase: true }), "Cake cake");
+});
+
+test("decoding HTML entities", () => {
+  assert.equal(decodeEntities("&lt;b&gt; &amp;amp; &#233;&#xE9;&#xe9 caf&eacute; AT&T &bogus; &#0; &#x110000;"),
+    "<b> &amp; ééé caf&eacute; AT&T &bogus; &#0; &#x110000;");
+  assert.equal(decodeEntities("caf&eacute;", (name) => (name === "eacute" ? "é" : null)), "café");
+});
+
+test("stripping HTML", () => {
+  const html = `<html><head><title>T</title><style>p{}</style></head><body>
+    <h1>Title</h1>
+    <p>One   <b>bold</b>
+       line.<br>Next &amp; last</p><!-- note -->
+    <ul><li>a</li><li>b</li></ul>
+    <table><tr><td>x</td> <td>y</td></tr></table>
+    <pre>  keep
+    this</pre><script>alert(1)</script>
+  </body></html>`;
+  assert.equal(stripHtml(html), "Title\n\nOne bold line.\nNext & last\n\n• a\n• b\n\nx\ty\n\n  keep\n    this");
+});
+
+test("decoding URLs", () => {
+  assert.equal(decodeUrl("caf%C3%A9%20au+lait %E9 100%"), "café au+lait %E9 100%");
+  assert.equal(decodeUrl("q=caf%C3%A9+au+lait", { plus: true }), "q=café au lait");
+});
+
+test("unescaping backslashes", () => {
+  assert.equal(unescapeBackslashes(String.raw`a\nb\t\"q\" \\ é\xe9\u{1F600}\U0001F600😀 \q \0 \01`), 'a\nb\t"q" \\ éé😀😀😀 \\q \0 \\01');
 });
