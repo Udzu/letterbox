@@ -1,11 +1,11 @@
-// The Cleanup page: a text box with buttons that tidy its text (see cleanup.js), undoable with Ctrl+Z.
+// The Tidy page: a text box with buttons that tidy its text (see tidy.js), undoable with Ctrl+Z.
 
-import { counts, lower, plain, reflow, sentence, squeeze, title, trim, unindent, unwrap, upper } from "./cleanup.js";
+import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "./tidy.js";
 import { whitespaceMarkup } from "./whitespace.js";
 
-const TEXT_KEY = "cleanup-text";
-const WIDTH_KEY = "cleanup-width";
-const WHITESPACE_KEY = "cleanup-whitespace";
+const TEXT_KEY = "tidy-text";
+const WIDTH_KEY = "tidy-width";
+const WHITESPACE_KEY = "tidy-whitespace";
 const box = document.getElementById("text");
 const widthBox = document.getElementById("width");
 const caseMenu = document.getElementById("case");
@@ -21,6 +21,7 @@ const OPS = {
   unindent: [unindent, true],
   unwrap: [unwrap, true],
   reflow: [(text) => reflow(text, width()), true],
+  sentences: [sentences, true],
   squeeze: [squeeze, true],
   plain: [plain, false],
   upper: [upper, false],
@@ -118,7 +119,7 @@ function alignMarks() {
 
 function showMarks() {
   marks.hidden = !showWhitespace.checked;
-  marks.innerHTML = marks.hidden ? "" : whitespaceMarkup(box.value);
+  marks.innerHTML = marks.hidden ? "" : whitespaceMarkup(box.value, width());
   alignMarks();
 }
 
@@ -146,6 +147,7 @@ function changed() {
 box.addEventListener("input", changed);
 document.addEventListener("selectionchange", showCounts);
 box.addEventListener("select", showCounts);
+widthBox.addEventListener("input", showMarks);
 widthBox.addEventListener("change", () => {
   try {
     localStorage.setItem(WIDTH_KEY, String(width()));
