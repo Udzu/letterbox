@@ -8,6 +8,7 @@ import { markup } from "./marks.js";
 const TEXT_KEY = "tidy-text";
 const WIDTH_KEY = "tidy-width";
 const WHITESPACE_KEY = "tidy-whitespace";
+const LONG_LINES_KEY = "tidy-long-lines";
 const FIND_KEY = "tidy-find-options";
 const box = document.getElementById("text");
 const widthBox = document.getElementById("width");
@@ -17,6 +18,7 @@ const normaliseMenu = document.getElementById("normalise");
 const countsLine = document.getElementById("counts");
 const marks = document.getElementById("marks");
 const showWhitespace = document.getElementById("show-whitespace");
+const showLongLines = document.getElementById("show-long-lines");
 const findBox = document.getElementById("find");
 const replaceBox = document.getElementById("replace");
 const findInfo = document.getElementById("find-info");
@@ -181,8 +183,9 @@ function showMarks() {
   found = re instanceof RegExp ? matches(box.value, re) : [];
   current = selectedMatch();
   showFindInfo(re);
-  marks.hidden = !showWhitespace.checked && found.length === 0;
-  marks.innerHTML = marks.hidden ? "" : markup(box.value, { whitespace: showWhitespace.checked, maxWidth: width(), found, current });
+  marks.hidden = !showWhitespace.checked && !showLongLines.checked && found.length === 0;
+  const maxWidth = showLongLines.checked ? width() : Infinity;
+  marks.innerHTML = marks.hidden ? "" : markup(box.value, { whitespace: showWhitespace.checked, maxWidth, found, current });
   alignMarks();
 }
 
@@ -268,12 +271,14 @@ for (const option of [regexBox, caseMode, wholeWordBox, accentsBox]) {
   });
 }
 
-showWhitespace.addEventListener("change", () => {
-  showMarks();
-  try {
-    localStorage.setItem(WHITESPACE_KEY, showWhitespace.checked ? "1" : "");
-  } catch {}
-});
+for (const [checkbox, key] of [[showWhitespace, WHITESPACE_KEY], [showLongLines, LONG_LINES_KEY]]) {
+  checkbox.addEventListener("change", () => {
+    showMarks();
+    try {
+      localStorage.setItem(key, checkbox.checked ? "1" : "");
+    } catch {}
+  });
+}
 box.addEventListener("scroll", alignMarks);
 new ResizeObserver(alignMarks).observe(box);
 
@@ -304,6 +309,7 @@ try {
   const saved = localStorage.getItem(WIDTH_KEY);
   if (saved) widthBox.value = saved;
   showWhitespace.checked = localStorage.getItem(WHITESPACE_KEY) === "1";
+  showLongLines.checked = localStorage.getItem(LONG_LINES_KEY) === "1";
   const options = JSON.parse(localStorage.getItem(FIND_KEY) ?? "{}");
   regexBox.checked = options.regex === true;
   wholeWordBox.checked = options.wholeWord === true;

@@ -33,14 +33,14 @@
   }
   /* each group of buttons wraps to a new line as a unit, and within itself only if it has to */
   .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
-  .keep { display: flex; gap: 8px; align-items: center; } /* (Reflow and its width) */
+  .keep { display: flex; gap: 8px; align-items: center; } /* (kept on one line: Reflow and its width, and the checkboxes and buttons below the box) */
   #below { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: 8px; }
   button, select, input { font-size: 1rem; font-family: inherit; }
   button, select { cursor: pointer; }
   #width { width: 4em; }
   #normalise, #case, #decode { width: 7.5em; } /* (the menus' options are wider, but they open at full width) */
   .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
-  /* the text box, over a copy of its text (#marks) that shows whitespace when it's turned on */
+  /* the text box, over a copy of its text (#marks) that shows whitespace, long lines and find matches */
   #editor { position: relative; background: #fff; }
   #text, #marks {
     box-sizing: border-box;
@@ -189,11 +189,16 @@
   <div id="below">
     <div id="counts"></div>
     <span class="group" id="actions">
-      <label title="Show spaces (·), tabs (→), line ends (¶), trailing whitespace (red), text past the width (purple), odd spaces (orange) and invisible characters (|)"><input type="checkbox" id="show-whitespace"> Whitespace</label>
-      <button id="undo" title="Ctrl+Z">Undo</button>
-      <button id="redo" title="Ctrl+Shift+Z">Redo</button>
-      <button id="copy" title="Copy all the text">Copy</button>
-      <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
+      <span class="keep">
+        <label title="Show spaces (·), tabs (→), line ends (¶), trailing whitespace (red), odd spaces (orange) and invisible characters (|)"><input type="checkbox" id="show-whitespace"> Whitespace</label>
+        <label title="Shade text past the Reflow width"><input type="checkbox" id="show-long-lines"> Long lines</label>
+      </span>
+      <span class="keep">
+        <button id="undo" title="Ctrl+Z">Undo</button>
+        <button id="redo" title="Ctrl+Shift+Z">Redo</button>
+        <button id="copy" title="Copy all the text">Copy</button>
+        <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
+      </span>
     </span>
   </div>
   <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Normalise makes characters plainer, and Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back. Extract all keeps just the matches, one per line, or with Replace text, that text for each.</p>
@@ -541,8 +546,8 @@
           else if (ODD.test(ch)) classes.push("odd");
           else if (INVISIBLE.test(ch)) classes.push("zw");
           if (classes.length > 0 && index >= trailFrom) classes.push("trail");
-          if (column >= maxWidth) classes.push("long");
         }
+        if (column >= maxWidth) classes.push("long");
         if (inMatch(lineStart + index)) classes.push(next === current2 ? "match current" : "match");
         const escaped = ESCAPES[ch] ?? ch;
         out += classes.length > 0 ? `<span class="${classes.join(" ")}">${escaped}</span>` : escaped;
@@ -558,6 +563,7 @@
   var TEXT_KEY = "tidy-text";
   var WIDTH_KEY = "tidy-width";
   var WHITESPACE_KEY = "tidy-whitespace";
+  var LONG_LINES_KEY = "tidy-long-lines";
   var FIND_KEY = "tidy-find-options";
   var box = document.getElementById("text");
   var widthBox = document.getElementById("width");
@@ -567,6 +573,7 @@
   var countsLine = document.getElementById("counts");
   var marks = document.getElementById("marks");
   var showWhitespace = document.getElementById("show-whitespace");
+  var showLongLines = document.getElementById("show-long-lines");
   var findBox = document.getElementById("find");
   var replaceBox = document.getElementById("replace");
   var findInfo = document.getElementById("find-info");
@@ -702,8 +709,9 @@
     found = re instanceof RegExp ? matches(box.value, re) : [];
     current = selectedMatch();
     showFindInfo(re);
-    marks.hidden = !showWhitespace.checked && found.length === 0;
-    marks.innerHTML = marks.hidden ? "" : markup(box.value, { whitespace: showWhitespace.checked, maxWidth: width2(), found, current });
+    marks.hidden = !showWhitespace.checked && !showLongLines.checked && found.length === 0;
+    const maxWidth = showLongLines.checked ? width2() : Infinity;
+    marks.innerHTML = marks.hidden ? "" : markup(box.value, { whitespace: showWhitespace.checked, maxWidth, found, current });
     alignMarks();
   }
   function showFindInfo(re = search()) {
@@ -774,13 +782,15 @@
       }
     });
   }
-  showWhitespace.addEventListener("change", () => {
-    showMarks();
-    try {
-      localStorage.setItem(WHITESPACE_KEY, showWhitespace.checked ? "1" : "");
-    } catch {
-    }
-  });
+  for (const [checkbox, key] of [[showWhitespace, WHITESPACE_KEY], [showLongLines, LONG_LINES_KEY]]) {
+    checkbox.addEventListener("change", () => {
+      showMarks();
+      try {
+        localStorage.setItem(key, checkbox.checked ? "1" : "");
+      } catch {
+      }
+    });
+  }
   box.addEventListener("scroll", alignMarks);
   new ResizeObserver(alignMarks).observe(box);
   var saveTimer = null;
@@ -810,6 +820,7 @@
     const saved = localStorage.getItem(WIDTH_KEY);
     if (saved) widthBox.value = saved;
     showWhitespace.checked = localStorage.getItem(WHITESPACE_KEY) === "1";
+    showLongLines.checked = localStorage.getItem(LONG_LINES_KEY) === "1";
     const options = JSON.parse(localStorage.getItem(FIND_KEY) ?? "{}");
     regexBox.checked = options.regex === true;
     wholeWordBox.checked = options.wholeWord === true;
