@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "../src/tidy/tidy.js";
 import { decodeEntities, decodeUrl, stripHtml, unescapeBackslashes } from "../src/tidy/decode.js";
 import { markup } from "../src/tidy/marks.js";
-import { foldAccents, followCase, matches, replaceAll, searchRegex } from "../src/tidy/find.js";
+import { extract, foldAccents, followCase, matches, replaceAll, searchRegex } from "../src/tidy/find.js";
 
 test("trim removes trailing whitespace and blank lines at either end", () => {
   assert.equal(trim("\n  \n  a  \t\nb \n\n \n"), "  a\nb");
@@ -158,4 +158,17 @@ test("decoding URLs", () => {
 
 test("unescaping backslashes", () => {
   assert.equal(unescapeBackslashes(String.raw`a\nb\t\"q\" \\ é\xe9\u{1F600}\U0001F600😀 \q \0 \01`), 'a\nb\t"q" \\ éé😀😀😀 \\q \0 \\01');
+});
+
+test("extract lists the matches, or the replacement for each", () => {
+  const re = (find, options) => searchRegex(find, { regex: true, ...options });
+  assert.equal(extract("a1 b22 c", re("\\d+")), "1\n22");
+  assert.equal(extract("x", re("y")), "");
+  assert.equal(extract("abc", re("x*")), "");
+  assert.equal(extract("a1 b2", null), "");
+  assert.equal(extract("ann@ex.com, bob@ex.com", re("(\\w+)@ex\\.com"), "$1", { regex: true }), "ann\nbob");
+  assert.equal(extract("Cat cat CAT", searchRegex("cat", { ignoreCase: true })), "Cat\ncat\nCAT");
+  assert.equal(extract("Cat cat CAT", searchRegex("cat", { ignoreCase: true }), "dog", { preserveCase: true }), "Dog\ndog\nDOG");
+  assert.equal(extract("a.b axb", searchRegex("a.b"), "$1"), "$1");
+  assert.equal(extract("Zoë Zoe", searchRegex("zoe", { ignoreCase: true, ignoreAccents: true })), "Zoë\nZoe");
 });
