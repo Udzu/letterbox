@@ -1,15 +1,14 @@
 // The markup behind the Tidy text box: the same text (in transparent letters), with spans the page
-// styles to show find matches and, when whitespace is shown, each space, tab, odd space (non-breaking,
-// thin, …) and invisible character (zero-width space, word joiner, byte order mark, soft hyphen), the
-// line ends, whitespace at the end of a line (trailing) and text past the width (in characters, as in
-// reflow).
+// styles to show find matches, text past a width (in characters, as in reflow) and, when whitespace is
+// shown, each space, tab, odd space (non-breaking, thin, …) and invisible character (zero-width space,
+// word joiner, byte order mark, soft hyphen), the line ends and whitespace at the end of a line (trailing).
 
 const ODD = /[  -   　]/u;
 const INVISIBLE = /[​⁠﻿­]/u;
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-// whitespace: whether to show whitespace; maxWidth: the width; found: the [start, end) offsets of the
+// whitespace: whether to show whitespace; maxWidth: the width to show text past, if any; found: the [start, end) offsets of the
 // matches, in order; current: the index of the selected match, if any
 export function markup(text, { whitespace = false, maxWidth = Infinity, found = [], current = -1 } = {}) {
   let next = 0; // the first match that could still cover the text
@@ -30,8 +29,8 @@ export function markup(text, { whitespace = false, maxWidth = Infinity, found = 
         else if (ODD.test(ch)) classes.push("odd");
         else if (INVISIBLE.test(ch)) classes.push("zw");
         if (classes.length > 0 && index >= trailFrom) classes.push("trail");
-        if (column >= maxWidth) classes.push("long");
       }
+      if (column >= maxWidth) classes.push("long");
       if (inMatch(lineStart + index)) classes.push(next === current ? "match current" : "match");
       const escaped = ESCAPES[ch] ?? ch;
       out += classes.length > 0 ? `<span class="${classes.join(" ")}">${escaped}</span>` : escaped;

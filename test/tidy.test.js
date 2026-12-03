@@ -76,6 +76,7 @@ test("markup marks whitespace, line ends, trailing whitespace and text past the 
     + '&lt;<span class="odd"> </span><span class="zw">​</span>&gt;<span class="sp trail"> </span> ');
   assert.equal(markup("abc\nab", { whitespace: true, maxWidth: 2 }), 'ab<span class="long">c</span><span class="eol"></span>\nab ');
   assert.equal(markup("😀😀😀", { whitespace: true, maxWidth: 2 }), '😀😀<span class="long">😀</span> ');
+  assert.equal(markup("a bc\nab", { maxWidth: 2 }), 'a <span class="long">b</span><span class="long">c</span>\nab ');
   assert.equal(markup("a b"), "a b ");
 });
 
