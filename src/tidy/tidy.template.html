@@ -24,7 +24,7 @@
     max-width: 1300px;
     margin: 0 auto;
   }
-  #tools {
+  .tools {
     display: flex;
     flex-wrap: wrap;
     gap: 8px 20px;
@@ -36,7 +36,7 @@
   button, select, input { font-size: 1rem; font-family: inherit; }
   button, select { cursor: pointer; }
   #width { width: 4em; }
-  .note { margin: 8px 0; font-size: 0.9rem; color: #666; }
+  .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
   /* the text box, over a copy of its text (#marks) that shows whitespace when it's turned on */
   #editor { position: relative; background: #fff; }
   #text, #marks {
@@ -79,6 +79,26 @@
   #marks .zw::before { content: ""; left: -1px; width: 2px; height: 1.4em; background: #d33; }
   #marks .trail { background: #fcd6d6; }
   #marks .long { background: #e4dcf7; }
+  #marks .match { background: #ffe27a; }
+  #marks .current { background: #ffb340; }
+  /* find and replace: a panel, with the options lined up under the Find box */
+  #findbar {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    align-items: baseline;
+    margin: 10px 0;
+    padding: 8px 10px;
+    background: #f4f6f9;
+    border: 1px solid #dde3ea;
+    border-radius: 6px;
+  }
+  #find-options { grid-column: 2; gap: 8px 16px; }
+  #regex-hint { grid-column: 2; font-size: 0.9rem; color: #666; }
+  #regex-hint[hidden] { display: none; }
+  #findbar input[type="text"] { width: 12em; padding: 2px 4px; }
+  #find-info { color: #666; font-size: 0.9rem; }
+  #find-info.error { color: #c00; }
   label { white-space: nowrap; }
   #counts { color: #444; }
   #counts .which { color: #888; }
@@ -92,7 +112,7 @@
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <b>Tidy</b>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;· <a href="ladders.html">Ladders</a>&nbsp;· <a href="words.html">Words</a></div></nav>
 <main>
-  <div id="tools">
+  <div id="tools" class="tools">
     <span class="group">
       <button data-op="trim" title="Remove trailing whitespace, and blank lines at the start and end">Trim</button>
       <button data-op="squeeze" title="Turn runs of spaces into one space, and runs of blank lines into one">Squeeze</button>
@@ -115,7 +135,32 @@
       </select>
     </span>
   </div>
-  <p class="note">Paste some text below. The buttons act on the selected lines (or selected text, for punctuation and case) if there's a selection, otherwise on everything, and Undo takes them back a step at a time. Paragraphs are separated by blank lines, and a line starting with a bullet or number starts a new one. Quote and comment prefixes (&gt; and #) are kept.</p>
+  <div id="findbar">
+    <label for="find">Find</label>
+    <div class="tools">
+      <span class="group">
+        <input id="find" type="text" autocomplete="off" spellcheck="false">
+        <label>Replace <input id="replace" type="text" autocomplete="off" spellcheck="false" title="With Regex, $1, $&lt;name&gt; and $&amp; insert what was found, and \n a line break"></label>
+      </span>
+      <span class="group">
+        <button id="next" title="Select the next match (Enter in the Find box); with Shift, the one before">Next</button>
+        <button id="replace-one" title="Replace the selected match and select the next one (Enter in the Replace box); with Shift, the one before">Replace</button>
+        <button id="replace-all" title="Replace every match">Replace all</button>
+        <span id="find-info" aria-live="polite"></span>
+      </span>
+    </div>
+    <div id="find-options" class="tools">
+      <select id="case-mode" title="Match case: only the same case; Ignore case: any case; Preserve case: any case, and each replacement follows the case of what it replaces (ALL CAPS, Capitalised or lower case)">
+        <option value="match">Match case</option>
+        <option value="ignore">Ignore case</option>
+        <option value="preserve">Preserve case</option>
+      </select>
+      <label title="Search with a JavaScript regular expression"><input type="checkbox" id="regex"> Regex</label>
+      <label title="Only match where there's no letter, digit or _ just before or after"><input type="checkbox" id="whole-word"> Whole word</label>
+      <label title="Match letters with or without accents and other marks (so e matches é and ë)"><input type="checkbox" id="ignore-accents"> Ignore accents</label>
+    </div>
+    <div id="regex-hint" hidden>Replace with $1 or $&lt;name&gt; for a group, $&amp; for the whole match, \n for a line break</div>
+  </div>
   <div id="editor">
     <div id="marks" aria-hidden="true"></div>
     <textarea id="text" spellcheck="false" autocomplete="off" autofocus placeholder="Paste text here…"></textarea>
@@ -130,6 +175,7 @@
       <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
     </span>
   </div>
+  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back.</p>
 </main>
 <!-- @inline page.js -->
 </body>

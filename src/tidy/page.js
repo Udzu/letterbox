@@ -1,17 +1,27 @@
 // The Tidy page: a text box with buttons that tidy its text (see tidy.js), undoable with Ctrl+Z.
 
 import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "./tidy.js";
-import { whitespaceMarkup } from "./whitespace.js";
+import { matches, replaceAll, searchRegex } from "./find.js";
+import { markup } from "./marks.js";
 
 const TEXT_KEY = "tidy-text";
 const WIDTH_KEY = "tidy-width";
 const WHITESPACE_KEY = "tidy-whitespace";
+const FIND_KEY = "tidy-find-options";
 const box = document.getElementById("text");
 const widthBox = document.getElementById("width");
 const caseMenu = document.getElementById("case");
 const countsLine = document.getElementById("counts");
 const marks = document.getElementById("marks");
 const showWhitespace = document.getElementById("show-whitespace");
+const findBox = document.getElementById("find");
+const replaceBox = document.getElementById("replace");
+const findInfo = document.getElementById("find-info");
+const regexBox = document.getElementById("regex");
+const caseMode = document.getElementById("case-mode");
+const wholeWordBox = document.getElementById("whole-word");
+const accentsBox = document.getElementById("ignore-accents");
+const findOptions = () => ({ regex: regexBox.checked, caseMode: caseMode.value, wholeWord: wholeWordBox.checked, ignoreAccents: accentsBox.checked });
 
 const width = () => Math.max(1, parseInt(widthBox.value, 10) || 80);
 
@@ -47,14 +57,19 @@ function apply(name) {
     const next = text.indexOf("\n", end);
     end = next === -1 ? text.length : next;
   }
-  const before = text.slice(start, end);
-  const after = op(before);
+  replaceText(start, end, op(text.slice(start, end)), selected);
+}
+
+// Replace the text from start to end with after, via an editing command so Ctrl+Z undoes it, leaving
+// the result selected if select is true.
+function replaceText(start, end, after, select) {
+  const text = box.value;
   box.focus();
-  if (after === before) return;
+  if (after === text.slice(start, end)) return;
   box.setSelectionRange(start, end);
   const ok = after === "" ? document.execCommand("delete") : document.execCommand("insertText", false, after);
   if (!ok || box.value !== text.slice(0, start) + after + text.slice(end)) box.setRangeText(after, start, end);
-  if (selected) box.setSelectionRange(start, start + after.length);
+  if (select) box.setSelectionRange(start, start + after.length);
   else box.setSelectionRange(0, 0);
   box.scrollTop = 0;
   changed();
@@ -117,10 +132,106 @@ function alignMarks() {
   marks.scrollLeft = box.scrollLeft;
 }
 
+// The search, as a RegExp (or null for none), or a string saying why it's invalid.
+function search() {
+  const { regex, caseMode, wholeWord, ignoreAccents } = findOptions();
+  try {
+    return searchRegex(findBox.value, { regex, ignoreCase: caseMode !== "match", wholeWord, ignoreAccents });
+  } catch (e) {
+    return e.message.replace(/^Invalid regular expression: \/.*\/[a-z]*: /su, "");
+  }
+}
+
+let found = []; // the matches' [start, end) offsets
+let current = -1; // the index of the match that is selected, if any
+
+// the index of the match that is selected, or -1
+const selectedMatch = () => found.findIndex(([start, end]) => start === box.selectionStart && end === box.selectionEnd);
+
+// Show the matches (the selected one in a stronger colour) and (if turned on) the whitespace behind
+// the text, and the number of matches.
 function showMarks() {
-  marks.hidden = !showWhitespace.checked;
-  marks.innerHTML = marks.hidden ? "" : whitespaceMarkup(box.value, width());
+  const re = search();
+  found = re instanceof RegExp ? matches(box.value, re) : [];
+  current = selectedMatch();
+  showFindInfo(re);
+  marks.hidden = !showWhitespace.checked && found.length === 0;
+  marks.innerHTML = marks.hidden ? "" : markup(box.value, { whitespace: showWhitespace.checked, maxWidth: width(), found, current });
   alignMarks();
+}
+
+function showFindInfo(re = search()) {
+  findInfo.classList.toggle("error", typeof re === "string");
+  const n = found.length.toLocaleString();
+  findInfo.textContent = typeof re === "string" ? re : re === null ? "" : found.length === 0 ? "No matches"
+    : current >= 0 ? `${(current + 1).toLocaleString()} of ${n}` : found.length === 1 ? "1 match" : `${n} matches`;
+}
+
+// Show which match is selected when the selection moves onto or off one.
+function selectionMoved() {
+  if (found.length > 0 && selectedMatch() !== current) showMarks();
+}
+
+// Select the next match after the selection (or with back, the one before it), going round at the
+// end, and scroll it into view. The focus stays where it is.
+function goToMatch(back = false) {
+  if (found.length === 0) return;
+  const i = back ? found.findLastIndex(([start]) => start < box.selectionStart) : found.findIndex(([start]) => start >= box.selectionEnd);
+  const [start, end] = found[i >= 0 ? i : back ? found.length - 1 : 0];
+  box.setSelectionRange(start, end);
+  showMarks();
+  const mark = marks.querySelector(".current");
+  if (mark && (mark.offsetTop < box.scrollTop || mark.offsetTop + mark.offsetHeight > box.scrollTop + box.clientHeight)) {
+    box.scrollTop = mark.offsetTop - box.clientHeight / 3;
+    alignMarks();
+  }
+}
+
+const replaceOptions = () => ({ regex: regexBox.checked, preserveCase: caseMode.value === "preserve" });
+
+// Replace the selected match and go to the next one (or with back, the one before), or if no match is
+// selected, just go there.
+function replaceOne(back = false) {
+  const re = search();
+  const i = selectedMatch();
+  if (!(re instanceof RegExp) || i < 0) return goToMatch(back);
+  const [start, end] = found[i];
+  const replaced = replaceAll(box.value, re, replaceBox.value, { ...replaceOptions(), at: start });
+  const after = replaced.slice(start, replaced.length - (box.value.length - end));
+  const focus = document.activeElement;
+  replaceText(start, end, after, false);
+  const caret = back ? start : start + after.length;
+  box.setSelectionRange(caret, caret);
+  focus?.focus();
+  goToMatch(back);
+}
+
+function replaceEverything() {
+  const re = search();
+  if (!(re instanceof RegExp)) return;
+  replaceText(0, box.value.length, replaceAll(box.value, re, replaceBox.value, replaceOptions()), false);
+}
+
+findBox.addEventListener("input", showMarks);
+findBox.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") goToMatch(e.shiftKey);
+});
+document.getElementById("next").addEventListener("click", (e) => goToMatch(e.shiftKey));
+document.getElementById("replace-one").addEventListener("click", (e) => replaceOne(e.shiftKey));
+document.getElementById("replace-all").addEventListener("click", replaceEverything);
+replaceBox.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") replaceOne(e.shiftKey);
+});
+document.addEventListener("selectionchange", selectionMoved);
+const regexHint = document.getElementById("regex-hint");
+for (const option of [regexBox, caseMode, wholeWordBox, accentsBox]) {
+  option.addEventListener("change", () => {
+    regexHint.hidden = !regexBox.checked;
+    showMarks();
+    try {
+      localStorage.setItem(FIND_KEY, JSON.stringify(findOptions()));
+    } catch {}
+  });
 }
 
 showWhitespace.addEventListener("change", () => {
@@ -159,6 +270,12 @@ try {
   const saved = localStorage.getItem(WIDTH_KEY);
   if (saved) widthBox.value = saved;
   showWhitespace.checked = localStorage.getItem(WHITESPACE_KEY) === "1";
+  const options = JSON.parse(localStorage.getItem(FIND_KEY) ?? "{}");
+  regexBox.checked = options.regex === true;
+  wholeWordBox.checked = options.wholeWord === true;
+  accentsBox.checked = options.ignoreAccents === true;
+  regexHint.hidden = !regexBox.checked;
+  if (["match", "ignore", "preserve"].includes(options.caseMode)) caseMode.value = options.caseMode;
 } catch {}
 showCounts();
 showMarks();
