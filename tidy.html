@@ -38,6 +38,7 @@
   button, select, input { font-size: 1rem; font-family: inherit; }
   button, select { cursor: pointer; }
   #width { width: 4em; }
+  #case, #decode { width: 7.5em; } /* (the menus' options are wider, but they open at full width) */
   .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
   /* the text box, over a copy of its text (#marks) that shows whitespace when it's turned on */
   #editor { position: relative; background: #fff; }
@@ -140,6 +141,13 @@
         <option value="title">Title Case</option>
         <option value="sentence">Sentence case</option>
       </select>
+      <select id="decode" title="Decode encoded text">
+        <option value="" selected disabled>Decode…</option>
+        <option value="escapes" title="\n \t \&quot; \u00e9 \x41 → line break, tab, &quot;, é, A">Backslash escapes</option>
+        <option value="entities" title="&amp;amp; &amp;eacute; &amp;#233; → &amp; é é">HTML entities</option>
+        <option value="html" title="Remove tags, keeping the text, with line breaks for paragraphs, lines and list items">HTML (tags and entities)</option>
+        <option value="url" title="%20 %C3%A9 → space é">URL encoding</option>
+      </select>
     </span>
   </div>
   <div id="findbar">
@@ -182,7 +190,7 @@
       <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
     </span>
   </div>
-  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back.</p>
+  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back.</p>
 </main>
 <script>
 (() => {
@@ -335,6 +343,49 @@
     };
   }
 
+  // src/tidy/decode.js
+  var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\xA0" };
+  var fromCodePoint = (n) => n > 0 && n <= 1114111 && !(n >= 55296 && n <= 57343) ? String.fromCodePoint(n) : null;
+  function decodeEntities(text, named = (name) => ENTITIES[name] ?? null) {
+    return text.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]*)(?=;));?/gu, (all, dec, hex, name) => {
+      if (name !== void 0) return named(name) ?? all;
+      return fromCodePoint(dec !== void 0 ? parseInt(dec, 10) : parseInt(hex, 16)) ?? all;
+    });
+  }
+  var PARAGRAPH = "p|h[1-6]|blockquote|pre|table|ul|ol|dl|hr|figure|section|article|header|footer|aside|nav|form|fieldset|address";
+  var LINE = "br|div|li|tr|dt|dd|caption|figcaption|option|main|details|summary";
+  function stripHtml(text, named) {
+    const parts = text.replace(/[\u0001-\u0003]/gu, "").replace(/<!--[\s\S]*?-->/gu, "").replace(/<(script|style|template|head|title)\b[\s\S]*?<\/\1\s*>/giu, "").split(/(<pre\b[\s\S]*?<\/pre\s*>)/iu);
+    const marked = parts.map((part, i) => {
+      if (i % 2 === 0) part = part.replace(/\s+/gu, " ");
+      else part = part.replace(/^<pre\b[^>]*>/iu, "");
+      return part.replace(new RegExp(`</?(?:${PARAGRAPH})\\b[^>]*>`, "giu"), "").replace(new RegExp(`</?(?:${LINE})\\b[^>]*>`, "giu"), (tag) => /^<li\b/iu.test(tag) ? "\u2022 " : "").replace(/<\/t[dh]\s*>\s*(?=<t[dh]\b)/giu, "	").replace(/<\/?[a-zA-Z][^>]*>/gu, "");
+    }).join("");
+    const broken = marked.replace(/ *[\u0001\u0002][ \u0001\u0002]*/gu, (run) => run.includes("") ? "\n\n" : "\n").replace(/\u0003/gu, "").replace(/^\n+|\s+$/gu, "");
+    return decodeEntities(broken, named);
+  }
+  function decodeUrl(text, { plus = false } = {}) {
+    if (plus) text = text.replace(/\+/gu, " ");
+    return text.replace(/(?:%[0-9a-fA-F]{2})+/gu, (run) => {
+      try {
+        return decodeURIComponent(run);
+      } catch {
+        return run;
+      }
+    });
+  }
+  var SIMPLE = { n: "\n", t: "	", r: "\r", b: "\b", f: "\f", v: "\v", 0: "\0", '"': '"', "'": "'", "\\": "\\", "/": "/", "`": "`" };
+  function unescapeBackslashes(text) {
+    return text.replace(
+      /\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|(0(?![0-9])|[ntrbfv"'\\/`]))/gu,
+      (all, x, braced, u, big, simple) => {
+        if (simple !== void 0) return SIMPLE[simple];
+        if (u !== void 0) return String.fromCharCode(parseInt(u, 16));
+        return fromCodePoint(parseInt(x ?? braced ?? big, 16)) ?? all;
+      }
+    );
+  }
+
   // src/tidy/find.js
   var WORD2 = "[\\p{L}\\p{M}\\p{N}_]";
   function foldAccents(text) {
@@ -451,6 +502,7 @@
   var box = document.getElementById("text");
   var widthBox = document.getElementById("width");
   var caseMenu = document.getElementById("case");
+  var decodeMenu = document.getElementById("decode");
   var countsLine = document.getElementById("counts");
   var marks = document.getElementById("marks");
   var showWhitespace = document.getElementById("show-whitespace");
@@ -474,8 +526,20 @@
     upper: [upper, false],
     lower: [lower, false],
     title: [title, false],
-    sentence: [sentence, false]
+    sentence: [sentence, false],
+    entities: [(text) => decodeEntities(text, entity), false],
+    html: [(text) => stripHtml(text, entity), false],
+    url: [decodeUrl, false],
+    escapes: [unescapeBackslashes, false]
   };
+  var entities = /* @__PURE__ */ new Map();
+  function entity(name) {
+    if (!entities.has(name)) {
+      const text = new DOMParser().parseFromString(`&${name};`, "text/html").body.textContent;
+      entities.set(name, text.endsWith(";") && name !== "semi" ? null : text);
+    }
+    return entities.get(name);
+  }
   function apply(name) {
     const [op, byLine] = OPS[name];
     const text = box.value;
@@ -506,10 +570,12 @@
     changed();
   }
   for (const button of document.querySelectorAll("[data-op]")) button.addEventListener("click", () => apply(button.dataset.op));
-  caseMenu.addEventListener("change", () => {
-    apply(caseMenu.value);
-    caseMenu.value = "";
-  });
+  for (const menu of [caseMenu, decodeMenu]) {
+    menu.addEventListener("change", () => {
+      apply(menu.value);
+      menu.value = "";
+    });
+  }
   document.getElementById("undo").addEventListener("click", () => {
     box.focus();
     document.execCommand("undo");

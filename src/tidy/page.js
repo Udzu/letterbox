@@ -1,6 +1,7 @@
 // The Tidy page: a text box with buttons that tidy its text (see tidy.js), undoable with Ctrl+Z.
 
 import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "./tidy.js";
+import { decodeEntities, decodeUrl, stripHtml, unescapeBackslashes } from "./decode.js";
 import { matches, replaceAll, searchRegex } from "./find.js";
 import { markup } from "./marks.js";
 
@@ -11,6 +12,7 @@ const FIND_KEY = "tidy-find-options";
 const box = document.getElementById("text");
 const widthBox = document.getElementById("width");
 const caseMenu = document.getElementById("case");
+const decodeMenu = document.getElementById("decode");
 const countsLine = document.getElementById("counts");
 const marks = document.getElementById("marks");
 const showWhitespace = document.getElementById("show-whitespace");
@@ -38,7 +40,23 @@ const OPS = {
   lower: [lower, false],
   title: [title, false],
   sentence: [sentence, false],
+  entities: [(text) => decodeEntities(text, entity), false],
+  html: [(text) => stripHtml(text, entity), false],
+  url: [decodeUrl, false],
+  escapes: [unescapeBackslashes, false],
 };
+
+// a named HTML entity's text (asking the browser, which knows them all), or null if there's no such entity
+const entities = new Map();
+function entity(name) {
+  if (!entities.has(name)) {
+    const text = new DOMParser().parseFromString(`&${name};`, "text/html").body.textContent;
+    // (an unknown name is left as it is, or if it starts with an old entity without a semicolon, like
+    // &notit;, only that part is decoded, leaving the semicolon)
+    entities.set(name, text.endsWith(";") && name !== "semi" ? null : text);
+  }
+  return entities.get(name);
+}
 
 // Replace the selection (or everything) with op applied to it, via an editing command so Ctrl+Z undoes it,
 // leaving the result selected if there was a selection.
@@ -76,10 +94,12 @@ function replaceText(start, end, after, select) {
 }
 
 for (const button of document.querySelectorAll("[data-op]")) button.addEventListener("click", () => apply(button.dataset.op));
-caseMenu.addEventListener("change", () => {
-  apply(caseMenu.value);
-  caseMenu.value = "";
-});
+for (const menu of [caseMenu, decodeMenu]) {
+  menu.addEventListener("change", () => {
+    apply(menu.value);
+    menu.value = "";
+  });
+}
 
 document.getElementById("undo").addEventListener("click", () => {
   box.focus();

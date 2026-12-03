@@ -37,6 +37,7 @@
   button, select, input { font-size: 1rem; font-family: inherit; }
   button, select { cursor: pointer; }
   #width { width: 4em; }
+  #case, #decode { width: 7.5em; } /* (the menus' options are wider, but they open at full width) */
   .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
   /* the text box, over a copy of its text (#marks) that shows whitespace when it's turned on */
   #editor { position: relative; background: #fff; }
@@ -139,6 +140,13 @@
         <option value="title">Title Case</option>
         <option value="sentence">Sentence case</option>
       </select>
+      <select id="decode" title="Decode encoded text">
+        <option value="" selected disabled>Decode…</option>
+        <option value="escapes" title="\n \t \&quot; \u00e9 \x41 → line break, tab, &quot;, é, A">Backslash escapes</option>
+        <option value="entities" title="&amp;amp; &amp;eacute; &amp;#233; → &amp; é é">HTML entities</option>
+        <option value="html" title="Remove tags, keeping the text, with line breaks for paragraphs, lines and list items">HTML (tags and entities)</option>
+        <option value="url" title="%20 %C3%A9 → space é">URL encoding</option>
+      </select>
     </span>
   </div>
   <div id="findbar">
@@ -181,7 +189,7 @@
       <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
     </span>
   </div>
-  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back.</p>
+  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back.</p>
 </main>
 <!-- @inline page.js -->
 </body>
