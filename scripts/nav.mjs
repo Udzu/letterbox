@@ -8,16 +8,16 @@ import path from "node:path";
 // The bar's first line has the site icon (linking to the index) and the three categories, each linking
 // to its own index (Letters, Maths and Playlists). On a category's index and its pages, a second line
 // has the category's pages. The current page or category index is in bold, and on a category's pages
-// the category is a bold link (back to its index). To add a page, add it below
-// and give it a box on its category's index (the main index lists them too).
+// the category is a bold link (back to its index). A category's games come last, after a bar. To add a
+// page, add it below (marking games) and give it a box on its category's index (the main index lists them too).
 
 export const CATEGORIES = [
   { page: "letters.html", name: "Letters", pages: [
     ["anagrams.html", "Anagrams"], ["lipograms.html", "Lipograms"], ["palindromes.html", "Palindromes"], ["pangrams.html", "Pangrams"],
     ["patterns.html", "Patterns"], ["rhymes.html", "Rhymes"], ["tidy.html", "Tidy"], ["unicode.html", "Unicode"], ["wordlists.html", "Wordlists"],
-    ["ladders.html", "Ladders"], ["words.html", "Words"]] },
+    ["ladders.html", "Ladders", "game"], ["words.html", "Words", "game"]] },
   { page: "maths.html", name: "Maths", pages: [
-    ["dates.html", "Dates"], ["dice.html", "Dice"], ["lsystems.html", "L-Systems"], ["numbers.html", "Numbers"]] },
+    ["dates.html", "Dates"], ["dice.html", "Dice"], ["lsystems.html", "L-Systems"], ["numbers.html", "Numbers", "game"]] },
   { page: "playlists.html", name: "Playlists", pages: [
     ["aatozz.html", "Aa to Zz"], ["chrismukkah.html", "Chrismukkah"], ["classical.html", "Classical"], ["countries.html", "Countries"],
     ["lgbtq.html", "LGBTQ"], ["lingtape.html", "Lingtape"], ["stage.html", "Stage"], ["women.html", "Women"]] },
@@ -25,6 +25,7 @@ export const CATEGORIES = [
 
 const SEPARATOR = " &nbsp;|&nbsp; ";
 const DOT = "&nbsp;· "; // a line can break after the dot, but not before it
+const GAMES = "&nbsp;&nbsp;|&nbsp; "; // before a category's games (listed last), breaking the same way
 const link = ([file, name], page) => (file === page ? `<b>${name}</b>` : `<a href="${file}">${name}</a>`);
 
 // The <nav> for a page (its output file name, e.g. "dice.html", or "index.html").
@@ -38,7 +39,8 @@ export function nav(page) {
   const first = icon + SEPARATOR + CATEGORIES.map(section).join(DOT);
   if (!category) return `<nav>${first}</nav>`;
   // (styled here rather than in each page's own styles)
-  return `<nav><div>${first}</div><div class="pages" style="margin-top: 3px">${category.pages.map((p) => link(p, page)).join(DOT)}</div></nav>`;
+  const pages = category.pages.map((p, i) => (i === 0 ? "" : p[2] === "game" && category.pages[i - 1][2] !== "game" ? GAMES : DOT) + link(p, page)).join("");
+  return `<nav><div>${first}</div><div class="pages" style="margin-top: 3px">${pages}</div></nav>`;
 }
 
 // the files holding each page's nav: the page templates (written to <name>.html) and the pages kept as is

@@ -14,6 +14,9 @@ test("the nav has the categories, bolds the current page, and lists the current 
   assert.match(nav("stage.html"), /<a href="letters.html">Letters<\/a>/);
   assert.match(nav("playlists.html"), /<b>Playlists<\/b>.*<div class="pages"[^>]*><a href="aatozz.html">/);
   assert.equal(nav("index.html"), '<nav><img src="icons/icon.svg" alt="Letterbox" title="Letterbox"> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></nav>');
+  assert.match(nav("tidy.html"), /Wordlists<\/a>&nbsp;&nbsp;\|&nbsp; <a href="ladders.html">Ladders<\/a>&nbsp;· <a href="words.html">/);
+  assert.match(nav("dice.html"), /L-Systems<\/a>&nbsp;&nbsp;\|&nbsp; <a href="numbers.html">/);
+  assert.doesNotMatch(nav("stage.html"), /<div class="pages".*\|/);
   assert.throws(() => nav("nowhere.html"));
 });
 
@@ -28,6 +31,8 @@ test("each category's index has a box for each of its pages, and the main index 
     assert.deepEqual(boxes(c.page), c.pages.map(([f]) => f), c.page);
     assert.ok(index.includes(`<a href="${c.page}" class="name">${c.name}</a>`), c.name);
     const listed = [...index.split(`<a href="${c.page}" class="name">`)[1].split("</li>")[0].matchAll(/<a href="([\w-]+\.html)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
-    assert.deepEqual(listed, c.pages, c.name);
+    assert.deepEqual(listed, c.pages.map(([f, n]) => [f, n]), c.name);
+    const games = [...index.split(`<a href="${c.page}" class="name">`)[1].split("</li>")[0].matchAll(/<a href="([\w-]+\.html)" class="game"/g)].map((m) => m[1]);
+    assert.deepEqual(games, c.pages.filter((p) => p[2] === "game").map(([f]) => f), `${c.name} games`);
   }
 });
