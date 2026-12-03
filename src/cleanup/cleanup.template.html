@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Text Cleanup</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+  }
+  #tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    align-items: center;
+  }
+  /* each group of buttons wraps to a new line as a unit */
+  .group { display: flex; gap: 8px; align-items: center; }
+  #below { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: 8px; }
+  button, select, input { font-size: 1rem; font-family: inherit; }
+  button, select { cursor: pointer; }
+  #width { width: 4em; }
+  .note { margin: 8px 0; font-size: 0.9rem; color: #666; }
+  /* the text box, over a copy of its text (#marks) that shows whitespace when it's turned on */
+  #editor { position: relative; background: #fff; }
+  #text, #marks {
+    box-sizing: border-box;
+    padding: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    tab-size: 4;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+    letter-spacing: normal;
+  }
+  #text {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 60vh;
+    min-height: 12em;
+    margin: 0;
+    background: transparent;
+    resize: vertical;
+  }
+  #marks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    color: transparent;
+    pointer-events: none;
+  }
+  #marks span { position: relative; }
+  #marks span::before { position: absolute; left: 0; top: 0; color: #aaa; }
+  #marks .sp::before { content: "·"; width: 100%; text-align: center; }
+  #marks .tab::before { content: "→"; }
+  #marks .eol::before { content: "¶"; }
+  #marks .odd { background: #fde3b0; }
+  #marks .odd::before { content: "·"; width: 100%; text-align: center; color: #b60; }
+  #marks .zw::before { content: ""; left: -1px; width: 2px; height: 1.4em; background: #d33; }
+  #marks .trail { background: #fcd6d6; }
+  label { white-space: nowrap; }
+  #counts { color: #444; }
+  #counts .which { color: #888; }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #eef4fb; box-shadow: 0 0 0 100vmax #eef4fb, 0 1px 0 100vmax #cddcee; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <b>Cleanup</b>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;· <a href="ladders.html">Ladders</a>&nbsp;· <a href="words.html">Words</a></div></nav>
+<main>
+  <div id="tools">
+    <span class="group">
+      <button data-op="trim" title="Remove trailing whitespace, and blank lines at the start and end">Trim</button>
+      <button data-op="squeeze" title="Turn runs of spaces into one space, and runs of blank lines into one">Squeeze</button>
+      <button data-op="unindent" title="Remove the indentation the lines share, or else one level of the remaining indentation">Unindent</button>
+    </span>
+    <span class="group">
+      <button data-op="unwrap" title="Join each paragraph's lines into one">Unwrap</button>
+      <button data-op="reflow" title="Rewrap each paragraph to the width">Reflow</button>
+      <label>to <input id="width" type="number" min="10" max="999" value="80" title="Width in characters"></label>
+    </span>
+    <span class="group">
+      <button data-op="plain" title="Straight quotes, plain dashes, ... for …, ordinary spaces, and no invisible characters">Plain punctuation</button>
+      <select id="case" title="Change the case">
+        <option value="" selected disabled>Case…</option>
+        <option value="upper">UPPER CASE</option>
+        <option value="lower">lower case</option>
+        <option value="title">Title Case</option>
+        <option value="sentence">Sentence case</option>
+      </select>
+    </span>
+  </div>
+  <p class="note">Paste some text below. The buttons act on the selected lines (or selected text, for punctuation and case) if there's a selection, otherwise on everything, and Undo takes them back a step at a time. Paragraphs are separated by blank lines, and a line starting with a bullet or number starts a new one.</p>
+  <div id="editor">
+    <div id="marks" aria-hidden="true"></div>
+    <textarea id="text" spellcheck="false" autocomplete="off" autofocus placeholder="Paste text here…"></textarea>
+  </div>
+  <div id="below">
+    <div id="counts"></div>
+    <span class="group" id="actions">
+      <label title="Show spaces (·), tabs (→), line ends (¶), trailing whitespace (red), odd spaces (orange) and invisible characters (|)"><input type="checkbox" id="show-whitespace"> Whitespace</label>
+      <button id="undo" title="Ctrl+Z">Undo</button>
+      <button id="redo" title="Ctrl+Shift+Z">Redo</button>
+      <button id="copy" title="Copy all the text">Copy</button>
+      <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
+    </span>
+  </div>
+</main>
+<!-- @inline page.js -->
+</body>
+</html>

@@ -1,0 +1,421 @@
+<!doctype html>
+<!-- Generated from src/cleanup/cleanup.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Text Cleanup</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+  }
+  #tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    align-items: center;
+  }
+  /* each group of buttons wraps to a new line as a unit */
+  .group { display: flex; gap: 8px; align-items: center; }
+  #below { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: 8px; }
+  button, select, input { font-size: 1rem; font-family: inherit; }
+  button, select { cursor: pointer; }
+  #width { width: 4em; }
+  .note { margin: 8px 0; font-size: 0.9rem; color: #666; }
+  /* the text box, over a copy of its text (#marks) that shows whitespace when it's turned on */
+  #editor { position: relative; background: #fff; }
+  #text, #marks {
+    box-sizing: border-box;
+    padding: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    tab-size: 4;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+    letter-spacing: normal;
+  }
+  #text {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 60vh;
+    min-height: 12em;
+    margin: 0;
+    background: transparent;
+    resize: vertical;
+  }
+  #marks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    color: transparent;
+    pointer-events: none;
+  }
+  #marks span { position: relative; }
+  #marks span::before { position: absolute; left: 0; top: 0; color: #aaa; }
+  #marks .sp::before { content: "·"; width: 100%; text-align: center; }
+  #marks .tab::before { content: "→"; }
+  #marks .eol::before { content: "¶"; }
+  #marks .odd { background: #fde3b0; }
+  #marks .odd::before { content: "·"; width: 100%; text-align: center; color: #b60; }
+  #marks .zw::before { content: ""; left: -1px; width: 2px; height: 1.4em; background: #d33; }
+  #marks .trail { background: #fcd6d6; }
+  label { white-space: nowrap; }
+  #counts { color: #444; }
+  #counts .which { color: #888; }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #eef4fb; box-shadow: 0 0 0 100vmax #eef4fb, 0 1px 0 100vmax #cddcee; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <b>Cleanup</b>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;· <a href="ladders.html">Ladders</a>&nbsp;· <a href="words.html">Words</a></div></nav>
+<main>
+  <div id="tools">
+    <span class="group">
+      <button data-op="trim" title="Remove trailing whitespace, and blank lines at the start and end">Trim</button>
+      <button data-op="squeeze" title="Turn runs of spaces into one space, and runs of blank lines into one">Squeeze</button>
+      <button data-op="unindent" title="Remove the indentation the lines share, or else one level of the remaining indentation">Unindent</button>
+    </span>
+    <span class="group">
+      <button data-op="unwrap" title="Join each paragraph's lines into one">Unwrap</button>
+      <button data-op="reflow" title="Rewrap each paragraph to the width">Reflow</button>
+      <label>to <input id="width" type="number" min="10" max="999" value="80" title="Width in characters"></label>
+    </span>
+    <span class="group">
+      <button data-op="plain" title="Straight quotes, plain dashes, ... for …, ordinary spaces, and no invisible characters">Plain punctuation</button>
+      <select id="case" title="Change the case">
+        <option value="" selected disabled>Case…</option>
+        <option value="upper">UPPER CASE</option>
+        <option value="lower">lower case</option>
+        <option value="title">Title Case</option>
+        <option value="sentence">Sentence case</option>
+      </select>
+    </span>
+  </div>
+  <p class="note">Paste some text below. The buttons act on the selected lines (or selected text, for punctuation and case) if there's a selection, otherwise on everything, and Undo takes them back a step at a time. Paragraphs are separated by blank lines, and a line starting with a bullet or number starts a new one.</p>
+  <div id="editor">
+    <div id="marks" aria-hidden="true"></div>
+    <textarea id="text" spellcheck="false" autocomplete="off" autofocus placeholder="Paste text here…"></textarea>
+  </div>
+  <div id="below">
+    <div id="counts"></div>
+    <span class="group" id="actions">
+      <label title="Show spaces (·), tabs (→), line ends (¶), trailing whitespace (red), odd spaces (orange) and invisible characters (|)"><input type="checkbox" id="show-whitespace"> Whitespace</label>
+      <button id="undo" title="Ctrl+Z">Undo</button>
+      <button id="redo" title="Ctrl+Shift+Z">Redo</button>
+      <button id="copy" title="Copy all the text">Copy</button>
+      <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
+    </span>
+  </div>
+</main>
+<script>
+(() => {
+  // src/cleanup/cleanup.js
+  var isBlank = (line) => /^\s*$/.test(line);
+  var indentOf = (line) => line.match(/^[ \t]*/)[0];
+  var graphemes = new Intl.Segmenter(void 0, { granularity: "grapheme" });
+  var width = (s) => [...graphemes.segment(s)].length;
+  function trim(text) {
+    const lines = text.split("\n").map((line) => line.replace(/\s+$/u, ""));
+    while (lines.length > 1 && lines[0] === "") lines.shift();
+    while (lines.length > 1 && lines.at(-1) === "") lines.pop();
+    return lines.join("\n");
+  }
+  var commonPrefix = (a, b) => {
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    return a.slice(0, i);
+  };
+  function unindent(text) {
+    const lines = text.split("\n");
+    const indents = lines.filter((line) => !isBlank(line)).map(indentOf);
+    if (indents.length === 0) return text;
+    let shared = indents.reduce(commonPrefix);
+    if (shared === "") {
+      const indented = indents.filter((indent) => indent !== "");
+      if (indented.length === 0) return text;
+      shared = indented.reduce(commonPrefix);
+    }
+    if (shared === "") return text;
+    return lines.map((line) => {
+      if (line.startsWith(shared)) return line.slice(shared.length);
+      return isBlank(line) ? "" : line;
+    }).join("\n");
+  }
+  var MARKER = /^([-*+•‣◦]|\d+[.)])\s+/u;
+  function paragraphs(lines) {
+    const out = [];
+    let current = null;
+    for (const line of lines) {
+      if (isBlank(line)) {
+        current = null;
+        out.push(null);
+      } else if (current === null || MARKER.test(line.slice(indentOf(line).length))) {
+        current = [line];
+        out.push(current);
+      } else current.push(line);
+    }
+    return out;
+  }
+  function words(lines) {
+    const out = [];
+    lines.forEach((line, i) => {
+      const ws = line.trim().split(/\s+/u);
+      if (i > 0 && /\p{L}-$/u.test(out.at(-1))) out[out.length - 1] += ws.shift();
+      out.push(...ws);
+    });
+    return out;
+  }
+  function reflow(text, maxWidth = Infinity) {
+    const out = [];
+    for (const para of paragraphs(text.split("\n"))) {
+      if (para === null) {
+        out.push("");
+        continue;
+      }
+      const indent = indentOf(para[0]);
+      const marker = para[0].slice(indent.length).match(MARKER);
+      const first = indent + (marker ? marker[1] + " " : "");
+      const rest = marker ? indent + " ".repeat(width(marker[1]) + 1) : para.length > 1 ? indentOf(para[1]) : indent;
+      const ws = words([para[0].slice(indent.length + (marker ? marker[0].length : 0)), ...para.slice(1)]);
+      let line = first;
+      let empty = true;
+      for (const word of ws) {
+        if (!empty && width(line) + 1 + width(word) > maxWidth) {
+          out.push(line);
+          line = rest + word;
+        } else line += (empty ? "" : " ") + word;
+        empty = false;
+      }
+      out.push(line);
+    }
+    return out.join("\n");
+  }
+  var unwrap = (text) => reflow(text);
+  function squeeze(text) {
+    const out = [];
+    for (const line of text.split("\n")) {
+      if (isBlank(line)) {
+        if (out.length > 0 && out.at(-1) === "") continue;
+        out.push("");
+      } else out.push(line.replace(/(?<=\S)[ \t]{2,}(?=\S)/gu, " "));
+    }
+    return out.join("\n");
+  }
+  function plain(text) {
+    return text.replace(/[‘’‚‛′]/gu, "'").replace(/[“”„‟″]/gu, '"').replace(/[‐‑‒–—―−]/gu, "-").replace(/…/gu, "...").replace(/[  -   　]/gu, " ").replace(/[​⁠﻿­]/gu, "");
+  }
+  var WORD = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu;
+  var capitalise = (word) => {
+    const [first, ...rest] = word;
+    return first.toUpperCase() + rest.join("");
+  };
+  var upper = (text) => text.toUpperCase();
+  var lower = (text) => text.toLowerCase();
+  var title = (text) => text.replace(WORD, (word) => capitalise(word.toLowerCase()));
+  function sentence(text) {
+    return text.toLowerCase().replace(/(^|[.!?]["'”’)\]]*\s+|\n\s*\n\s*)(\P{L}*?)(\p{L})/gu, (_, before, between, letter) => before + between + letter.toUpperCase()).replace(/(?<![\p{L}\p{M}\p{N}])i(?=['’]|(?![\p{L}\p{M}\p{N}]|\.\p{L}))/gu, "I");
+  }
+  function counts(text) {
+    const words2 = new Intl.Segmenter(void 0, { granularity: "word" });
+    const lines = text === "" ? [] : text.split("\n");
+    return {
+      characters: width(text),
+      words: [...words2.segment(text)].filter((s) => s.isWordLike).length,
+      lines: lines.length,
+      paragraphs: lines.filter((line, i) => !isBlank(line) && (i === 0 || isBlank(lines[i - 1]))).length
+    };
+  }
+
+  // src/cleanup/whitespace.js
+  var ODD = /[  -   　]/u;
+  var INVISIBLE = /[​⁠﻿­]/u;
+  var ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+  function markLine(line) {
+    const trailFrom = line.search(/[\s​⁠﻿]*$/u);
+    let out = "";
+    let i = 0;
+    for (const ch of line) {
+      const trail = i >= trailFrom ? " trail" : "";
+      if (ch === " ") out += `<span class="sp${trail}"> </span>`;
+      else if (ch === "	") out += `<span class="tab${trail}">	</span>`;
+      else if (ODD.test(ch)) out += `<span class="odd${trail}">${ch}</span>`;
+      else if (INVISIBLE.test(ch)) out += `<span class="zw${trail}">${ch}</span>`;
+      else out += ESCAPES[ch] ?? ch;
+      i += ch.length;
+    }
+    return out;
+  }
+  function whitespaceMarkup(text) {
+    return text.split("\n").map(markLine).join('<span class="eol"></span>\n') + " ";
+  }
+
+  // src/cleanup/page.js
+  var TEXT_KEY = "cleanup-text";
+  var WIDTH_KEY = "cleanup-width";
+  var WHITESPACE_KEY = "cleanup-whitespace";
+  var box = document.getElementById("text");
+  var widthBox = document.getElementById("width");
+  var caseMenu = document.getElementById("case");
+  var countsLine = document.getElementById("counts");
+  var marks = document.getElementById("marks");
+  var showWhitespace = document.getElementById("show-whitespace");
+  var width2 = () => Math.max(1, parseInt(widthBox.value, 10) || 80);
+  var OPS = {
+    trim: [trim, true],
+    unindent: [unindent, true],
+    unwrap: [unwrap, true],
+    reflow: [(text) => reflow(text, width2()), true],
+    squeeze: [squeeze, true],
+    plain: [plain, false],
+    upper: [upper, false],
+    lower: [lower, false],
+    title: [title, false],
+    sentence: [sentence, false]
+  };
+  function apply(name) {
+    const [op, byLine] = OPS[name];
+    const text = box.value;
+    let start = box.selectionStart;
+    let end = box.selectionEnd;
+    const selected = start !== end;
+    if (!selected) {
+      start = 0;
+      end = text.length;
+    } else if (byLine) {
+      start = text.lastIndexOf("\n", start - 1) + 1;
+      if (end > start && text[end - 1] === "\n") end--;
+      const next = text.indexOf("\n", end);
+      end = next === -1 ? text.length : next;
+    }
+    const before = text.slice(start, end);
+    const after = op(before);
+    box.focus();
+    if (after === before) return;
+    box.setSelectionRange(start, end);
+    const ok = after === "" ? document.execCommand("delete") : document.execCommand("insertText", false, after);
+    if (!ok || box.value !== text.slice(0, start) + after + text.slice(end)) box.setRangeText(after, start, end);
+    if (selected) box.setSelectionRange(start, start + after.length);
+    else box.setSelectionRange(0, 0);
+    box.scrollTop = 0;
+    changed();
+  }
+  for (const button of document.querySelectorAll("[data-op]")) button.addEventListener("click", () => apply(button.dataset.op));
+  caseMenu.addEventListener("change", () => {
+    apply(caseMenu.value);
+    caseMenu.value = "";
+  });
+  document.getElementById("undo").addEventListener("click", () => {
+    box.focus();
+    document.execCommand("undo");
+    changed();
+  });
+  document.getElementById("redo").addEventListener("click", () => {
+    box.focus();
+    document.execCommand("redo");
+    changed();
+  });
+  document.getElementById("clear").addEventListener("click", () => {
+    box.focus();
+    box.select();
+    document.execCommand("delete");
+    if (box.value !== "") box.value = "";
+    changed();
+  });
+  var copyButton = document.getElementById("copy");
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(box.value);
+      copyButton.textContent = "Copied";
+    } catch {
+      copyButton.textContent = "Couldn't copy";
+    }
+    setTimeout(() => copyButton.textContent = "Copy", 1500);
+  });
+  var plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+  function showCounts() {
+    const selected = box.selectionStart !== box.selectionEnd;
+    const c = counts(selected ? box.value.slice(box.selectionStart, box.selectionEnd) : box.value);
+    countsLine.innerHTML = [plural(c.characters, "character"), plural(c.words, "word"), plural(c.lines, "line"), plural(c.paragraphs, "paragraph")].join(" \xB7 ") + (selected ? ' <span class="which">(selection)</span>' : "");
+  }
+  function alignMarks() {
+    if (marks.hidden) return;
+    Object.assign(marks.style, {
+      left: `${box.offsetLeft + box.clientLeft}px`,
+      top: `${box.offsetTop + box.clientTop}px`,
+      width: `${box.clientWidth}px`,
+      height: `${box.clientHeight}px`
+    });
+    marks.scrollTop = box.scrollTop;
+    marks.scrollLeft = box.scrollLeft;
+  }
+  function showMarks() {
+    marks.hidden = !showWhitespace.checked;
+    marks.innerHTML = marks.hidden ? "" : whitespaceMarkup(box.value);
+    alignMarks();
+  }
+  showWhitespace.addEventListener("change", () => {
+    showMarks();
+    try {
+      localStorage.setItem(WHITESPACE_KEY, showWhitespace.checked ? "1" : "");
+    } catch {
+    }
+  });
+  box.addEventListener("scroll", alignMarks);
+  new ResizeObserver(alignMarks).observe(box);
+  var saveTimer = null;
+  function changed() {
+    showCounts();
+    showMarks();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(TEXT_KEY, box.value);
+      } catch {
+      }
+    }, 300);
+  }
+  box.addEventListener("input", changed);
+  document.addEventListener("selectionchange", showCounts);
+  box.addEventListener("select", showCounts);
+  widthBox.addEventListener("change", () => {
+    try {
+      localStorage.setItem(WIDTH_KEY, String(width2()));
+    } catch {
+    }
+  });
+  try {
+    box.value = localStorage.getItem(TEXT_KEY) ?? "";
+    const saved = localStorage.getItem(WIDTH_KEY);
+    if (saved) widthBox.value = saved;
+    showWhitespace.checked = localStorage.getItem(WHITESPACE_KEY) === "1";
+  } catch {
+  }
+  showCounts();
+  showMarks();
+})();
+</script>
+</body>
+</html>
