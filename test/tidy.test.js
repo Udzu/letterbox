@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "../src/tidy/tidy.js";
-import { whitespaceMarkup } from "../src/tidy/whitespace.js";
+import { markup } from "../src/tidy/marks.js";
+import { foldAccents, followCase, matches, replaceAll, searchRegex } from "../src/tidy/find.js";
 
 test("trim removes trailing whitespace and blank lines at either end", () => {
   assert.equal(trim("\n  \n  a  \t\nb \n\n \n"), "  a\nb");
@@ -54,12 +55,6 @@ test("counts", () => {
   assert.deepEqual(counts("Hi 👨‍👩‍👧 there\n\nnext one\nline"), { characters: 25, words: 5, lines: 4, paragraphs: 2 });
 });
 
-test("whitespace markup marks spaces, tabs, odd and invisible characters, line ends and trailing whitespace", () => {
-  assert.equal(whitespaceMarkup("a b\t\n< ​> "),
-    'a<span class="sp"> </span>b<span class="tab trail">\t</span><span class="eol"></span>\n'
-    + '&lt;<span class="odd"> </span><span class="zw">​</span>&gt;<span class="sp trail"> </span> ');
-});
-
 test("unwrap and reflow keep quote and comment prefixes", () => {
   assert.equal(unwrap("> one\n> two\n>\n> > three\n> > four\nfive"), "> one two\n>\n> > three four\nfive");
   assert.equal(unwrap("# a\n# b\n#!/bin/sh\n#tag"), "# a b\n#!/bin/sh #tag");
@@ -73,7 +68,65 @@ test("sentences puts each sentence on its own line", () => {
   assert.equal(sentences("> A. B."), "> A.\n> B.");
 });
 
-test("whitespace markup marks text past the width", () => {
-  assert.equal(whitespaceMarkup("abcd\nab", 2), 'ab<span class="long">cd</span><span class="eol"></span>\nab ');
-  assert.equal(whitespaceMarkup("😀😀😀", 2), '😀😀<span class="long">😀</span> ');
+test("markup marks whitespace, line ends, trailing whitespace and text past the width", () => {
+  const ws = { whitespace: true };
+  assert.equal(markup("a b\t\n< ​> ", ws),
+    'a<span class="sp"> </span>b<span class="tab trail">\t</span><span class="eol"></span>\n'
+    + '&lt;<span class="odd"> </span><span class="zw">​</span>&gt;<span class="sp trail"> </span> ');
+  assert.equal(markup("abc\nab", { whitespace: true, maxWidth: 2 }), 'ab<span class="long">c</span><span class="eol"></span>\nab ');
+  assert.equal(markup("😀😀😀", { whitespace: true, maxWidth: 2 }), '😀😀<span class="long">😀</span> ');
+  assert.equal(markup("a b"), "a b ");
+});
+
+test("markup marks matches, across lines", () => {
+  assert.equal(markup("ab c\nde", { found: [[1, 2], [3, 6]] }), 'a<span class="match">b</span> <span class="match">c</span>\n<span class="match">d</span>e ');
+});
+
+test("search options: plain text, regex, case and whole words", () => {
+  const find = (text, search, options) => matches(text, searchRegex(search, options)).map(([s, e]) => text.slice(s, e));
+  assert.deepEqual(find("a.b axb A.B", "a.b"), ["a.b"]);
+  assert.deepEqual(find("a.b axb A.B", "a.b", { regex: true }), ["a.b", "axb"]);
+  assert.deepEqual(find("a.b axb A.B", "a.b", { ignoreCase: true }), ["a.b", "A.B"]);
+  assert.deepEqual(find("cat cats café concat", "cat", { wholeWord: true }), ["cat"]);
+  assert.deepEqual(find("café cafés", "café", { wholeWord: true }), ["café"]);
+  assert.deepEqual(find("cat dog cats", "cat|dog", { regex: true, wholeWord: true }), ["cat", "dog"]);
+  assert.deepEqual(find("one\ntwo", "^\\w", { regex: true }), ["o", "t"]);
+  assert.deepEqual(find("abc", ""), []);
+  assert.throws(() => searchRegex("(", { regex: true }), SyntaxError);
+});
+
+test("replace all", () => {
+  assert.equal(replaceAll("a.b axb", searchRegex("a.b"), "$&!"), "$&! axb");
+  assert.equal(replaceAll("John Smith", searchRegex("(\\w+) (\\w+)", { regex: true }), "$2, $1", { regex: true }), "Smith, John");
+  assert.equal(replaceAll("a, b", searchRegex(", ", { regex: true }), "\\n", { regex: true }), "a\nb");
+  assert.equal(replaceAll("one\ntwo", searchRegex("^", { regex: true }), "> ", { regex: true }), "> one\n> two");
+});
+
+test("replacements: $ tokens and preserving case", () => {
+  const re = (find, options) => searchRegex(find, { regex: true, ...options });
+  assert.equal(replaceAll("ab", re("(?<x>a)(b)"), "[$<x>|$2|$$|$&|$3|$12]", { regex: true }), "[a|b|$|ab|$3|a2]");
+  const preserve = (text, find, replacement) => replaceAll(text, searchRegex(find, { ignoreCase: true }), replacement, { preserveCase: true });
+  assert.equal(preserve("cat Cat CAT cAt", "cat", "dog"), "dog Dog DOG dog");
+  assert.equal(preserve("a A", "a", "the"), "the The");
+  assert.equal(preserve("iPhone", "iphone", "android"), "android");
+  assert.equal(followCase("Cat", "big dog"), "Big dog");
+  assert.equal(followCase("123", "x"), "x");
+});
+
+test("replacing one match, and marking the current one", () => {
+  assert.equal(replaceAll("cat Cat cat", searchRegex("cat", { ignoreCase: true }), "dog", { preserveCase: true, at: 4 }), "cat Dog cat");
+  assert.equal(replaceAll("a1 a2", searchRegex("a(\\d)", { regex: true }), "b$1", { regex: true, at: 3 }), "a1 b2");
+  assert.equal(markup("ab ab", { found: [[0, 2], [3, 5]], current: 1 }), '<span class="match">a</span><span class="match">b</span> <span class="match current">a</span><span class="match current">b</span> ');
+});
+
+test("ignoring accents finds and replaces the text as it is", () => {
+  assert.deepEqual(foldAccents("Zoë éx"), { folded: "Zoe ex", offsets: [0, 1, 2, 3, 4, 6, 7] });
+  const find = (text, search, options) => matches(text, searchRegex(search, { ignoreAccents: true, ...options })).map(([s, e]) => text.slice(s, e));
+  assert.deepEqual(find("Zoë zoe Zoë Dvořák", "zoe", { ignoreCase: true }), ["Zoë", "zoe", "Zoë"]);
+  assert.deepEqual(find("cafe café", "café"), ["cafe", "café"]);
+  assert.deepEqual(find("Dvořák ø", "dvorak|o", { regex: true, ignoreCase: true }), ["Dvořák"]);
+  assert.deepEqual(find("naïve naïves", "naive", { wholeWord: true }), ["naïve"]);
+  const re = searchRegex("(\\w+) (\\w+)", { regex: true, ignoreAccents: true });
+  assert.equal(replaceAll("Zoë Brontë", re, "$2, $1 [$&]", { regex: true }), "Brontë, Zoë [Zoë Brontë]");
+  assert.equal(replaceAll("Éclair éclair", searchRegex("eclair", { ignoreAccents: true, ignoreCase: true }), "cake", { preserveCase: true }), "Cake cake");
 });
