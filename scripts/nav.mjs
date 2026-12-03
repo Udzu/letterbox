@@ -13,7 +13,7 @@ import path from "node:path";
 
 export const CATEGORIES = [
   { page: "letters.html", name: "Letters", pages: [
-    ["anagrams.html", "Anagrams"], ["lipograms.html", "Lipograms"], ["palindromes.html", "Palindromes"], ["pangrams.html", "Pangrams"],
+    ["anagrams.html", "Anagrams"], ["format.html", "Format"], ["lipograms.html", "Lipograms"], ["palindromes.html", "Palindromes"], ["pangrams.html", "Pangrams"],
     ["patterns.html", "Patterns"], ["rhymes.html", "Rhymes"], ["tidy.html", "Tidy"], ["unicode.html", "Unicode"], ["wordlists.html", "Wordlists"],
     ["ladders.html", "Ladders", "game"], ["words.html", "Words", "game"]] },
   { page: "maths.html", name: "Maths", pages: [

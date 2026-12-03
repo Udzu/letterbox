@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { convert, ENCLOSED, enclosedKey, hasNumbers, LETTER_FORMS, MATHS, mathsKey, STYLE } from "../src/format/format.js";
+import { FORMS } from "../src/format/forms.js";
+
+test("convert keeps characters without a form as they are, in runs", () => {
+  assert.deepEqual(convert("x² + 1", "superscript"), [["ˣ", true], ["²", false], [" ⁺ ¹", true]]);
+  assert.deepEqual(convert("", "superscript"), []);
+  assert.deepEqual(convert("H2O\n", "subscript"), [["H", false], ["₂", true], ["O", false], ["\n", true]]);
+  assert.deepEqual(convert("Small caps", "smallCapitals"), [["Sᴍᴀʟʟ ᴄᴀᴘꜱ", true]]);
+  assert.deepEqual(convert("Max 2 é!", "smallCapitals"), [["Mᴀ", true], ["x", false], [" 2 ", true], ["é", false], ["!", true]]);
+});
+
+test("the forms are true forms of the letters, across scripts", () => {
+  const all = (style, text) => [...text].map((ch) => FORMS[style][ch] ?? "?").join("");
+  assert.equal(all("superscript", "abcdefghijklmnopqrstuvwxyz"), "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖ𐞥ʳˢᵗᵘᵛʷˣʸᶻ");
+  assert.equal(all("superscript", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"), "ᴬᴮꟲᴰᴱꟳᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾꟴᴿ꟱ᵀᵁⱽᵂ???");
+  assert.equal(all("superscript", "0123456789+-=()!:"), "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ꜝ˸");
+  assert.equal(all("superscript", "ªº"), "??");
+  assert.equal(all("superscript", "ᴈɜ"), "?ᶟ");
+  assert.equal(all("subscript", "aehijklmnoprstuvwxyzə"), "ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥ₝ₓ₞₟ₔ");
+  assert.equal(all("subscript", "βγρφχабв"), "ᵦᵧᵨᵩᵪ𞁑𞁒𞁓");
+  assert.equal(all("smallCapitals", "abcdefghijklmnopqrstuvwxyz"), "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡ?ʏᴢ");
+  assert.equal(all("smallCapitals", "œæγлA"), "ɶᴁᴦᴫ?");
+});
+
+test("the mathematical styles", () => {
+  for (const key of Object.keys(STYLE)) assert.ok(FORMS[key], key);
+  for (const { key } of [...LETTER_FORMS, ...MATHS]) assert.ok(STYLE[key] ?? STYLE[mathsKey(key, false, false)], key);
+  assert.equal(Object.keys(STYLE).length, 22);
+  assert.equal(mathsKey("serif", false, false), "serifBold");
+  assert.equal(mathsKey("serif", false, true), "serifItalic");
+  assert.equal(mathsKey("sans", true, true), "sansBoldItalic");
+  assert.equal(mathsKey("script", true, true), "scriptBold");
+  assert.equal(mathsKey("monospace", true, true), "monospace");
+  assert.equal(STYLE.sansBoldItalic.noun, "sans-serif bold italic");
+  assert.deepEqual(convert("Hi, h2!", "serifItalic"), [["𝐻𝑖, ℎ", true], ["2", false], ["!", true]]);
+  assert.deepEqual(convert("BEHLZ ego", "script"), [["ℬℰℋℒ𝒵 ℯℊℴ", true]]);
+  assert.deepEqual(convert("CHIRZ", "fraktur"), [["ℭℌℑℜℨ", true]]);
+  assert.deepEqual(convert("CHNPQRZ πΓ", "doubleStruck"), [["ℂℍℕℙℚℝℤ ℼℾ", true]]);
+  assert.deepEqual(convert("ℓ", "script"), [["ℓ", false]]);
+  assert.deepEqual(convert("αβ ∇∂ ϑ", "sansBoldItalic"), [["𝞪𝞫 𝞩𝟃 𝟅", true]]);
+  assert.deepEqual(convert("ıȷ", "serifItalic"), [["𝚤𝚥", true]]);
+});
+
+test("the enclosed styles", () => {
+  assert.deepEqual(convert("Step 12, 2027, 07, 50!", "circled"), [["Ⓢⓣⓔⓟ ⑫, ②⓪②⑦, ⓪⑦, ㊿!", true]]);
+  assert.deepEqual(convert("20", "circled", { wholeNumbers: false }), [["②⓪", true]]);
+  assert.deepEqual(convert("105 10", "doubleCircled"), [["⓵", true], ["0", false], ["⓹ ⓾", true]]);
+  assert.deepEqual(convert("Ab 11", "circledNegative"), [["🅐", true], ["b", false], [" ⓫", true]]);
+  assert.deepEqual(convert("a+b×c", "circled"), [["ⓐ⊕ⓑ⊗ⓒ", true]]);
+  assert.deepEqual(convert("ㄱ가 一 ア", "circled"), [["㉠㉮ ㊀ ㋐", true]]);
+  assert.deepEqual(convert("aA 20 21", "parenthesized"), [["⒜🄐 ⒇ ⑵⑴", true]]);
+  assert.deepEqual(convert("OK 1", "squared"), [["🄾🄺 ", true], ["1", false]]);
+  assert.deepEqual(convert("Dd", "squared"), [["🄳🆥", true]]);
+  assert.deepEqual(convert("SOS?", "squaredNegative"), [["🆂🅾🆂🯄", true]]);
+  assert.equal(enclosedKey("doubleCircled", true), "doubleCircled");
+  assert.equal(STYLE.circledNegative.noun, "negative circled");
+  assert.deepEqual(ENCLOSED.filter(({ key }) => hasNumbers(key)).map(({ key }) => key), ["circled", "doubleCircled", "parenthesized"]);
+  assert.ok(hasNumbers("circledNegative") && !hasNumbers("squaredNegative"));
+});

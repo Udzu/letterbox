@@ -1,0 +1,93 @@
+// The Format page's conversions: text in a Unicode style (superscript, small capitals and so on).
+
+import { FORMS, NUMBERS } from "./forms.js";
+
+// what each style converts (the rest stay as they are without counting as missing), and what those are called
+const ALL = { needs: /\S/u, unit: "character" };
+const ALPHANUMERIC = { needs: /[\p{L}\p{Nd}]/u, unit: "letter or digit" };
+
+// the letter forms, each with a key (its forms in FORMS), a name and what a character in it is called
+export const LETTER_FORMS = [
+  { key: "superscript", name: "Superscript", noun: "superscript", ...ALL },
+  { key: "subscript", name: "Subscript", noun: "subscript", ...ALL },
+  // (as in typeset small capitals, capitals, digits and punctuation stay as they are)
+  { key: "smallCapitals", name: "Small capitals", noun: "small capital", needs: /\p{Ll}/u, unit: "lower-case letter" },
+];
+
+// the mathematical fonts, and whether each comes in bold and italic (and plain: serif doesn't, being
+// ordinary text); each style's key is the font's, with Bold and Italic added (sansBoldItalic)
+export const MATHS = [
+  { key: "serif", name: "Serif", bold: true, italic: true, plain: false },
+  { key: "sans", name: "Sans-serif", bold: true, italic: true },
+  { key: "script", name: "Script", bold: true },
+  { key: "fraktur", name: "Fraktur", bold: true },
+  { key: "doubleStruck", name: "Double-struck" },
+  { key: "monospace", name: "Monospace" },
+];
+const FONT = Object.fromEntries(MATHS.map((font) => [font.key, font]));
+
+// The key of a mathematical style: the font, bold and/or italic if it has them (and bold for plain
+// serif, which it doesn't have).
+export function mathsKey(font, bold, italic) {
+  const { bold: hasBold = false, italic: hasItalic = false, plain = true } = FONT[font];
+  bold &&= hasBold;
+  italic &&= hasItalic;
+  if (!plain && !bold && !italic) bold = true;
+  return `${font}${bold ? "Bold" : ""}${italic ? "Italic" : ""}`;
+}
+
+// the enclosed shapes, and whether each comes in negative (white on black), and has numbers
+export const ENCLOSED = [
+  { key: "circled", name: "Circled", negative: true },
+  { key: "doubleCircled", name: "Double circled" },
+  { key: "squared", name: "Squared", negative: true },
+  { key: "parenthesized", name: "Parenthesized" },
+];
+const SHAPE = Object.fromEntries(ENCLOSED.map((shape) => [shape.key, shape]));
+
+// The key of an enclosed style: the shape, negative if it has it (circledNegative).
+export const enclosedKey = (shape, negative) => `${shape}${negative && SHAPE[shape].negative ? "Negative" : ""}`;
+
+// whether an enclosed style has numbers of more than one digit
+export const hasNumbers = (key) => Object.keys(NUMBERS[key] ?? {}).length > 0;
+
+export const STYLE = Object.fromEntries(LETTER_FORMS.map((style) => [style.key, style]));
+for (const { key: shape, name, negative } of ENCLOSED) {
+  for (const key of negative ? [shape, enclosedKey(shape, true)] : [shape]) {
+    STYLE[key] = { key, noun: `${key.endsWith("Negative") ? "negative " : ""}${name.toLowerCase()}`, ...ALPHANUMERIC };
+  }
+}
+for (const { key: font, name, bold: hasBold, italic: hasItalic } of MATHS) {
+  for (const bold of hasBold ? [false, true] : [false]) {
+    for (const italic of hasItalic ? [false, true] : [false]) {
+      const key = mathsKey(font, bold, italic);
+      STYLE[key] ??= { key, noun: `${name.toLowerCase()}${key.includes("Bold") ? " bold" : ""}${italic ? " italic" : ""}`, ...ALPHANUMERIC };
+    }
+  }
+}
+
+// The text in a style, as a list of [text, ok] runs: each character becomes its form in the style, and
+// those that have none stay as they are, in runs with ok false if the style should convert them. With
+// wholeNumbers, a number (a run of digits, not starting with 0) with a form of its own in the style becomes
+// that (12 → ⑫); other numbers go digit by digit (2027 → ②⓪②⑦).
+export function convert(text, key, { wholeNumbers = true } = {}) {
+  const forms = FORMS[key];
+  const numbers = (wholeNumbers && NUMBERS[key]) || {};
+  const { needs } = STYLE[key];
+  const runs = [];
+  const push = (out, ok) => {
+    if (runs.length > 0 && runs.at(-1)[1] === ok) runs.at(-1)[0] += out;
+    else runs.push([out, ok]);
+  };
+  for (const [part] of text.matchAll(/[0-9]+|[\s\S]/gu)) {
+    if (numbers[part] !== undefined) {
+      push(numbers[part], true);
+      continue;
+    }
+    for (const ch of part) {
+      const form = forms[ch];
+      push(form ?? ch, form !== undefined || !needs.test(ch));
+    }
+  }
+  return runs;
+}
