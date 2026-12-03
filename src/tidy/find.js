@@ -94,3 +94,17 @@ export function replaceAll(text, re, replacement, { regex = false, preserveCase 
   }
   return out + text.slice(last);
 }
+
+// Every non-empty match, one per line. With a replacement, each line is that instead, filled in and
+// following the case as replaceAll would.
+export function extract(text, re, replacement = "", { regex = false, preserveCase = false } = {}) {
+  if (re === null) return "";
+  return allMatches(text, re)
+    .filter(({ start, end }) => end > start)
+    .map(({ match }) => {
+      if (replacement === "") return match[0];
+      const filled = regex ? expand(replacement, match) : replacement;
+      return preserveCase ? followCase(match[0], filled) : filled;
+    })
+    .join("\n");
+}

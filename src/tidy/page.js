@@ -2,7 +2,7 @@
 
 import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "./tidy.js";
 import { decodeEntities, decodeUrl, stripHtml, unescapeBackslashes } from "./decode.js";
-import { matches, replaceAll, searchRegex } from "./find.js";
+import { extract, matches, replaceAll, searchRegex } from "./find.js";
 import { markup } from "./marks.js";
 
 const TEXT_KEY = "tidy-text";
@@ -232,6 +232,13 @@ function replaceEverything() {
   replaceText(0, box.value.length, replaceAll(box.value, re, replaceBox.value, replaceOptions()), false);
 }
 
+// Replace the text with every match, one per line (or the replacement for each, if there is one).
+function extractEverything() {
+  const re = search();
+  if (!(re instanceof RegExp)) return;
+  replaceText(0, box.value.length, extract(box.value, re, replaceBox.value, replaceOptions()), false);
+}
+
 findBox.addEventListener("input", showMarks);
 findBox.addEventListener("keydown", (e) => {
   if (e.key === "Enter") goToMatch(e.shiftKey);
@@ -239,6 +246,7 @@ findBox.addEventListener("keydown", (e) => {
 document.getElementById("next").addEventListener("click", (e) => goToMatch(e.shiftKey));
 document.getElementById("replace-one").addEventListener("click", (e) => replaceOne(e.shiftKey));
 document.getElementById("replace-all").addEventListener("click", replaceEverything);
+document.getElementById("extract-all").addEventListener("click", extractEverything);
 replaceBox.addEventListener("keydown", (e) => {
   if (e.key === "Enter") replaceOne(e.shiftKey);
 });

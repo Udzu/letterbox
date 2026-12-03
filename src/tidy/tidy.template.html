@@ -83,20 +83,18 @@
   #marks .long { background: #e4dcf7; }
   #marks .match { background: #ffe27a; }
   #marks .current { background: #ffb340; }
-  /* find and replace: a panel, with the options lined up under the Find box */
+  /* find and replace: a panel of rows */
   #findbar {
     display: grid;
-    grid-template-columns: auto 1fr;
     gap: 8px;
-    align-items: baseline;
     margin: 10px 0;
     padding: 8px 10px;
     background: #f4f6f9;
     border: 1px solid #dde3ea;
     border-radius: 6px;
   }
-  #find-options { grid-column: 2; gap: 8px 16px; }
-  #regex-hint { grid-column: 2; font-size: 0.9rem; color: #666; }
+  #find-options { gap: 8px 16px; }
+  #regex-hint { font-size: 0.9rem; color: #666; }
   #regex-hint[hidden] { display: none; }
   #findbar input[type="text"] { width: 12em; min-width: 0; padding: 2px 4px; }
   /* on narrow screens, the Find and Replace boxes go on lines of their own and shrink to fit */
@@ -150,16 +148,16 @@
     </span>
   </div>
   <div id="findbar">
-    <label for="find">Find</label>
     <div class="tools">
       <span class="group">
-        <input id="find" type="text" autocomplete="off" spellcheck="false">
+        <label>Find <input id="find" type="text" autocomplete="off" spellcheck="false"></label>
         <label>Replace <input id="replace" type="text" autocomplete="off" spellcheck="false" title="With Regex, $1, $&lt;name&gt; and $&amp; insert what was found, and \n a line break"></label>
       </span>
       <span class="group">
         <button id="next" title="Select the next match (Enter in the Find box); with Shift, the one before">Next</button>
         <button id="replace-one" title="Replace the selected match and select the next one (Enter in the Replace box); with Shift, the one before">Replace</button>
         <button id="replace-all" title="Replace every match">Replace all</button>
+        <button id="extract-all" title="Replace the text with every match, one per line (or with the Replace text for each match, if there is any)">Extract all</button>
         <span id="find-info" aria-live="polite"></span>
       </span>
     </div>
@@ -189,7 +187,7 @@
       <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
     </span>
   </div>
-  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back.</p>
+  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back. Extract all keeps just the matches, one per line, or with Replace text, that text for each.</p>
 </main>
 <!-- @inline page.js -->
 </body>
