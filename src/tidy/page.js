@@ -1,7 +1,7 @@
 // The Tidy page: a text box with buttons that tidy its text (see tidy.js), undoable with Ctrl+Z.
 
-import { compatible, counts, lower, plain, reflow, removeAccents, removeAllAccents, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "./tidy.js";
-import { decodeEntities, decodeUrl, stripHtml, unescapeBackslashes } from "./decode.js";
+import { compatible, counts, expandTabs, lower, plain, reflow, removeAccents, removeAllAccents, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "./tidy.js";
+import { decodeEntities, decodeUrl, rot13, stripHtml, unescapeBackslashes } from "./decode.js";
 import { extract, matches, replaceAll, searchRegex } from "./find.js";
 import { markup } from "./marks.js";
 
@@ -40,12 +40,14 @@ const OPS = {
   compatible: [compatible, false],
   accents: [removeAccents, false],
   allAccents: [removeAllAccents, false],
+  tabs: [expandTabs, true],
   upper: [upper, false],
   lower: [lower, false],
   title: [title, false],
   sentence: [sentence, false],
   entities: [(text) => decodeEntities(text, entity), false],
   html: [(text) => stripHtml(text, entity), false],
+  rot13: [rot13, false],
   url: [decodeUrl, false],
   escapes: [unescapeBackslashes, false],
 };

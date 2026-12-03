@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compatible, counts, lower, plain, reflow, removeAccents, removeAllAccents, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "../src/tidy/tidy.js";
-import { decodeEntities, decodeUrl, stripHtml, unescapeBackslashes } from "../src/tidy/decode.js";
+import { compatible, counts, expandTabs, lower, plain, reflow, removeAccents, removeAllAccents, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "../src/tidy/tidy.js";
+import { decodeEntities, decodeUrl, rot13, stripHtml, unescapeBackslashes } from "../src/tidy/decode.js";
 import { markup } from "../src/tidy/marks.js";
 import { extract, foldAccents, followCase, matches, replaceAll, searchRegex } from "../src/tidy/find.js";
 
@@ -195,4 +195,15 @@ test("removeAllAccents also plains letters with strokes and the like", () => {
   assert.equal(removeAllAccents("ғ қ ң ҋ Ґ"), "г к н и Г");
   assert.equal(removeAllAccents("ٱلْكِتَاب ټ ځ"), "الكتاب ت ح");
   assert.equal(removeAllAccents("café हिन्दी が ŋ"), "cafe हिन्दी が ŋ");
+});
+
+test("rot13 rotates letters", () => {
+  assert.equal(rot13("Uryyb, Jbeyq! nm NM 123 é \u212a ſ"), "Hello, World! az AZ 123 é \u212a ſ");
+  assert.equal(rot13(rot13("The quick brown fox")), "The quick brown fox");
+});
+
+test("expandTabs goes to the next tab stop", () => {
+  assert.equal(expandTabs("\tx\nab\tc\nabcd\te"), "    x\nab  c\nabcd    e");
+  assert.equal(expandTabs("a\t\tb", 8), "a               b");
+  assert.equal(expandTabs("é\tx"), "é   x");
 });

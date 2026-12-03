@@ -72,3 +72,10 @@ export function unescapeBackslashes(text) {
       return fromCodePoint(parseInt(x ?? braced ?? big, 16)) ?? all;
     });
 }
+
+// Decode ROT13: rotate each letter A–Z (in either case) 13 places, leaving everything else.
+export const rot13 = (text) =>
+  text.replace(/[A-Za-z]/gu, (c) => {
+    const a = c <= "Z" ? 65 : 97;
+    return String.fromCharCode(((c.charCodeAt(0) - a + 13) % 26) + a);
+  });

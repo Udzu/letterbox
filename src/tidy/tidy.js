@@ -172,6 +172,18 @@ export function plain(text) {
     .replace(/[\u200b\u2060\ufeff\u00ad]/gu, "");
 }
 
+// Turn tabs into spaces, up to the next tab stop (every size characters), so columns stay lined up.
+export function expandTabs(text, size = 4) {
+  return text.split("\n").map((line) => {
+    let out = "";
+    for (const [i, part] of line.split("\t").entries()) {
+      if (i > 0) out += " ".repeat(size - (width(out) % size));
+      out += part;
+    }
+    return out;
+  }).join("\n");
+}
+
 // Turn compatibility characters into their ordinary forms (NFKC): ligatures (ﬁ → fi), full-width
 // and styled letters (Ａ, 𝐁, 𝓈 → A, B, s), superscripts and circled numbers (², ① → 2, 1) and the like.
 export const compatible = (text) => text.normalize("NFKC");
