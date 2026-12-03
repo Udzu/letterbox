@@ -1,6 +1,8 @@
 // The Tidy page's text transformations: each takes a string (lines separated by \n) and returns
 // the cleaned-up string.
 
+import { BASES } from "./bases.js";
+
 const isBlank = (line) => /^\s*$/.test(line);
 const indentOf = (line) => line.match(/^[ \t]*/)[0];
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -169,6 +171,43 @@ export function plain(text) {
     .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/gu, " ")
     .replace(/[\u200b\u2060\ufeff\u00ad]/gu, "");
 }
+
+// Turn compatibility characters into their ordinary forms (NFKC): ligatures (ﬁ → fi), full-width
+// and styled letters (Ａ, 𝐁, 𝓈 → A, B, s), superscripts and circled numbers (², ① → 2, 1) and the like.
+export const compatible = (text) => text.normalize("NFKC");
+
+// accents and other diacritics: the combining diacritical mark blocks; Hebrew points and cantillation
+// (but not maqaf, paseq, sof pasuq or nun hafukha); and Arabic vowel marks, hamza and madda above and
+// below, and Quranic annotation signs
+const ACCENT = new RegExp("[" + [
+  "\\u0300-\\u036f\\u1ab0-\\u1aff\\u1dc0-\\u1dff\\u20d0-\\u20ff\\ufe20-\\ufe2f",
+  "\\u0591-\\u05bd\\u05bf\\u05c1\\u05c2\\u05c4\\u05c5\\u05c7",
+  "\\u0610-\\u061a\\u064b-\\u065f\\u0670\\u06d6-\\u06dc\\u06df-\\u06e4\\u06e7\\u06e8\\u06ea-\\u06ed\\u08ca-\\u08e1\\u08e3-\\u08ff",
+].join("") + "]", "gu");
+
+// Remove accents and other diacritics from letters (é → e, й → и, אָ → א, أَ → ا), leaving marks that
+// aren't accents (Indic vowel signs, Japanese voicing marks and the like) and letters that aren't
+// accented ones (ø, ß).
+export const removeAccents = (text) => text.normalize("NFD").replace(ACCENT, "").normalize("NFC");
+
+// letters that aren't accented ones in Unicode, but have one in effect, and their plain forms (two
+// letter capitals in title case, for before a lower case letter; otherwise they're all capitals)
+const PLAIN_LETTERS = {
+  ...BASES,
+  "æ": "ae", "Æ": "Ae", "œ": "oe", "Œ": "Oe", "ß": "ss", "ẞ": "Ss", "þ": "th", "Þ": "Th", "ð": "d", "Ð": "D",
+  "ı": "i", "ĳ": "ij", "Ĳ": "IJ", "\u0671": "\u0627",
+};
+
+// Remove accents as above, and also turn letters with strokes, hooks, descenders and the like into
+// the letter without (ł → l, ø → o, ғ → г), and a few others into plain letters (æ → ae, ß → ss, ٱ → ا),
+// with capitals becoming Ae before a lower case letter (Æther → Aether) and otherwise AE (ÆTHER → AETHER),
+// except Ĳ, which is always IJ (as in Dutch: IJssel).
+export const removeAllAccents = (text) =>
+  removeAccents(removeAccents(text).replace(/\p{L}/gu, (c, at, all) => {
+    const plain = PLAIN_LETTERS[c] ?? c;
+    if (plain.length < 2 || !/\p{Lu}/u.test(c)) return plain;
+    return /^\p{Ll}/u.test(all.slice(at + c.length)) ? plain : plain.toUpperCase();
+  }));
 
 // a word for title case: letters, marks and digits, with apostrophes inside
 const WORD = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu;

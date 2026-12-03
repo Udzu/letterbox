@@ -38,7 +38,7 @@
   button, select, input { font-size: 1rem; font-family: inherit; }
   button, select { cursor: pointer; }
   #width { width: 4em; }
-  #case, #decode { width: 7.5em; } /* (the menus' options are wider, but they open at full width) */
+  #normalise, #case, #decode { width: 7.5em; } /* (the menus' options are wider, but they open at full width) */
   .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
   /* the text box, over a copy of its text (#marks) that shows whitespace when it's turned on */
   #editor { position: relative; background: #fff; }
@@ -131,7 +131,13 @@
       </span>
     </span>
     <span class="group">
-      <button data-op="plain" title="Straight quotes, plain dashes, ... for …, ordinary spaces, and no invisible characters">Plain punctuation</button>
+      <select id="normalise" title="Make characters plainer">
+        <option value="" selected disabled>Normalise…</option>
+        <option value="plain" title="Straight quotes, plain dashes, ... for …, ordinary spaces, and no invisible characters">Plain punctuation</option>
+        <option value="compatible" title="ﬁ Ａ 𝐁 ² ① → fi A B 2 1 (Unicode NFKC)">Plain characters (NFKC)</option>
+        <option value="accents" title="café Zoë й אָ أَ → cafe Zoe и א ا">Remove accents</option>
+        <option value="allAccents" title="Remove accents, and also ł ø æ ß ғ → l o ae ss г">Remove all accents</option>
+      </select>
       <select id="case" title="Change the case">
         <option value="" selected disabled>Case…</option>
         <option value="upper">UPPER CASE</option>
@@ -188,10 +194,13 @@
       <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
     </span>
   </div>
-  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back. Extract all keeps just the matches, one per line, or with Replace text, that text for each.</p>
+  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Normalise makes characters plainer, and Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back. Extract all keeps just the matches, one per line, or with Replace text, that text for each.</p>
 </main>
 <script>
 (() => {
+  // src/tidy/bases.js
+  var BASES = { "\xD8": "O", "\xF8": "o", "\u0110": "D", "\u0111": "d", "\u0126": "H", "\u0127": "h", "\u013F": "L", "\u0140": "l", "\u0141": "L", "\u0142": "l", "\u0166": "T", "\u0167": "t", "\u0180": "b", "\u0181": "B", "\u0182": "B", "\u0183": "b", "\u0187": "C", "\u0188": "c", "\u018A": "D", "\u018B": "D", "\u018C": "d", "\u0191": "F", "\u0192": "f", "\u0193": "G", "\u0197": "I", "\u0198": "K", "\u0199": "k", "\u019A": "l", "\u019B": "\uA7DB", "\u019D": "N", "\u019E": "n", "\u019F": "O", "\u01A4": "P", "\u01A5": "p", "\u01AB": "t", "\u01AC": "T", "\u01AD": "t", "\u01AE": "T", "\u01B2": "V", "\u01B3": "Y", "\u01B4": "y", "\u01B5": "Z", "\u01B6": "z", "\u01BA": "\u0292", "\u01BE": "\u0296", "\u01C4": "\u01F1", "\u01C5": "D", "\u01C6": "\u01F3", "\u01C8": "L", "\u01CB": "N", "\u01E4": "G", "\u01E5": "g", "\u01F2": "D", "\u0220": "N", "\u0221": "d", "\u0224": "Z", "\u0225": "z", "\u0234": "l", "\u0235": "n", "\u0236": "t", "\u023A": "A", "\u023B": "C", "\u023C": "c", "\u023D": "L", "\u023E": "T", "\u023F": "s", "\u0240": "z", "\u0243": "B", "\u0246": "E", "\u0247": "e", "\u0248": "J", "\u0249": "j", "\u024B": "q", "\u024C": "R", "\u024D": "r", "\u024E": "Y", "\u024F": "y", "\u0253": "b", "\u0255": "c", "\u0256": "d", "\u0257": "d", "\u025A": "\u0259", "\u025D": "\u025C", "\u025F": "\u0237", "\u0260": "g", "\u0266": "h", "\u0267": "\uA727", "\u0268": "i", "\u026B": "l", "\u026C": "l", "\u026D": "l", "\u0270": "\u026F", "\u0271": "m", "\u0272": "n", "\u0273": "n", "\u027A": "\u0279", "\u027B": "\u0279", "\u027C": "r", "\u027D": "r", "\u027E": "r", "\u0282": "s", "\u0284": "\u0237", "\u0286": "\u0283", "\u0288": "t", "\u028B": "v", "\u0290": "z", "\u0291": "z", "\u0293": "\u0292", "\u029B": "\u0262", "\u029D": "j", "\u02A0": "q", "\u02A1": "\u0294", "\u02A5": "\u02A3", "\u02AE": "\u0265", "\u02AF": "\u0265", "\u02B1": "\u02B0", "\u02B5": "\u02B4", "\u047C": "\u0460", "\u047D": "\u0461", "\u048A": "\u0419", "\u048B": "\u0439", "\u048E": "\u0420", "\u048F": "\u0440", "\u0490": "\u0413", "\u0491": "\u0433", "\u0492": "\u0413", "\u0493": "\u0433", "\u0494": "\u0413", "\u0495": "\u0433", "\u0496": "\u0416", "\u0497": "\u0436", "\u0498": "\u0417", "\u0499": "\u0437", "\u049A": "\u041A", "\u049B": "\u043A", "\u049C": "\u041A", "\u049D": "\u043A", "\u049E": "\u041A", "\u049F": "\u043A", "\u04A2": "\u041D", "\u04A3": "\u043D", "\u04A6": "\u041F", "\u04A7": "\u043F", "\u04AA": "\u0421", "\u04AB": "\u0441", "\u04AC": "\u0422", "\u04AD": "\u0442", "\u04B0": "\u04AE", "\u04B1": "\u04AF", "\u04B2": "\u0425", "\u04B3": "\u0445", "\u04B6": "\u0427", "\u04B7": "\u0447", "\u04B8": "\u0427", "\u04B9": "\u0447", "\u04BE": "\u04BC", "\u04BF": "\u04BD", "\u04C3": "\u041A", "\u04C4": "\u043A", "\u04C5": "\u041B", "\u04C6": "\u043B", "\u04C7": "\u041D", "\u04C8": "\u043D", "\u04C9": "\u041D", "\u04CA": "\u043D", "\u04CD": "\u041C", "\u04CE": "\u043C", "\u04F6": "\u0413", "\u04F7": "\u0433", "\u04FA": "\u0413", "\u04FB": "\u0433", "\u04FC": "\u0425", "\u04FD": "\u0445", "\u04FE": "\u0425", "\u04FF": "\u0445", "\u0512": "\u041B", "\u0513": "\u043B", "\u0520": "\u041B", "\u0521": "\u043B", "\u0522": "\u041D", "\u0523": "\u043D", "\u0524": "\u041F", "\u0525": "\u043F", "\u0526": "\u04BA", "\u0527": "\u04BB", "\u0528": "\u041D", "\u0529": "\u043D", "\u052E": "\u041B", "\u052F": "\u043B", "\u0588": "\u0575", "\u063B": "\u06A9", "\u063C": "\u06A9", "\u063D": "\u06CC", "\u063E": "\u06CC", "\u063F": "\u06CC", "\u0672": "\u0627", "\u0673": "\u0627", "\u0677": "\u06C7", "\u067C": "\u062A", "\u067D": "\u062A", "\u0681": "\u062D", "\u0682": "\u062D", "\u0685": "\u062D", "\u0689": "\u062F", "\u068A": "\u062F", "\u068B": "\u062F", "\u068F": "\u062F", "\u0690": "\u062F", "\u0692": "\u0631", "\u0693": "\u0631", "\u0694": "\u0631", "\u0695": "\u0631", "\u0696": "\u0631", "\u0697": "\u0631", "\u0699": "\u0631", "\u069A": "\u0633", "\u069B": "\u0633", "\u069C": "\u0633", "\u069D": "\u0635", "\u069E": "\u0635", "\u069F": "\u0637", "\u06A0": "\u0639", "\u06A2": "\u0641", "\u06A3": "\u0641", "\u06A5": "\u0641", "\u06A7": "\u0642", "\u06A8": "\u0642", "\u06AB": "\u0643", "\u06AC": "\u0643", "\u06AE": "\u0643", "\u06B0": "\u06AF", "\u06B2": "\u06AF", "\u06B4": "\u06AF", "\u06B5": "\u0644", "\u06B6": "\u0644", "\u06B7": "\u0644", "\u06B8": "\u0644", "\u06B9": "\u0646", "\u06BC": "\u0646", "\u06BD": "\u0646", "\u06BF": "\u0686", "\u06C4": "\u0648", "\u06CA": "\u0648", "\u06CD": "\u064A", "\u06CE": "\u064A", "\u06CF": "\u0648", "\u06D1": "\u064A", "\u06EE": "\u062F", "\u06EF": "\u0631", "\u06FA": "\u0634", "\u06FB": "\u0636", "\u06FC": "\u063A", "\u06FF": "\u0647", "\u0750": "\u0628", "\u0751": "\u0628", "\u0752": "\u0628", "\u0753": "\u0628", "\u0754": "\u0628", "\u0755": "\u0628", "\u0756": "\u0628", "\u0757": "\u062D", "\u0758": "\u062D", "\u0759": "\u062F", "\u075A": "\u062F", "\u075B": "\u0631", "\u075C": "\u0633", "\u075D": "\u0639", "\u075E": "\u0639", "\u075F": "\u0639", "\u0760": "\u0641", "\u0761": "\u0641", "\u0762": "\u06A9", "\u0763": "\u06A9", "\u0764": "\u06A9", "\u0765": "\u0645", "\u0766": "\u0645", "\u0767": "\u0646", "\u0768": "\u0646", "\u0769": "\u0646", "\u076A": "\u0644", "\u076B": "\u0631", "\u076C": "\u0631", "\u076D": "\u0633", "\u076E": "\u062D", "\u076F": "\u062D", "\u0770": "\u0633", "\u0771": "\u0631", "\u0772": "\u062D", "\u0773": "\u0627", "\u0774": "\u0627", "\u0775": "\u06CC", "\u0776": "\u06CC", "\u0777": "\u06CC", "\u0778": "\u0648", "\u0779": "\u0648", "\u077A": "\u06D2", "\u077B": "\u06D2", "\u077C": "\u062D", "\u077D": "\u0633", "\u077E": "\u0633", "\u077F": "\u0643", "\u0870": "\u0627", "\u0871": "\u0627", "\u0872": "\u0627", "\u0873": "\u0627", "\u0874": "\u0627", "\u0875": "\u0627", "\u0876": "\u0627", "\u0877": "\u0627", "\u0878": "\u0627", "\u0879": "\u0627", "\u087A": "\u0627", "\u087B": "\u0627", "\u087C": "\u0627", "\u087D": "\u0627", "\u087E": "\u0627", "\u087F": "\u0627", "\u0880": "\u0627", "\u0881": "\u0627", "\u0882": "\u0627", "\u0883": "\u0640", "\u0884": "\u0640", "\u0885": "\u0640", "\u0889": "\u0646", "\u088A": "\u062D", "\u088B": "\u0637", "\u088C": "\u0637", "\u088D": "\u06A9", "\u088F": "\u0646", "\u08A0": "\u0628", "\u08A1": "\u0628", "\u08A2": "\u062C", "\u08A3": "\u0637", "\u08A4": "\u0641", "\u08A5": "\u0642", "\u08A6": "\u0644", "\u08A7": "\u0645", "\u08A8": "\u064A", "\u08A9": "\u064A", "\u08AA": "\u0631", "\u08AB": "\u0648", "\u08AE": "\u062F", "\u08AF": "\u0635", "\u08B0": "\u06AF", "\u08B2": "\u0632", "\u08B3": "\u0639", "\u08B4": "\u0643", "\u08B5": "\u0642", "\u08B6": "\u0628", "\u08B7": "\u067E", "\u08B8": "\u062A", "\u08B9": "\u0631", "\u08BA": "\u064A", "\u08BE": "\u067E", "\u08BF": "\u062A", "\u08C0": "\u0679", "\u08C1": "\u0686", "\u08C2": "\u06A9", "\u08C3": "\u063A", "\u08C4": "\u08BC", "\u08C5": "\u062C", "\u08C6": "\u062C", "\u08C7": "\u0644", "\u09F0": "\u09B0", "\u09F1": "\u09B0", "\u1878": "\u1834", "\u1CEC": "\u1CEB", "\u1D0C": "\u029F", "\u1D13": "\u1D11", "\u1D6C": "b", "\u1D6D": "d", "\u1D6E": "f", "\u1D6F": "m", "\u1D70": "n", "\u1D71": "p", "\u1D72": "r", "\u1D73": "r", "\u1D74": "s", "\u1D75": "t", "\u1D76": "z", "\u1D7C": "\u0269", "\u1D7D": "p", "\u1D7F": "\u028A", "\u1D80": "b", "\u1D81": "d", "\u1D82": "f", "\u1D83": "g", "\u1D84": "k", "\u1D85": "l", "\u1D86": "m", "\u1D87": "n", "\u1D88": "p", "\u1D89": "r", "\u1D8A": "s", "\u1D8B": "\u0283", "\u1D8C": "v", "\u1D8D": "x", "\u1D8E": "z", "\u1D8F": "a", "\u1D90": "\u0251", "\u1D91": "d", "\u1D92": "e", "\u1D93": "\u025B", "\u1D94": "\u025C", "\u1D95": "\u0259", "\u1D96": "i", "\u1D97": "\u0254", "\u1D98": "\u0283", "\u1D99": "u", "\u1D9A": "\u0292", "\u1D9D": "\u1D9C", "\u1DA7": "\u1DA6", "\u1DA8": "\u02B2", "\u1DA9": "\u02E1", "\u1DAA": "\u02E1", "\u1DAC": "\u1D50", "\u1DAD": "\u1D5A", "\u1DB3": "\u02E2", "\u1DB5": "\u1D57", "\u1DB9": "\u1D5B", "\u1DBC": "\u1DBB", "\u1DBD": "\u1DBB", "\u1E9A": "a", "\u1E9C": "\u017F", "\u1E9D": "\u017F", "\u1EFE": "Y", "\u1EFF": "y", "\u2C25": "\u2C24", "\u2C55": "\u2C54", "\u2C60": "L", "\u2C61": "l", "\u2C62": "L", "\u2C63": "P", "\u2C64": "R", "\u2C65": "a", "\u2C66": "t", "\u2C67": "H", "\u2C68": "h", "\u2C69": "K", "\u2C6A": "k", "\u2C6B": "Z", "\u2C6C": "z", "\u2C6E": "M", "\u2C71": "v", "\u2C72": "W", "\u2C73": "w", "\u2C74": "v", "\u2C78": "e", "\u2C79": "\u0279", "\u2C7A": "o", "\u2C7E": "S", "\u2C7F": "Z", "\u312E": "\u311B", "\uA650": "\u042B", "\uA651": "\u044B", "\uA68A": "\u0422", "\uA68B": "\u0442", "\uA72E": "\uA72C", "\uA72F": "\uA72D", "\uA73A": "\uA738", "\uA73B": "\uA739", "\uA73F": "\u2184", "\uA740": "K", "\uA741": "k", "\uA742": "K", "\uA743": "k", "\uA744": "K", "\uA745": "k", "\uA748": "L", "\uA749": "l", "\uA74A": "O", "\uA74B": "o", "\uA74C": "O", "\uA74D": "o", "\uA750": "P", "\uA751": "p", "\uA752": "P", "\uA753": "p", "\uA754": "P", "\uA755": "p", "\uA756": "Q", "\uA757": "q", "\uA758": "Q", "\uA759": "q", "\uA75E": "V", "\uA75F": "v", "\uA764": "\xDE", "\uA765": "\xFE", "\uA766": "\xDE", "\uA767": "\xFE", "\uA78E": "l", "\uA790": "N", "\uA791": "n", "\uA792": "C", "\uA793": "c", "\uA794": "c", "\uA795": "h", "\uA796": "B", "\uA797": "b", "\uA798": "F", "\uA799": "f", "\uA7A0": "G", "\uA7A1": "g", "\uA7A2": "K", "\uA7A3": "k", "\uA7A4": "N", "\uA7A5": "n", "\uA7A6": "R", "\uA7A7": "r", "\uA7A8": "S", "\uA7A9": "s", "\uA7AA": "H", "\uA7AD": "L", "\uA7B2": "J", "\uA7B8": "U", "\uA7B9": "u", "\uA7C4": "C", "\uA7C5": "S", "\uA7C6": "Z", "\uA7C7": "D", "\uA7C8": "d", "\uA7C9": "S", "\uA7CA": "s", "\uA7CC": "S", "\uA7CD": "s", "\uA7DC": "\uA7DA", "\uA7E2": "R", "\uA7F8": "\u1D34", "\uAB34": "e", "\uAB36": "\u0261", "\uAB37": "l", "\uAB38": "l", "\uAB39": "l", "\uAB3A": "m", "\uAB3B": "n", "\uAB3C": "\u014B", "\uAB3E": "\uAB3D", "\uAB3F": "\u0254", "\uAB41": "\u1D14", "\uAB42": "\u1D14", "\uAB44": "\uAB43", "\uAB46": "\u0280", "\uAB49": "r", "\uAB4A": "\uAB48", "\uAB4C": "\uAB4B", "\uAB4E": "u", "\uAB4F": "\u0289", "\uAB52": "u", "\uAB54": "\uAB53", "\uAB55": "\uAB53", "\uAB56": "x", "\uAB57": "x", "\uAB58": "x", "\uAB59": "x", "\uAB5A": "y", "\uAB5D": "\u02E1", "\uAB5E": "\u02E1", "\uAB5F": "\u1D58", "\uAB66": "\u02A3", "\uAB67": "\u02A6", "\uAB68": "\u0279", "\uAB6D": "\uAB6C", "\uFBA4": "\u0647", "\uFBA5": "\u0647", "\uFBB0": "\u06D2", "\uFBB1": "\u06D2", "\uFBDD": "\u06C7", "\uFE71": "\u0640", "\uFE81": "\u0627", "\uFE82": "\u0627", "\uFE83": "\u0627", "\uFE84": "\u0627", "\uFE85": "\u0648", "\uFE86": "\u0648", "\uFE87": "\u0627", "\uFE88": "\u0627", "\uFE89": "\u064A", "\uFE8A": "\u064A", "\uFE8B": "\u064A", "\uFE8C": "\u064A", "\u{10785}": "\u1D47", "\u{10788}": "\u{10787}", "\u{10789}": "\u{10787}", "\u{1078B}": "\u1D48", "\u{1078C}": "\u1D48", "\u{1078D}": "\u1D48", "\u{10793}": "\u1D4D", "\u{10794}": "\u{10792}", "\u{10795}": "\u02B0", "\u{10797}": "\uAB5C", "\u{1079B}": "\u02E1", "\u{1079C}": "\u1DAB", "\u{1079D}": "\u02E1", "\u{1079F}": "\u{1079E}", "\u{107A1}": "\u{107A0}", "\u{107A2}": "\u1D52", "\u{107A6}": "\u02B4", "\u{107A7}": "\u02B4", "\u{107A8}": "\u02B3", "\u{107A9}": "\u02B3", "\u{107AD}": "\u{107AC}", "\u{107AF}": "\u1D57", "\u{107B0}": "\u1D5B", "\u{107B3}": "\u02C0", "\u{107B4}": "\u02C1", "\u{107BA}": "\u02E2", "\u{107BF}": "\u1DB4", "\u{10EB0}": "\u{10EA0}", "\u{10EB1}": "\u{10EA8}", "\u{10EC2}": "\u062F", "\u{10EC3}": "\u0637", "\u{10EC4}": "\u0643", "\u{10EC7}": "\u064A", "\u{10F10}": "\u{10F0F}", "\u{10F17}": "\u{10F16}", "\u{10F1C}": "\u{10F1B}", "\u{1BC21}": "\u{1BC19}", "\u{1BC22}": "\u{1BC1A}", "\u{1BC23}": "\u{1BC1B}", "\u{1BC24}": "\u{1BC1B}", "\u{1BC25}": "\u{1BC1C}", "\u{1BC26}": "\u{1BC1C}", "\u{1BC2F}": "\u{1BC29}", "\u{1DF00}": "\u02A9", "\u{1DF04}": "\u029F", "\u{1DF05}": "\u026E", "\u{1DF06}": "\u028E", "\u{1DF08}": "\u0279", "\u{1DF09}": "t", "\u{1DF0A}": "\u01C3", "\u{1DF0B}": "\u0283", "\u{1DF0C}": "\u0283", "\u{1DF0D}": "\u0287", "\u{1DF0E}": "\u0296", "\u{1DF0F}": "\u0297", "\u{1DF11}": "l", "\u{1DF12}": "\u02A4", "\u{1DF13}": "l", "\u{1DF14}": "\u014B", "\u{1DF15}": "\u0279", "\u{1DF16}": "r", "\u{1DF17}": "\u02A7", "\u{1DF18}": "\u0292", "\u{1DF19}": "\u02A4", "\u{1DF1A}": "i", "\u{1DF1B}": "o", "\u{1DF1C}": "\u02A7", "\u{1DF1D}": "c", "\u{1DF1E}": "s", "\u{1DF21}": "\u{1DF20}", "\u{1DF25}": "d", "\u{1DF26}": "l", "\u{1DF27}": "n", "\u{1DF28}": "r", "\u{1DF29}": "s", "\u{1DF2A}": "t", "\u{1DF2B}": "\u02A4", "\u{1DF2C}": "\u02A7", "\u{1DF2D}": "d", "\u{1DF2E}": "\u02A3", "\u{1DF2F}": "\xF0", "\u{1DF30}": "\u0262", "\u{1DF31}": "\u0263", "\u{1DF32}": "h", "\u{1DF33}": "\u0278", "\u{1DF34}": "q", "\u{1DF35}": "\u0280", "\u{1DF36}": "\u0281", "\u{1DF37}": "r", "\u{1DF38}": "\u02A6", "\u{1DF39}": "v", "\u{1DF3A}": "\u0295", "\u{1DF3B}": "\uA7B5", "\u{1DF3D}": "\uAB53", "\u{1DF45}": "g", "\u{1DF47}": "\u{1DF46}", "\u{1DF4C}": "\u{1DF4B}", "\u{1DF50}": "\u0279", "\u{1DF55}": "y", "\u{1DF56}": "\u0294", "\u{1DF57}": "\u0279", "\u{1DF60}": "\uA7B7", "\u{1DF61}": "r", "\u{1DF67}": "\u026E", "\u{1DF70}": "i", "\u{1DF72}": "O", "\u{1DF73}": "o", "\u{1DF74}": "\uA7DD", "\u{1DF75}": "\u0277", "\u{1DF7A}": "U", "\u{1DF7B}": "u", "\u{1DF7C}": "U", "\u{1DF7D}": "u", "\u{1DF80}": "A", "\u{1DF81}": "E", "\u{1DF90}": "c", "\u{1DF91}": "c", "\u{1DF92}": "c", "\u{1DF94}": "\uA75B", "\u{1DF96}": "\u017F", "\u{1DFCD}": "\u02B4", "\u{1DFD2}": "\u1D47", "\u{1DFD3}": "\u1D48", "\u{1DFD4}": "\u1D4D", "\u{1DFD5}": "\u02E1", "\u{1DFD6}": "\u02E1", "\u{1DFD7}": "\u02B4", "\u{1DFD9}": "\u02B2", "\u{1DFDA}": "\u1DB7", "\u{1DFDD}": "\u02B3", "\u{1DFE0}": "\u{1078A}", "\u{1DFE1}": "\u{1078A}", "\u{1DFE2}": "\u1DB4", "\u{1DFE3}": "\u1DB4", "\u{1DFE4}": "\u{107AE}", "\u{1DFE5}": "\u{107AE}", "\u{1DFE6}": "\u1DBE", "\u{1DFE7}": "\u1DBE", "\u{1DFED}": "\u1DA3", "\u{1DFEE}": "\u1DA3", "\u{1DFEF}": "\u1D48", "\u{1DFF0}": "\u02E1", "\u{1DFF2}": "\u1D57", "\u{1DFF5}": "\u1D48", "\u{1DFF6}": "\u02B0", "\u{1DFF8}": "\u02E2", "\u{1DFF9}": "\u1DBB", "\u{1DFFA}": "\u1D9C", "\u{1DFFB}": "\u1D4F", "\u{1DFFC}": "\u1D56", "\u{1DFFD}": "\u{107A5}", "\u{1DFFE}": "\u1D57", "\u{1DFFF}": "\u1D57", "\u{1E067}": "\u{1E054}", "\u{1E06B}": "\u{1E03F}", "\u{1E06C}": "\u{1E047}", "\u{1E06D}": "\u{1E04F}" };
+
   // src/tidy/tidy.js
   var isBlank = (line) => /^\s*$/.test(line);
   var indentOf = (line) => line.match(/^[ \t]*/)[0];
@@ -319,6 +328,35 @@
   function plain(text) {
     return text.replace(/[‘’‚‛′]/gu, "'").replace(/[“”„‟″]/gu, '"').replace(/[‐‑‒–—―−]/gu, "-").replace(/…/gu, "...").replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/gu, " ").replace(/[\u200b\u2060\ufeff\u00ad]/gu, "");
   }
+  var compatible = (text) => text.normalize("NFKC");
+  var ACCENT = new RegExp("[" + [
+    "\\u0300-\\u036f\\u1ab0-\\u1aff\\u1dc0-\\u1dff\\u20d0-\\u20ff\\ufe20-\\ufe2f",
+    "\\u0591-\\u05bd\\u05bf\\u05c1\\u05c2\\u05c4\\u05c5\\u05c7",
+    "\\u0610-\\u061a\\u064b-\\u065f\\u0670\\u06d6-\\u06dc\\u06df-\\u06e4\\u06e7\\u06e8\\u06ea-\\u06ed\\u08ca-\\u08e1\\u08e3-\\u08ff"
+  ].join("") + "]", "gu");
+  var removeAccents = (text) => text.normalize("NFD").replace(ACCENT, "").normalize("NFC");
+  var PLAIN_LETTERS = {
+    ...BASES,
+    "\xE6": "ae",
+    "\xC6": "Ae",
+    "\u0153": "oe",
+    "\u0152": "Oe",
+    "\xDF": "ss",
+    "\u1E9E": "Ss",
+    "\xFE": "th",
+    "\xDE": "Th",
+    "\xF0": "d",
+    "\xD0": "D",
+    "\u0131": "i",
+    "\u0133": "ij",
+    "\u0132": "IJ",
+    "\u0671": "\u0627"
+  };
+  var removeAllAccents = (text) => removeAccents(removeAccents(text).replace(/\p{L}/gu, (c, at, all) => {
+    const plain2 = PLAIN_LETTERS[c] ?? c;
+    if (plain2.length < 2 || !/\p{Lu}/u.test(c)) return plain2;
+    return /^\p{Ll}/u.test(all.slice(at + c.length)) ? plain2 : plain2.toUpperCase();
+  }));
   var WORD = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu;
   var capitalise = (word) => {
     const [first, ...rest] = word;
@@ -509,6 +547,7 @@
   var widthBox = document.getElementById("width");
   var caseMenu = document.getElementById("case");
   var decodeMenu = document.getElementById("decode");
+  var normaliseMenu = document.getElementById("normalise");
   var countsLine = document.getElementById("counts");
   var marks = document.getElementById("marks");
   var showWhitespace = document.getElementById("show-whitespace");
@@ -529,6 +568,9 @@
     sentences: [sentences, true],
     squeeze: [squeeze, true],
     plain: [plain, false],
+    compatible: [compatible, false],
+    accents: [removeAccents, false],
+    allAccents: [removeAllAccents, false],
     upper: [upper, false],
     lower: [lower, false],
     title: [title, false],
@@ -576,7 +618,7 @@
     changed();
   }
   for (const button of document.querySelectorAll("[data-op]")) button.addEventListener("click", () => apply(button.dataset.op));
-  for (const menu of [caseMenu, decodeMenu]) {
+  for (const menu of [normaliseMenu, caseMenu, decodeMenu]) {
     menu.addEventListener("change", () => {
       apply(menu.value);
       menu.value = "";

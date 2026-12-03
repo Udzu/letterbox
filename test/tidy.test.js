@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { counts, lower, plain, reflow, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "../src/tidy/tidy.js";
+import { compatible, counts, lower, plain, reflow, removeAccents, removeAllAccents, sentence, sentences, squeeze, title, trim, unindent, unwrap, upper } from "../src/tidy/tidy.js";
 import { decodeEntities, decodeUrl, stripHtml, unescapeBackslashes } from "../src/tidy/decode.js";
 import { markup } from "../src/tidy/marks.js";
 import { extract, foldAccents, followCase, matches, replaceAll, searchRegex } from "../src/tidy/find.js";
@@ -171,4 +171,28 @@ test("extract lists the matches, or the replacement for each", () => {
   assert.equal(extract("Cat cat CAT", searchRegex("cat", { ignoreCase: true }), "dog", { preserveCase: true }), "Dog\ndog\nDOG");
   assert.equal(extract("a.b axb", searchRegex("a.b"), "$1"), "$1");
   assert.equal(extract("Zoë Zoe", searchRegex("zoe", { ignoreCase: true, ignoreAccents: true })), "Zoë\nZoe");
+});
+
+test("compatible and removeAccents make characters plainer", () => {
+  assert.equal(compatible("ﬁne Ａ 𝐁𝐨𝐥𝐝 x² ①"), "fine A Bold x2 1");
+  assert.equal(compatible("café"), "café");
+  assert.equal(removeAccents("Café Zoë Ångström naïve"), "Cafe Zoe Angstrom naive");
+  assert.equal(removeAccents("cafe\u0301"), "cafe");
+  assert.equal(removeAccents("ø ß ł"), "ø ß ł");
+  assert.equal(removeAccents("が हिन्दी 한국"), "が हिन्दी 한국");
+  assert.equal(removeAccents("Ελληνικά"), "Ελληνικα");
+  assert.equal(removeAccents("йёжик"), "иежик");
+  assert.equal(removeAccents("בְּרֵאשִׁית בָּרָא"), "בראשית ברא");
+  assert.equal(removeAccents("שׁ ־ ׀ ׃"), "ש ־ ׀ ׃");
+  assert.equal(removeAccents("أَهْلًا إِلَى آخِرِ ٱلْمَسْؤُول ئ ء"), "اهلا الى اخر ٱلمسوول ي ء");
+});
+
+test("removeAllAccents also plains letters with strokes and the like", () => {
+  assert.equal(removeAllAccents("Łódź Øresund Đặng ħ ƒ"), "Lodz Oresund Dang h f");
+  assert.equal(removeAllAccents("Æsir Œuvre Straße þorn ð ı"), "Aesir Oeuvre Strasse thorn d i");
+  assert.equal(removeAllAccents("Þorn ÞORN Þ Æther ÆTHER STRAẞE Ĳs"), "Thorn THORN TH Aether AETHER STRASSE IJs");
+  assert.equal(removeAllAccents("Þórn"), "Thorn");
+  assert.equal(removeAllAccents("ғ қ ң ҋ Ґ"), "г к н и Г");
+  assert.equal(removeAllAccents("ٱلْكِتَاب ټ ځ"), "الكتاب ت ح");
+  assert.equal(removeAllAccents("café हिन्दी が ŋ"), "cafe हिन्दी が ŋ");
 });

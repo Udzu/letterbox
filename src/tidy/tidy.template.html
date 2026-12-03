@@ -37,7 +37,7 @@
   button, select, input { font-size: 1rem; font-family: inherit; }
   button, select { cursor: pointer; }
   #width { width: 4em; }
-  #case, #decode { width: 7.5em; } /* (the menus' options are wider, but they open at full width) */
+  #normalise, #case, #decode { width: 7.5em; } /* (the menus' options are wider, but they open at full width) */
   .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
   /* the text box, over a copy of its text (#marks) that shows whitespace when it's turned on */
   #editor { position: relative; background: #fff; }
@@ -130,7 +130,13 @@
       </span>
     </span>
     <span class="group">
-      <button data-op="plain" title="Straight quotes, plain dashes, ... for …, ordinary spaces, and no invisible characters">Plain punctuation</button>
+      <select id="normalise" title="Make characters plainer">
+        <option value="" selected disabled>Normalise…</option>
+        <option value="plain" title="Straight quotes, plain dashes, ... for …, ordinary spaces, and no invisible characters">Plain punctuation</option>
+        <option value="compatible" title="ﬁ Ａ 𝐁 ² ① → fi A B 2 1 (Unicode NFKC)">Plain characters (NFKC)</option>
+        <option value="accents" title="café Zoë й אָ أَ → cafe Zoe и א ا">Remove accents</option>
+        <option value="allAccents" title="Remove accents, and also ł ø æ ß ғ → l o ae ss г">Remove all accents</option>
+      </select>
       <select id="case" title="Change the case">
         <option value="" selected disabled>Case…</option>
         <option value="upper">UPPER CASE</option>
@@ -187,7 +193,7 @@
       <button id="clear" title="Clear the text (Undo brings it back)">Clear</button>
     </span>
   </div>
-  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back. Extract all keeps just the matches, one per line, or with Replace text, that text for each.</p>
+  <p class="note">The buttons act on the selection if there is one, otherwise on everything, and Undo steps back through them. Normalise makes characters plainer, and Decode turns encoded text (HTML, URLs, escaped strings) into readable text. Paragraphs are separated by blank lines or start with a bullet or number, and quote and comment prefixes (&gt; and #) are kept. Next and Replace go through the matches one at a time; with Shift, they go back. Extract all keeps just the matches, one per line, or with Replace text, that text for each.</p>
 </main>
 <!-- @inline page.js -->
 </body>
