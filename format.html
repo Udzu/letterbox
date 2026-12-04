@@ -51,6 +51,11 @@
   /* transformed text, unwrapped (wrapping would put the pieces of a line in the wrong order): upside down
      and mirrored, right-aligned; rotated, a column for each line, a character to a row, with each line
      starting at the bottom left (rotated left) or the top right (rotated right) */
+  /* numbers that can be split (with a background) or joined (underlined) by clicking */
+  #output .piece.joined, #output .piece.joinable { cursor: pointer; }
+  #output .piece.joined { background: #dde8f6; border-radius: 3px; }
+  #output .piece.joinable { text-decoration: underline dotted #6a8bb3; text-underline-offset: 3px; }
+  #output.braille { font-size: 1.6rem; line-height: 1.4; }
   #output.flipped { white-space: pre; overflow-x: auto; text-align: right; }
   #output.rotatedLeft, #output.rotatedRight { display: flex; gap: 0.4em; overflow-x: auto; white-space: pre; }
   #output.rotatedLeft { align-items: flex-end; }
@@ -95,7 +100,7 @@
     <div id="info"></div>
     <button id="copy" title="Copy the formatted text">Copy</button>
   </div>
-  <p class="note">Each character becomes its form in the style, where Unicode has one. Those without one stay as they are, highlighted if the style should have converted them: small capitals, as in print, leave capitals, digits and punctuation as they are, the maths and enclosed styles leave punctuation, and superscript, subscript and the transformations highlight anything without a form. The checkboxes apply to the styles that have them. The transformations change the layout too, and copy rotated text one character to a line. Many fonts lack the newer forms, so some may show as boxes.</p>
+  <p class="note">Each character becomes its form in the style, where Unicode has one. Those without one stay as they are, highlighted if the style should have converted them: small capitals, as in print, leave capitals, digits and punctuation as they are, the maths and enclosed styles leave punctuation, and superscript, subscript and the transformations highlight anything without a form. The checkboxes apply to the styles that have them. In the enclosed styles, click a number to split it into digits, or a digit to join it with the one beside it; and likewise in contracted Braille, a contraction or a letter. The transformations change the layout too, and copy rotated text one character to a line. Braille is Unified English Braille, uncontracted or contracted (whose contractions mostly match the liblouis translator's, but not always where a word is made of parts, as in react); Morse code has a space between letters and a / between words. Many fonts lack the newer forms, so some may show as boxes.</p>
 </main>
 <script>
 (() => {
@@ -186,6 +191,535 @@
     ...Object.fromEntries(Object.entries(supported).map(([key, forms]) => [`${key}Supported`, forms]))
   };
 
+  // src/format/braille.js
+  var BRAILLE = { "!": "\u2816", '"': "\u2820\u2836", "#": "\u2838\u2839", "$": "\u2808\u280E", "%": "\u2828\u2834", "&": "\u2808\u282F", "'": "\u2804", "(": "\u2810\u2823", ")": "\u2810\u281C", "*": "\u2810\u2814", "+": "\u2810\u2816", ",": "\u2802", "-": "\u2824", ".": "\u2832", "/": "\u2838\u280C", ":": "\u2812", ";": "\u2806", "<": "\u2808\u2823", "=": "\u2810\u2836", ">": "\u2808\u281C", "?": "\u2830\u2826", "@": "\u2808\u2801", "[": "\u2828\u2823", "\\": "\u2838\u2821", "]": "\u2828\u281C", "^": "\u2808\u2822", "_": "\u2828\u2824", "`": "\u2828\u2821", "{": "\u2838\u2823", "|": "\u2838\u2833", "}": "\u2838\u281C", "~": "\u2808\u2814", "\xA1": "\u2818\u2830\u2816", "\xA2": "\u2808\u2809", "\xA3": "\u2808\u2807", "\xA4": "\u282B", "\xA5": "\u2808\u283D", "\xA6": "\u2828\u2833", "\xA7": "\u2818\u280E", "\xA8": "\u2818\u2812", "\xA9": "\u2818\u2809", "\xAB": "\u2838\u2826", "\xAC": "\u2808\u2839", "\xAE": "\u2818\u2817", "\xAF": "\u2808\u2824", "\xB0": "\u2818\u281A", "\xB1": "\u2838\u2816", "\xB2": "\u2830\u2814\u283C\u2803", "\xB3": "\u2830\u2814\u283C\u2809", "\xB4": "\u2818\u280C", "\xB5": "\u2828\u280D", "\xB6": "\u2818\u280F", "\xB7": "\u2808\u2821", "\xB8": "\u2818\u282F", "\xBB": "\u2838\u2834", "\xBC": "\u283C\u2801\u280C\u2819", "\xBD": "\u283C\u2801\u280C\u2803", "\xBE": "\u283C\u2809\u280C\u2819", "\xBF": "\u2818\u2830\u2826", "\xD7": "\u2810\u2826", "\xDF": "\u2828\u282E", "\xE0": "\u2818\u2821\u2801", "\xE1": "\u2818\u280C\u2801", "\xE2": "\u2818\u2829\u2801", "\xE3": "\u2818\u283B\u2801", "\xE4": "\u2818\u2812\u2801", "\xE5": "\u2818\u282B\u2801", "\xE6": "\u2801\u2818\u2816\u2811", "\xE7": "\u2818\u282F\u2809", "\xE8": "\u2818\u2821\u2811", "\xE9": "\u2818\u280C\u2811", "\xEA": "\u2818\u2829\u2811", "\xEB": "\u2818\u2812\u2811", "\xEC": "\u2818\u2821\u280A", "\xED": "\u2818\u280C\u280A", "\xEE": "\u2818\u2829\u280A", "\xEF": "\u2818\u2812\u280A", "\xF0": "\u283C\u282B", "\xF1": "\u2818\u283B\u281D", "\xF2": "\u2818\u2821\u2815", "\xF3": "\u2818\u280C\u2815", "\xF4": "\u2818\u2829\u2815", "\xF5": "\u2818\u283B\u2815", "\xF6": "\u2818\u2812\u2815", "\xF7": "\u2810\u280C", "\xF8": "\u2808\u2821\u2815", "\xF9": "\u2818\u2821\u2825", "\xFA": "\u2818\u280C\u2825", "\xFB": "\u2818\u2829\u2825", "\xFC": "\u2818\u2812\u2825", "\xFD": "\u2818\u280C\u283D", "\xFE": "\u283C\u282E", "\xFF": "\u2818\u2812\u283D", "\u0101": "\u2808\u2824\u2801", "\u0103": "\u2808\u282C\u2801", "\u0107": "\u2818\u280C\u2809", "\u0109": "\u2818\u2829\u2809", "\u010D": "\u2818\u282C\u2809", "\u010F": "\u2818\u282C\u2819", "\u0111": "\u2808\u2812\u2819", "\u0113": "\u2808\u2824\u2811", "\u0115": "\u2808\u282C\u2811", "\u011B": "\u2818\u282C\u2811", "\u011D": "\u2818\u2829\u281B", "\u011F": "\u2808\u282C\u281B", "\u0123": "\u2818\u282F\u281B", "\u0125": "\u2818\u2829\u2813", "\u0127": "\u2808\u2812\u2813", "\u0129": "\u2818\u283B\u280A", "\u012B": "\u2808\u2824\u280A", "\u012D": "\u2808\u282C\u280A", "\u0133": "\u280A\u2818\u2816\u281A", "\u0135": "\u2818\u2829\u281A", "\u0137": "\u2818\u282F\u2805", "\u013A": "\u2818\u280C\u2807", "\u013C": "\u2818\u282F\u2807", "\u013E": "\u2818\u282C\u2807", "\u0142": "\u2808\u2821\u2807", "\u0144": "\u2818\u280C\u281D", "\u0146": "\u2818\u282F\u281D", "\u0148": "\u2818\u282C\u281D", "\u014B": "\u2818\u281D", "\u014D": "\u2808\u2824\u2815", "\u014F": "\u2808\u282C\u2815", "\u0153": "\u2815\u2818\u2816\u2811", "\u0155": "\u2818\u280C\u2817", "\u0157": "\u2818\u282F\u2817", "\u0159": "\u2818\u282C\u2817", "\u015B": "\u2818\u280C\u280E", "\u015D": "\u2818\u2829\u280E", "\u015F": "\u2818\u282F\u280E", "\u0161": "\u2818\u282C\u280E", "\u0163": "\u2818\u282F\u281E", "\u0165": "\u2818\u282C\u281E", "\u0167": "\u2808\u2812\u281E", "\u0169": "\u2818\u283B\u2825", "\u016B": "\u2808\u2824\u2825", "\u016D": "\u2808\u282C\u2825", "\u016F": "\u2818\u282B\u2825", "\u0175": "\u2818\u2829\u283A", "\u0177": "\u2818\u2829\u283D", "\u017A": "\u2818\u280C\u2835", "\u017E": "\u2818\u282C\u2835", "\u0180": "\u2808\u2812\u2803", "\u01B6": "\u2808\u2812\u2835", "\u01BF": "\u283C\u283A", "\u01CE": "\u2818\u282C\u2801", "\u01D0": "\u2818\u282C\u280A", "\u01D2": "\u2818\u282C\u2815", "\u01D4": "\u2818\u282C\u2825", "\u01DD": "\u2838\u2822", "\u01E5": "\u2808\u2812\u281B", "\u01E7": "\u2818\u282C\u281B", "\u01E9": "\u2818\u282C\u2805", "\u01F0": "\u2818\u282C\u281A", "\u01F5": "\u2818\u280C\u281B", "\u01F9": "\u2818\u2821\u281D", "\u021D": "\u283C\u283D", "\u021F": "\u2818\u282C\u2813", "\u0229": "\u2818\u282F\u2811", "\u0233": "\u2808\u2824\u283D", "\u023C": "\u2808\u2821\u2809", "\u0247": "\u2808\u2821\u2811", "\u0249": "\u2808\u2812\u281A", "\u024D": "\u2808\u2812\u2817", "\u024F": "\u2808\u2812\u283D", "\u03B1": "\u2828\u2801", "\u03B2": "\u2828\u2803", "\u03B3": "\u2828\u281B", "\u03B4": "\u2828\u2819", "\u03B5": "\u2828\u2811", "\u03B6": "\u2828\u2835", "\u03B7": "\u2828\u2831", "\u03B8": "\u2828\u2839", "\u03B9": "\u2828\u280A", "\u03BA": "\u2828\u2805", "\u03BB": "\u2828\u2807", "\u03BC": "\u2828\u280D", "\u03BD": "\u2828\u281D", "\u03BE": "\u2828\u282D", "\u03BF": "\u2828\u2815", "\u03C0": "\u2828\u280F", "\u03C1": "\u2828\u2817", "\u03C2": "\u2828\u280E", "\u03C3": "\u2828\u280E", "\u03C4": "\u2828\u281E", "\u03C5": "\u2828\u2825", "\u03C6": "\u2828\u280B", "\u03C7": "\u2828\u282F", "\u03C8": "\u2828\u283D", "\u03C9": "\u2828\u283A", "\u2010": "\u2824", "\u2011": "\u2824", "\u2013": "\u2820\u2824", "\u2014": "\u2820\u2824", "\u2015": "\u2810\u2820\u2824", "\u2018": "\u2820\u2826", "\u2019": "\u2820\u2834", "\u201C": "\u2826", "\u201D": "\u2834", "\u2020": "\u2808\u2820\u2839", "\u2021": "\u2808\u2820\u283B", "\u2022": "\u2838\u2832", "\u2026": "\u2832\u2832\u2832", "\u2032": "\u2836", "\u2033": "\u2836\u2836", "\u20A3": "\u2808\u280B", "\u20A6": "\u2808\u281D", "\u20AC": "\u2808\u2811", "\u2122": "\u2818\u281E", "\u2150": "\u283C\u2801\u280C\u281B", "\u2151": "\u283C\u2801\u280C\u280A", "\u2152": "\u283C\u2801\u280C\u2801\u281A", "\u2153": "\u283C\u2801\u280C\u2809", "\u2154": "\u283C\u2803\u280C\u2809", "\u2155": "\u283C\u2801\u280C\u2811", "\u2156": "\u283C\u2803\u280C\u2811", "\u2157": "\u283C\u2809\u280C\u2811", "\u2158": "\u283C\u2819\u280C\u2811", "\u2159": "\u283C\u2801\u280C\u280B", "\u215A": "\u283C\u2811\u280C\u280B", "\u215B": "\u283C\u2801\u280C\u2813", "\u215C": "\u283C\u2809\u280C\u2813", "\u215D": "\u283C\u2811\u280C\u2813", "\u215E": "\u283C\u281B\u280C\u2813", "\u2189": "\u283C\u281A\u280C\u2809", "\u2190": "\u2830\u2833\u282A", "\u2191": "\u2830\u2833\u282C", "\u2192": "\u2830\u2833\u2815", "\u2193": "\u2830\u2833\u2829", "\u2196": "\u2830\u2833\u2831", "\u2197": "\u2830\u2833\u280E", "\u2198": "\u2830\u2833\u2823", "\u2199": "\u2830\u2833\u281C", "\u21A6": "\u2830\u2833\u2833", "\u21B2": "\u2830\u2833\u2832", "\u21B3": "\u2830\u2833\u2834", "\u21B5": "\u2830\u2833\u2832\u2829", "\u21C0": "\u2830\u2833\u2808\u2817", "\u21C1": "\u2830\u2833\u2820\u2817", "\u21CC": "\u2818\u2838\u2836", "\u21D0": "\u2830\u2833\u2836\u282A", "\u21D1": "\u2830\u2833\u2836\u282C", "\u21D2": "\u2830\u2833\u2836\u2815", "\u21D3": "\u2830\u2833\u2836\u2829", "\u2200": "\u2818\u2801", "\u2202": "\u2808\u2819", "\u2203": "\u2818\u2822", "\u2204": "\u2818\u2822\u2808\u2831", "\u2205": "\u2808\u281A", "\u2206": "\u2820\u2828\u2819", "\u2207": "\u2818\u2819", "\u2208": "\u2818\u2811", "\u2209": "\u2818\u2811\u2808\u2831", "\u220B": "\u2808\u2818\u2811", "\u220C": "\u2808\u2818\u2811\u2808\u2831", "\u220F": "\u2820\u2828\u280F", "\u2211": "\u2820\u2828\u280E", "\u2212": "\u2810\u2824", "\u2213": "\u2838\u2824", "\u2216": "\u2838\u2821", "\u2217": "\u2810\u2814", "\u2218": "\u2810\u2834", "\u221A": "\u2810\u2829", "\u221D": "\u2838\u2810\u2836", "\u221E": "\u283C\u283F", "\u2220": "\u2838\u282A", "\u2221": "\u2828\u2838\u282A", "\u2223": "\u2838\u2833", "\u2224": "\u2838\u2833\u2808\u2831", "\u2225": "\u283C\u2807", "\u2226": "\u283C\u2807\u2808\u2831", "\u2227": "\u2808\u2826", "\u2228": "\u2808\u2816", "\u2229": "\u2828\u2826", "\u222A": "\u2828\u2816", "\u222B": "\u282E", "\u222E": "\u2808\u282E", "\u2234": "\u2820\u2821", "\u2235": "\u2808\u280C", "\u2236": "\u2812", "\u2237": "\u2812\u2812", "\u223C": "\u2808\u2814", "\u2241": "\u2808\u2814\u2808\u2831", "\u2243": "\u2838\u2814", "\u2244": "\u2838\u2814\u2808\u2831", "\u2245": "\u2810\u2838\u2814", "\u2247": "\u2810\u2838\u2814\u2808\u2831", "\u2248": "\u2818\u2814", "\u2249": "\u2818\u2814\u2808\u2831", "\u224F": "\u2818\u2810\u2836", "\u2251": "\u2828\u2810\u2836", "\u2260": "\u2810\u2836\u2808\u2831", "\u2261": "\u2838\u283F", "\u2262": "\u2838\u283F\u2808\u2831", "\u2264": "\u2838\u2808\u2823", "\u2265": "\u2838\u2808\u281C", "\u226A": "\u2828\u2808\u2823", "\u226B": "\u2828\u2808\u281C", "\u226E": "\u2808\u2823\u2808\u2831", "\u226F": "\u2808\u281C\u2808\u2831", "\u2270": "\u2838\u2808\u2823\u2808\u2831", "\u2271": "\u2838\u2808\u281C\u2808\u2831", "\u2282": "\u2818\u2823", "\u2283": "\u2818\u281C", "\u2284": "\u2818\u2823\u2808\u2831", "\u2285": "\u2818\u281C\u2808\u2831", "\u2286": "\u2838\u2818\u2823", "\u2287": "\u2838\u2818\u281C", "\u2288": "\u2838\u2818\u2823\u2808\u2831", "\u2289": "\u2838\u2818\u281C\u2808\u2831", "\u228A": "\u2828\u2818\u2823", "\u228B": "\u2828\u2818\u281C", "\u22A2": "\u2838\u2812", "\u22A3": "\u2808\u2838\u2812", "\u22A5": "\u283C\u2824", "\u22A6": "\u2838\u2812", "\u22A8": "\u2818\u2838\u2812", "\u22AC": "\u2838\u2812\u2808\u2831", "\u22AD": "\u2818\u2838\u2812\u2808\u2831", "\u22B2": "\u2808\u2838\u2823", "\u22B3": "\u2808\u2838\u281C", "\u22B4": "\u2838\u2838\u2823", "\u22B5": "\u2838\u2838\u281C", "\u22BE": "\u283C\u2838\u282A", "\u22C5": "\u2810\u2832", "\u22EA": "\u2808\u2838\u2823\u2808\u2831", "\u22EB": "\u2808\u2838\u281C\u2808\u2831", "\u22EC": "\u2838\u2838\u2823\u2808\u2831", "\u22ED": "\u2838\u2838\u281C\u2808\u2831" };
+  var CAPITALS = { "\xC6": "\u2820\u2801\u2820\u2818\u2816\u2811", "\u0132": "\u2820\u280A\u2820\u2818\u2816\u281A", "\u0152": "\u2820\u2815\u2820\u2818\u2816\u2811" };
+
+  // src/format/contractions.js
+  var LETTER_CELLS = Object.fromEntries([..."abcdefghijklmnopqrstuvwxyz"].map((ch, i) => [ch, "\u2801\u2803\u2809\u2819\u2811\u280B\u281B\u2813\u280A\u281A\u2805\u2807\u280D\u281D\u2815\u280F\u281F\u2817\u280E\u281E\u2825\u2827\u283A\u282D\u283D\u2835"[i]]));
+  var cell = (dots) => String.fromCharCode(10240 + [...dots].reduce((n, d) => n | 1 << d - 1, 0));
+  var cells = (spec) => spec.split(" ").map((part) => /^[1-6]+$/.test(part) ? cell(part) : [...part].map((ch) => LETTER_CELLS[ch]).join("")).join("");
+  var LIST = [];
+  var add = (kind, entries, extra = {}) => {
+    for (const [letters, spec] of Object.entries(entries)) LIST.push({ letters, cells: cells(spec), kind, ...extra });
+  };
+  add("any", { and: "12346", for: "123456", of: "12356", the: "2346", with: "23456" });
+  add("any", { ch: "16", gh: "126", sh: "146", th: "1456", wh: "156", ed: "1246", er: "12456", ou: "1256", ow: "246", st: "34", ar: "345" });
+  add("after", { ing: "346" });
+  add("word", { child: "16", shall: "146", this: "1456", which: "156", out: "1256", still: "34" });
+  add("begin", { be: "23", con: "25", dis: "256" }, { lower: true });
+  add("middle", { ea: "2", bb: "23", cc: "25", ff: "235", gg: "2356" }, { lower: true });
+  add("any", { en: "26", in: "35" }, { lower: true });
+  add("word", { be: "23", enough: "26", were: "2356", his: "236", in: "35", was: "356" }, { lower: true });
+  add("word", {
+    but: "b",
+    can: "c",
+    do: "d",
+    every: "e",
+    from: "f",
+    go: "g",
+    have: "h",
+    just: "j",
+    knowledge: "k",
+    like: "l",
+    more: "m",
+    not: "n",
+    people: "p",
+    quite: "q",
+    rather: "r",
+    so: "s",
+    that: "t",
+    us: "u",
+    very: "v",
+    will: "w",
+    it: "x",
+    you: "y",
+    as: "z"
+  });
+  add("any", {
+    day: "5 d",
+    ever: "5 e",
+    father: "5 f",
+    here: "5 h",
+    know: "5 k",
+    lord: "5 l",
+    mother: "5 m",
+    name: "5 n",
+    one: "5 o",
+    part: "5 p",
+    question: "5 q",
+    right: "5 r",
+    some: "5 s",
+    time: "5 t",
+    under: "5 u",
+    work: "5 w",
+    young: "5 y",
+    there: "5 2346",
+    character: "5 16",
+    through: "5 1456",
+    where: "5 156",
+    ought: "5 1256",
+    upon: "45 u",
+    word: "45 w",
+    these: "45 2346",
+    those: "45 1456",
+    whose: "45 156",
+    cannot: "456 c",
+    had: "456 h",
+    many: "456 m",
+    spirit: "456 s",
+    world: "456 w",
+    their: "456 2346"
+  });
+  add("after", {
+    ound: "46 d",
+    ance: "46 e",
+    sion: "46 n",
+    less: "46 s",
+    ount: "46 t",
+    ence: "56 e",
+    ong: "56 g",
+    ful: "56 l",
+    tion: "56 n",
+    ness: "56 s",
+    ment: "56 t",
+    ity: "56 y"
+  });
+  add("short", {
+    about: "ab",
+    above: "abv",
+    according: "ac",
+    across: "acr",
+    after: "af",
+    afternoon: "afn",
+    afterward: "afw",
+    again: "ag",
+    against: "ag 34",
+    almost: "alm",
+    already: "alr",
+    also: "al",
+    although: "al 1456",
+    altogether: "alt",
+    always: "alw",
+    because: "23 c",
+    before: "23 f",
+    behind: "23 h",
+    below: "23 l",
+    beneath: "23 n",
+    beside: "23 s",
+    between: "23 t",
+    beyond: "23 y",
+    blind: "bl",
+    braille: "brl",
+    children: "16 n",
+    conceive: "25 cv",
+    conceiving: "25 cvg",
+    could: "cd",
+    deceive: "dcv",
+    deceiving: "dcvg",
+    declare: "dcl",
+    declaring: "dclg",
+    either: "ei",
+    first: "f 34",
+    friend: "fr",
+    good: "gd",
+    great: "grt",
+    herself: "h 12456 f",
+    him: "hm",
+    himself: "hmf",
+    immediate: "imm",
+    its: "xs",
+    itself: "xf",
+    letter: "lr",
+    little: "ll",
+    much: "m 16",
+    must: "m 34",
+    myself: "myf",
+    necessary: "nec",
+    neither: "nei",
+    oneself: "5 o f",
+    ourselves: "1256 rvs",
+    paid: "pd",
+    perceive: "p 12456 cv",
+    perceiving: "p 12456 cvg",
+    perhaps: "p 12456 h",
+    quick: "qk",
+    receive: "rcv",
+    receiving: "rcvg",
+    rejoice: "rjc",
+    rejoicing: "rjcg",
+    said: "sd",
+    should: "146 d",
+    such: "s 16",
+    themselves: "2346 mvs",
+    thyself: "1456 yf",
+    today: "td",
+    together: "tgr",
+    tomorrow: "tm",
+    tonight: "tn",
+    would: "wd",
+    your: "yr",
+    yourself: "yrf",
+    yourselves: "yrvs"
+  });
+  var WHOLE = /* @__PURE__ */ new Set(["word", "short"]);
+  var WORD_CELLS = /* @__PURE__ */ new Map();
+  for (const { kind, letters, cells: c } of LIST) {
+    if ((WHOLE.has(kind) || kind === "any" && letters.length >= 3) && !WORD_CELLS.has(c)) WORD_CELLS.set(c, letters);
+  }
+  var BE = "beatif beatit beb beca beco beda bede bedra bef bega bege begi bego begr begu beh being bela bele beli belo bely bem beneficen benev beni benu beq bera berea beref bese besi besm beso besp bestir besto bestr beta bethi betho beti beto betr betw bew".split(" ");
+  var begins = (letters, word) => letters === "be" ? BE.some((stem) => word.startsWith(stem)) : word.length >= letters.length + 3 && !(letters === "dis" && /^dis[hk]/.test(word));
+  var SHORT_ENDINGS = /* @__PURE__ */ new Set(["s", "ly", "er", "ers", "est", "ness", "d", "ed", "n"]);
+  function candidates(word, alone) {
+    const list = [];
+    for (const entry of LIST) {
+      const { letters, kind } = entry;
+      for (let start = word.indexOf(letters); start >= 0; start = word.indexOf(letters, start + 1)) {
+        const end = start + letters.length;
+        const whole = start === 0 && end === word.length;
+        let usual;
+        if (kind === "short") usual = alone && (whole || start === 0 && SHORT_ENDINGS.has(word.slice(end)));
+        else if (kind === "word") usual = whole && alone;
+        else if (kind === "any") usual = true;
+        else if (kind === "begin") usual = start === 0 && end < word.length && begins(letters, word);
+        else if (kind === "middle") usual = start > 0 && end < word.length;
+        else usual = start > 0;
+        const possible = usual || kind === "short" && start === 0;
+        if (possible) list.push({ start, length: letters.length, entry, usual });
+      }
+    }
+    return list;
+  }
+  function choose(word, alone, { forced = [], refused = /* @__PURE__ */ new Set(), skip = () => false } = {}) {
+    const all = candidates(word, alone).filter((c) => !skip(c));
+    const id = (c) => `${c.start}:${c.length}:${c.entry.cells}`;
+    const fixed = all.filter((c) => forced.includes(id(c)));
+    const taken = new Set(fixed.flatMap((c) => Array.from({ length: c.length }, (_, i) => c.start + i)));
+    const overlaps = (c) => Array.from({ length: c.length }, (_, k) => c.start + k).some((k) => taken.has(k));
+    const usual = all.filter((c) => c.usual && !refused.has(id(c)) && !fixed.includes(c) && !overlaps(c));
+    const whole = usual.find((c) => c.length === word.length && WHOLE.has(c.entry.kind));
+    if (whole && taken.size === 0) return { chosen: [whole], all, id };
+    const best = Array(word.length + 1).fill(null);
+    best[word.length] = [0, 0, [], 0];
+    const better = (a, b) => a[0] - b[0] || a[1] - b[1] || b[3] - a[3];
+    for (let i = word.length - 1; i >= 0; i--) {
+      const fix = fixed.find((c) => c.start === i);
+      const options = fix ? [fix] : taken.has(i) ? [] : [null, ...usual.filter((c) => c.start === i)];
+      for (const c of options) {
+        const next = best[i + (c ? c.length : 1)];
+        if (!next) continue;
+        const option = [next[0] + (c ? c.entry.cells.length : 1), next[1] + (c?.entry.lower ? 1 : 0), c ? [c, ...next[2]] : next[2], c ? c.length : 1];
+        if (!best[i] || better(option, best[i]) < 0) best[i] = option;
+      }
+      if (!best[i] && taken.has(i)) best[i] = best[i + 1];
+    }
+    return { chosen: best[0][2], all, id };
+  }
+
+  // src/format/codes.js
+  var LETTERS = Object.fromEntries([..."abcdefghijklmnopqrstuvwxyz"].map((ch, i) => [ch, "\u2801\u2803\u2809\u2819\u2811\u280B\u281B\u2813\u280A\u281A\u2805\u2807\u280D\u281D\u2815\u280F\u281F\u2817\u280E\u281E\u2825\u2827\u283A\u282D\u283D\u2835"[i]]));
+  var DIGITS = "\u281A\u2801\u2803\u2809\u2819\u2811\u280B\u281B\u2813\u280A";
+  var NUMBER = "\u283C";
+  var BLANK = "\u2800";
+  var CAPITAL = "\u2820";
+  var CAPITAL_WORD = "\u2820\u2820";
+  var CAPITAL_PASSAGE = "\u2820\u2820\u2820";
+  var CAPITAL_END = "\u2820\u2804";
+  var GRADE_1 = "\u2830";
+  var QUESTION = "\u2826";
+  var LOWER_SIGNS = /* @__PURE__ */ new Set([",", ";", ":", "!"]);
+  var isLetter = (ch) => /\p{L}/u.test(ch);
+  var isUpper = (ch) => /\p{Lu}/u.test(ch);
+  var letterCells = (ch) => LETTERS[ch] ?? (isLetter(ch) ? BRAILLE[ch] : void 0);
+  function runs() {
+    const list = [];
+    const push = (text, ok) => {
+      if (text === "") return;
+      if (list.length > 0 && list.at(-1).length === 2 && list.at(-1)[1] === ok) list.at(-1)[0] += text;
+      else list.push([text, ok]);
+    };
+    return { list, push };
+  }
+  function braille(text, { contracted = false, forced = /* @__PURE__ */ new Set(), refused = /* @__PURE__ */ new Set() } = {}) {
+    const { list, push } = runs();
+    const normalized = text.normalize("NFC");
+    const all = [...normalized];
+    const tokens = normalized.split(/(\s+)/u);
+    const words = tokens.map((token, i) => ({ i, chars: [...token] })).filter(({ chars }) => chars.some(isLetter));
+    const capitalWord = ({ chars }) => !chars.some((ch) => isLetter(ch) && !isUpper(ch));
+    const passage = /* @__PURE__ */ new Map();
+    for (let start = 0; start < words.length; ) {
+      let end = start;
+      while (end < words.length && capitalWord(words[end])) end++;
+      if (end - start >= 3) {
+        for (let w = start; w < end; w++) passage.set(words[w].i, w === start ? "first" : w === end - 1 ? "last" : "");
+      }
+      start = Math.max(end, start + 1);
+    }
+    let offset = 0;
+    for (const [t, token] of tokens.entries()) {
+      const chars = [...token];
+      offset += t > 0 ? [...tokens[t - 1]].length : 0;
+      if (t % 2 === 1 || token === "") {
+        push(token.replace(/[^\S\n]/gu, BLANK), true);
+        continue;
+      }
+      let out = word(chars, offset, t, 0);
+      if (contracted && out.lower && chars.some((ch) => !isLetter(ch)) && !out.runs.some(([text2, ok]) => ok && hasTop(text2))) {
+        out = word(chars, offset, t, 1);
+        if (out.lower && !out.runs.some(([text2, ok]) => ok && hasTop(text2))) out = word(chars, offset, t, 2);
+      }
+      for (const run of out.runs) {
+        if (run.length === 3) list.push(run);
+        else push(...run);
+      }
+    }
+    return list;
+    function word(chars, offset2, t, level) {
+      const local = [];
+      const add2 = (text2, ok, details) => {
+        if (text2 === "") return;
+        if (details) local.push([text2, ok, details]);
+        else if (local.length > 0 && local.at(-1).length === 2 && local.at(-1)[1] === ok) local.at(-1)[0] += text2;
+        else local.push([text2, ok]);
+      };
+      const plan = contracted ? contract(chars, offset2, level) : /* @__PURE__ */ new Map();
+      const inPassage = passage.has(t);
+      if (passage.get(t) === "first") add2(CAPITAL_PASSAGE, true);
+      let numeric = false;
+      let lower = false;
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        const at = offset2 + i;
+        const before = chars[i - 1] ?? "";
+        const after = chars[i + 1] ?? "";
+        if (/[0-9]/.test(ch)) {
+          add2((numeric ? "" : NUMBER) + DIGITS[ch], true);
+          numeric = true;
+        } else if (numeric && (ch === "." || ch === ",")) {
+          add2(BRAILLE[ch], true);
+        } else if (isLetter(ch)) {
+          const piece = plan.get(i);
+          const length = piece?.length ?? 1;
+          const lowerCh = ch.toLowerCase();
+          const cells2 = piece?.cells ?? letterCells(lowerCh.length === 1 ? lowerCh : ch);
+          if (cells2 === void 0) {
+            add2(ch, false);
+            numeric = false;
+            continue;
+          }
+          let prefix = piece?.indicator ?? "";
+          if (numeric && !isUpper(ch) && "\u2801\u2803\u2809\u2819\u2811\u280B\u281B\u2813\u280A\u281A".includes(cells2[0])) prefix += GRADE_1;
+          let suffix = "";
+          let body = cells2;
+          const end = i + length - 1;
+          if (isUpper(ch) && !inPassage) {
+            let first = i;
+            while (first > 0 && isUpper(chars[first - 1])) first--;
+            let last = i;
+            while (last + 1 < chars.length && isUpper(chars[last + 1])) last++;
+            if (first === last) body = length === 1 && CAPITALS[ch] || CAPITAL + cells2;
+            else if (i === first) prefix += CAPITAL_WORD;
+          }
+          if (isUpper(chars[end]) && !inPassage) {
+            let first = end;
+            while (first > 0 && isUpper(chars[first - 1])) first--;
+            const next = chars[end + 1] ?? "";
+            if (first !== end && isLetter(next) && !isUpper(next)) suffix = CAPITAL_END;
+          }
+          add2(prefix + body + suffix, true, piece?.details);
+          if (piece?.lower) lower = true;
+          numeric = false;
+          i = end;
+        } else {
+          numeric = false;
+          const starts = before === "" || /[([{“‘]/u.test(before);
+          if (ch === "\u2019" && isLetter(before) && isLetter(after)) add2(BRAILLE["'"], true);
+          else if (ch === "?") add2(starts || isLetter(after) ? GRADE_1 + QUESTION : QUESTION, true);
+          else if (ch === '"') {
+            const [previous, next] = [all[at - 1] ?? "", all[at + 1] ?? ""];
+            const opening = /^$|[\s([{]/u.test(previous) && next !== "";
+            const closing = /^$|[\s.,;:!?)\]}…]/u.test(next) && previous !== "";
+            add2(opening && !closing ? "\u2826" : closing && !opening ? "\u2834" : BRAILLE[ch], true);
+          } else if (LOWER_SIGNS.has(ch) && isLetter(before) && isLetter(after)) add2(GRADE_1 + BRAILLE[ch], true);
+          else if (BRAILLE[ch] !== void 0) add2(BRAILLE[ch], true);
+          else add2(ch, false);
+        }
+      }
+      if (passage.get(t) === "last") add2(CAPITAL_END, true);
+      return { runs: local, lower };
+    }
+    function contract(chars, offset2, level) {
+      const plan = /* @__PURE__ */ new Map();
+      const token = chars.join("");
+      for (const { 0: letters, index } of token.matchAll(/[A-Za-z]+/g)) {
+        const first = [...token.slice(0, index)].length;
+        const n = letters.length;
+        const before = chars[first - 1] ?? "";
+        const rest = chars.slice(first + n).join("");
+        if (isLetter(before) || /^\p{L}/u.test(rest)) continue;
+        const alone = standsAlone(before, rest) && !(/['’]/u.test(before) && isLetter(chars[first - 2] ?? ""));
+        const word2 = letters.toLowerCase();
+        const runAt = offset2 + first;
+        const relative = (ids) => [...ids].flatMap((id2) => {
+          const [position, length, cells2] = id2.split(":");
+          return +position >= runAt && +position < runAt + n ? [`${+position - runAt}:${length}:${cells2}`] : [];
+        });
+        const skip = (c) => !caseFits(letters.slice(c.start, c.start + c.length), letters, c.start) || level >= 1 && c.entry.lower && c.entry.kind === "word" || level >= 2 && c.entry.lower;
+        let { chosen: chosen2, all: possible, id } = choose(word2, alone, { forced: relative(forced), refused: new Set(relative(refused)), skip, alone: standsAlone(before, rest, true) });
+        const cellsOf = (list2) => {
+          let text2 = "";
+          for (let i = 0; i < n; ) {
+            const c = list2.find((c2) => c2.start === i);
+            text2 += c ? c.entry.cells : LETTERS[word2[i]];
+            i += c ? c.length : 1;
+          }
+          return text2;
+        };
+        let indicator = "";
+        if (alone) {
+          if (chosen2.length > 0 && WORD_CELLS.has(cellsOf(chosen2)) && WORD_CELLS.get(cellsOf(chosen2)) !== word2) chosen2 = [];
+          if (WORD_CELLS.has(cellsOf(chosen2)) && WORD_CELLS.get(cellsOf(chosen2)) !== word2) indicator = GRADE_1;
+        }
+        const absolute = (c) => `${runAt + c.start}:${c.length}:${c.entry.cells}`;
+        for (let i = 0; i < n; ) {
+          const c = chosen2.find((c2) => c2.start === i);
+          if (c) {
+            plan.set(first + i, { length: c.length, cells: c.entry.cells, lower: c.entry.lower, details: { braille: absolute(c) } });
+            i += c.length;
+          } else {
+            const options = possible.filter((o) => o.start <= i && i < o.start + o.length && !chosen2.includes(o)).map((o) => ({ id: absolute(o), start: runAt + o.start, end: runAt + o.start + o.length }));
+            plan.set(first + i, { length: 1, cells: LETTERS[word2[i]], details: options.length > 0 ? { braille: null, options } : void 0 });
+            i++;
+          }
+        }
+        if (indicator) plan.get(first).indicator = indicator;
+      }
+      return plan;
+    }
+  }
+  function standsAlone(before, rest) {
+    if (!(before === "" || /[\s([{“‘"'\-–—/]/u.test(before))) return false;
+    const after = rest.replace(/^['’](s|d|ll|re|ve|t|m)(?![\p{L}\p{N}])/iu, "");
+    return after === "" || /^[\s.,;:!?)\]}”’"'\-–—…/]/u.test(after) && !/^['’]\p{L}/u.test(after);
+  }
+  function caseFits(part, letters, start) {
+    if (part === part.toLowerCase() || part === part.toUpperCase()) return true;
+    const capitalAlone = !isUpper(letters[start + 1] ?? "") && !isUpper(letters[start - 1] ?? "");
+    return isUpper(part[0]) && part.slice(1) === part.slice(1).toLowerCase() && capitalAlone;
+  }
+  var hasTop = (text) => [...text].some((c) => c >= "\u2800" && c <= "\u283F" && c.charCodeAt(0) - 10240 & 9);
+  var DOT = "\xB7";
+  var DASH = "\u2212";
+  var MORSE = {
+    A: ".-",
+    B: "-...",
+    C: "-.-.",
+    D: "-..",
+    E: ".",
+    F: "..-.",
+    G: "--.",
+    H: "....",
+    I: "..",
+    J: ".---",
+    K: "-.-",
+    L: ".-..",
+    M: "--",
+    N: "-.",
+    O: "---",
+    P: ".--.",
+    Q: "--.-",
+    R: ".-.",
+    S: "...",
+    T: "-",
+    U: "..-",
+    V: "...-",
+    W: ".--",
+    X: "-..-",
+    Y: "-.--",
+    Z: "--..",
+    0: "-----",
+    1: ".----",
+    2: "..---",
+    3: "...--",
+    4: "....-",
+    5: ".....",
+    6: "-....",
+    7: "--...",
+    8: "---..",
+    9: "----.",
+    ".": ".-.-.-",
+    ",": "--..--",
+    ":": "---...",
+    "?": "..--..",
+    "'": ".----.",
+    "\u2019": ".----.",
+    "-": "-....-",
+    "/": "-..-.",
+    "(": "-.--.",
+    ")": "-.--.-",
+    '"': ".-..-.",
+    "\u201C": ".-..-.",
+    "\u201D": ".-..-.",
+    "=": "-...-",
+    "+": ".-.-.",
+    "\xD7": "-..-",
+    "@": ".--.-.",
+    "!": "-.-.--",
+    "&": ".-...",
+    ";": "-.-.-.",
+    _: "..--.-",
+    $: "...-..-",
+    \u00C0: ".--.-",
+    \u00C5: ".--.-",
+    \u00C4: ".-.-",
+    \u00C6: ".-.-",
+    \u0104: ".-.-",
+    \u0106: "-.-..",
+    \u0108: "-.-..",
+    \u00C7: "-.-..",
+    \u0110: "..-..",
+    \u00C9: "..-..",
+    \u0118: "..-..",
+    \u00D0: "..--.",
+    \u00C8: ".-..-",
+    \u0141: ".-..-",
+    \u011C: "--.-.",
+    \u0124: "----",
+    \u0160: "----",
+    \u0134: ".---.",
+    \u0143: "--.--",
+    \u00D1: "--.--",
+    \u00D3: "---.",
+    \u00D6: "---.",
+    \u00D8: "---.",
+    \u015A: "...-...",
+    \u015C: "...-.",
+    \u00DE: ".--..",
+    \u00DC: "..--",
+    \u016C: "..--",
+    \u0179: "--..-.",
+    \u017B: "--..-"
+  };
+  var MORSE_CODES = Object.fromEntries(Object.entries(MORSE).map(([ch, code]) => [ch, code.replaceAll(".", DOT).replaceAll("-", DASH)]));
+  function morse(text) {
+    const { list, push } = runs();
+    const tokens = text.normalize("NFC").split(/(\s+)/u);
+    for (const [t, token] of tokens.entries()) {
+      if (t % 2 === 1) {
+        const between = tokens[t - 1] !== "" && tokens[t + 1] !== "";
+        push(token.includes("\n") ? token.replace(/[^\n]/g, "") : between ? " / " : token, true);
+        continue;
+      }
+      for (const [i, ch] of [...token].entries()) {
+        if (i > 0) push(" ", true);
+        const code = MORSE_CODES[ch.toUpperCase()];
+        push(code ?? ch, code !== void 0);
+      }
+    }
+    return list;
+  }
+
   // src/format/format.js
   var typed = (ch) => ch < "\x80" ? 0 : ch >= "\u3131" && ch <= "\u318E" ? 1 : 2;
   var PLAIN = {};
@@ -205,7 +739,16 @@
   ];
   var OTHER = [
     { key: "fullWidth", name: "Full-width", noun: "full-width", ...ALL },
-    { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character" }
+    { key: "braille", name: "Braille", noun: "Braille", ...ALL },
+    { key: "morse", name: "Morse code", noun: "Morse code", ...ALL },
+    {
+      key: "plain",
+      name: "Plain",
+      noun: "plain",
+      needs: /(?!)/u,
+      unit: "character",
+      title: "Turn text in the other styles back into ordinary characters (\u{1D41B}\u{1D428}\u{1D425}\u{1D41D} \u2192 bold, \u246B \u2192 12), though not transformed text, Braille or Morse code"
+    }
   ];
   var MATHS = [
     { key: "serif", name: "Serif", bold: true, italic: true, plain: false },
@@ -257,7 +800,7 @@
     }
   }
   var BLOCKS = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789"];
-  var gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS2[key][ch] === void 0).join("");
+  var gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS2[key] && FORMS2[key][ch] === void 0).join("");
   function describeGaps(chars) {
     const list = [];
     for (const block of BLOCKS) {
@@ -277,18 +820,29 @@
     }
     return list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
   }
-  function convert(text, key, { wholeNumbers = true } = {}) {
+  function convert(text, key, { wholeNumbers = true, pieces: pieces2 = /* @__PURE__ */ new Map(), braille: brailleOptions } = {}) {
+    if (key === "braille") return braille(text, brailleOptions);
+    if (key === "morse") return morse(text);
     const forms = FORMS2[key];
-    const numbers = wholeNumbers && NUMBERS[key] || {};
+    const numbers = NUMBERS[key] ?? {};
     const { needs } = STYLE[key];
-    const runs = [];
+    const runs2 = [];
     const push = (out, ok) => {
-      if (runs.length > 0 && runs.at(-1)[1] === ok) runs.at(-1)[0] += out;
-      else runs.push([out, ok]);
+      if (runs2.length > 0 && runs2.at(-1)[1] === ok && runs2.at(-1).length === 2) runs2.at(-1)[0] += out;
+      else runs2.push([out, ok]);
     };
-    for (const [part] of text.matchAll(/[0-9]+|[\s\S]/gu)) {
-      if (numbers[part] !== void 0) {
-        push(numbers[part], true);
+    for (const { 0: part, index } of text.matchAll(/[0-9]+|[\s\S]/gu)) {
+      if (/[0-9]/.test(part) && hasNumbers(key)) {
+        const id = `${index}:${part}`;
+        const lengths = pieces2.get(id) ?? (wholeNumbers && numbers[part] !== void 0 ? [part.length] : [...part].map(() => 1));
+        const joins = (from2, to) => from2 >= 0 && to < part.length && numbers[part.slice(from2, to + 1)] !== void 0;
+        let from = 0;
+        for (const [at, length] of lengths.entries()) {
+          const digits = part.slice(from, from + length);
+          const lone = length === 1;
+          runs2.push([lone ? forms[digits] : numbers[digits], true, { id, digits: part, pieces: lengths, at, left: lone && joins(from - 1, from), right: lone && joins(from, from + 1) }]);
+          from += length;
+        }
         continue;
       }
       for (const ch of part) {
@@ -296,7 +850,35 @@
         push(form ?? ch, form !== void 0 || !needs.test(ch));
       }
     }
-    return runs;
+    return runs2;
+  }
+  function splitPiece(lengths, at) {
+    return lengths.flatMap((length, i) => i === at ? Array(length).fill(1) : [length]);
+  }
+  function joinPiece(lengths, at, side) {
+    const start = lengths.slice(0, at).reduce((a, b) => a + b, 0);
+    const other = side === "left" ? start - 1 : start + 1;
+    const singles = [];
+    let position = 0;
+    for (const length of lengths) {
+      if (position <= other && other < position + length) singles.push(...Array(length).fill(1));
+      else singles.push(length);
+      position += length;
+    }
+    const first = Math.min(start, other);
+    const result = [];
+    position = 0;
+    for (let i = 0; i < singles.length; i++) {
+      if (position === first) {
+        result.push(2);
+        position += 2;
+        i++;
+      } else {
+        result.push(singles[i]);
+        position += singles[i];
+      }
+    }
+    return result;
   }
   var graphemes2 = new Intl.Segmenter("en", { granularity: "grapheme" });
   function transform(text, key) {
@@ -306,24 +888,24 @@
       const form = forms[segment];
       return [form ?? segment, form !== void 0 || !needs.test(segment)];
     }));
-    if (untransformed(key) === "upsideDown") return lines.reverse().map((cells) => markRightToLeft(cells.reverse()));
-    if (untransformed(key) === "mirrored") return lines.map((cells) => markRightToLeft(cells.reverse()));
+    if (untransformed(key) === "upsideDown") return lines.reverse().map((cells2) => markRightToLeft(cells2.reverse()));
+    if (untransformed(key) === "mirrored") return lines.map((cells2) => markRightToLeft(cells2.reverse()));
     return lines;
   }
   var RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
   var directional = (ch) => /[\p{L}\p{N}]/u.test(ch) || RIGHT_TO_LEFT.test(ch);
-  function markRightToLeft(cells) {
-    const ends = cells.map(([form]) => [...form].filter(directional));
+  function markRightToLeft(cells2) {
+    const ends = cells2.map(([form]) => [...form].filter(directional));
     for (const [i, chars] of ends.entries()) {
       if (!RIGHT_TO_LEFT.test(chars.at(-1) ?? "")) continue;
       const next = ends.slice(i + 1).find((later) => later.length > 0)?.[0];
-      if (next && (RIGHT_TO_LEFT.test(next) || /\p{N}/u.test(next))) cells[i][0] += "\u200E";
+      if (next && (RIGHT_TO_LEFT.test(next) || /\p{N}/u.test(next))) cells2[i][0] += "\u200E";
     }
-    return cells;
+    return cells2;
   }
   function rotatedText(lines, key) {
-    const cells = lines.flatMap((line, i) => [...i > 0 ? [[""]] : [], ...line]).map(([form]) => /^\s*$/u.test(form) ? "" : form);
-    return (untransformed(key) === "rotatedLeft" ? cells.reverse() : cells).join("\n");
+    const cells2 = lines.flatMap((line, i) => [...i > 0 ? [[""]] : [], ...line]).map(([form]) => /^\s*$/u.test(form) ? "" : form);
+    return (untransformed(key) === "rotatedLeft" ? cells2.reverse() : cells2).join("\n");
   }
 
   // src/format/page.js
@@ -332,6 +914,7 @@
   var MATHS_KEY = "format-maths";
   var ENCLOSED_KEY = "format-enclosed";
   var TRANSFORM_KEY = "format-transform";
+  var BRAILLE_KEY = "format-braille";
   var box = document.getElementById("text");
   var stylesBox = document.getElementById("styles");
   var output = document.getElementById("output");
@@ -342,8 +925,9 @@
     name.textContent = group;
     const choices = document.createElement("span");
     choices.className = "choices";
-    for (const { key, name: label } of styles) {
+    for (const { key, name: label, title } of styles) {
       const option = document.createElement("label");
+      if (title) option.title = title;
       option.append(Object.assign(document.createElement("input"), { type: "radio", name: "style", value: key }), ` ${label}`);
       choices.append(option);
     }
@@ -365,14 +949,15 @@
   var [boldOption, boldBox] = checkbox("Bold", "Serif, Sans-serif, Script and Fraktur come in bold");
   var [italicOption, italicBox] = checkbox("Italic", "Serif and Sans-serif come in italic");
   var [negativeOption, negativeBox] = checkbox("Negative", "White on black: Circled and Squared come in negative");
-  var [wholeOption, wholeBox] = checkbox("Whole numbers", "Numbers with a form of their own become that (12 \u2192 \u246B); otherwise numbers go digit by digit (\u2460\u2461)");
+  var [wholeOption, wholeBox] = checkbox("Whole numbers", "Numbers with a form of their own become that (12 \u2192 \u246B); otherwise numbers go digit by digit (\u2460\u2461). Click a number in the output to split it, or a digit to join it to the next");
   wholeBox.checked = true;
   var [supportedOption, supportedBox] = checkbox("Better supported", "Characters that more fonts have, though some are less accurate: W for upside-down M");
   row("Letter forms", LETTER_FORMS);
   row("Maths", MATHS, variants(boldOption, italicOption));
   row("Enclosed", ENCLOSED, variants(negativeOption, wholeOption));
   row("Transform", TRANSFORMS, variants(supportedOption));
-  row("Other", OTHER);
+  var [contractedOption, contractedBox] = checkbox("Contracted", "Contracted (grade 2) Braille, with contractions like \u2839 for th. Click a contraction in the output to write it in letters, or a letter to use a contraction");
+  row("Other", OTHER, variants(contractedOption));
   var FONTS = new Map(MATHS.map((font) => [font.key, font]));
   var SHAPES = new Map(ENCLOSED.map((shape) => [shape.key, shape]));
   var TRANSFORMED = new Set(TRANSFORMS.map(({ key }) => key));
@@ -394,8 +979,35 @@
     negativeBox.disabled = !shape?.negative;
     wholeBox.disabled = !shape || !hasNumbers(style());
     supportedBox.disabled = !TRANSFORMED.has(chosen());
+    contractedBox.disabled = chosen() !== "braille";
   }
   var plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+  var pieces = /* @__PURE__ */ new Map();
+  var pieceDetails = /* @__PURE__ */ new WeakMap();
+  var contractions = { forced: /* @__PURE__ */ new Set(), refused: /* @__PURE__ */ new Set() };
+  function pieceSpan(text, details) {
+    const span = Object.assign(document.createElement("span"), { className: "piece", textContent: text });
+    pieceDetails.set(span, details);
+    if (details.braille !== void 0) {
+      span.classList.add(details.braille ? "joined" : "joinable");
+      span.title = details.braille ? "Click to write in letters" : details.options.length > 1 ? "Click the left or right half to use a contraction starting or ending on that side" : "Click to use a contraction";
+      return span;
+    }
+    const { pieces: lengths, at, left, right } = details;
+    if (lengths[at] > 1) {
+      span.classList.add("joined");
+      span.title = "Click to split into digits";
+    } else if (left || right) {
+      span.classList.add("joinable");
+      span.title = left && right ? "Click the left or right half to join with the digit on that side" : `Click to join with the ${left ? "digit before" : "next digit"}`;
+    }
+    return span;
+  }
+  function clearChoices() {
+    pieces.clear();
+    contractions.forced.clear();
+    contractions.refused.clear();
+  }
   var missingSpan = (text) => Object.assign(document.createElement("span"), { className: "missing", textContent: text });
   var copyText = "";
   function show() {
@@ -404,24 +1016,29 @@
     if (ROTATED.has(chosen())) {
       const lines = transform(box.value, key);
       output.className = chosen();
-      output.replaceChildren(...lines.map((cells) => {
+      output.replaceChildren(...lines.map((cells2) => {
         const column = Object.assign(document.createElement("div"), { className: "column" });
-        column.append(...cells.map(([form, ok]) => ok ? Object.assign(document.createElement("span"), { textContent: form }) : missingSpan(form)));
+        column.append(...cells2.map(([form, ok]) => ok ? Object.assign(document.createElement("span"), { textContent: form }) : missingSpan(form)));
         return column;
       }));
       missing = lines.flat().filter(([, ok]) => !ok).length;
       copyText = rotatedText(lines, key);
     } else {
-      let runs;
+      let runs2;
       if (TRANSFORMED.has(chosen())) {
-        runs = transform(box.value, key).flatMap((cells, i) => [...i > 0 ? [["\n", true]] : [], ...cells]);
-        missing = runs.filter(([, ok]) => !ok).length;
+        runs2 = transform(box.value, key).flatMap((cells2, i) => [...i > 0 ? [["\n", true]] : [], ...cells2]);
+        missing = runs2.filter(([, ok]) => !ok).length;
       } else {
-        runs = convert(box.value, key, { wholeNumbers: wholeBox.checked });
-        missing = runs.filter(([, ok]) => !ok).reduce((n, [text]) => n + [...text].length, 0);
+        runs2 = convert(box.value, key, { wholeNumbers: wholeBox.checked, pieces, braille: { contracted: contractedBox.checked, ...contractions } });
+        missing = runs2.filter(([, ok]) => !ok).reduce((n, [text]) => n + [...text].length, 0);
       }
-      output.className = TRANSFORMED.has(chosen()) ? "flipped" : "";
-      output.replaceChildren(...runs.map(([text, ok]) => ok ? text : missingSpan(text)));
+      output.className = TRANSFORMED.has(chosen()) ? "flipped" : key === "braille" ? "braille" : "";
+      output.replaceChildren(...runs2.map(([text, ok, details]) => details ? pieceSpan(text, details) : ok ? text : missingSpan(text)));
+      if (key === "braille") {
+        for (const node of [...output.childNodes].filter((node2) => node2.nodeType === Node.TEXT_NODE)) {
+          node.replaceWith(...node.textContent.split("\u2800").flatMap((part, i) => i === 0 ? [part] : ["\u2800", document.createElement("wbr"), part]));
+        }
+      }
       output.normalize();
       copyText = output.textContent;
     }
@@ -432,6 +1049,7 @@
   }
   var saveTimer = null;
   box.addEventListener("input", () => {
+    clearChoices();
     show();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
@@ -442,6 +1060,7 @@
     }, 300);
   });
   stylesBox.addEventListener("change", () => {
+    clearChoices();
     updateVariants();
     show();
     try {
@@ -449,8 +1068,41 @@
       localStorage.setItem(MATHS_KEY, JSON.stringify({ bold: boldBox.checked, italic: italicBox.checked }));
       localStorage.setItem(ENCLOSED_KEY, JSON.stringify({ negative: negativeBox.checked, wholeNumbers: wholeBox.checked }));
       localStorage.setItem(TRANSFORM_KEY, JSON.stringify({ supported: supportedBox.checked }));
+      localStorage.setItem(BRAILLE_KEY, JSON.stringify({ contracted: contractedBox.checked }));
     } catch {
     }
+  });
+  output.addEventListener("click", (event) => {
+    const span = event.target.closest?.(".piece");
+    const details = span && pieceDetails.get(span);
+    if (!details) return;
+    const { left: x, width } = span.getBoundingClientRect();
+    const leftHalf = event.clientX < x + width / 2;
+    if (details.braille !== void 0) {
+      const { forced, refused } = contractions;
+      if (details.braille) {
+        refused.add(details.braille);
+        forced.delete(details.braille);
+      } else {
+        const options = [...details.options].sort((a, b) => (leftHalf ? a.start - b.start : b.end - a.end) || b.end - b.start - (a.end - a.start));
+        const { id: id2, start, end } = options[0];
+        for (const other of forced) {
+          const [position, length] = other.split(":").map(Number);
+          if (position < end && start < position + length) forced.delete(other);
+        }
+        forced.add(id2);
+        refused.delete(id2);
+      }
+      show();
+      return;
+    }
+    const { id, pieces: lengths, at, left, right } = details;
+    if (lengths[at] > 1) pieces.set(id, splitPiece(lengths, at));
+    else if (left || right) {
+      const side = left && right ? leftHalf ? "left" : "right" : left ? "left" : "right";
+      pieces.set(id, joinPiece(lengths, at, side));
+    } else return;
+    show();
   });
   var copyButton = document.getElementById("copy");
   copyButton.addEventListener("click", async () => {
@@ -473,6 +1125,7 @@
     negativeBox.checked = negative === true;
     wholeBox.checked = wholeNumbers !== false;
     supportedBox.checked = JSON.parse(localStorage.getItem(TRANSFORM_KEY) ?? "{}").supported === true;
+    contractedBox.checked = JSON.parse(localStorage.getItem(BRAILLE_KEY) ?? "{}").contracted === true;
   } catch {
   }
   (stylesBox.querySelector(`input[type=radio][value="${CSS.escape(saved ?? "")}"]`) ?? stylesBox.querySelector("input")).checked = true;

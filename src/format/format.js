@@ -2,6 +2,7 @@
 
 import { FORMS as STYLE_FORMS, NUMBERS } from "./forms.js";
 import { TRANSFORM_FORMS } from "./transforms.js";
+import { braille, morse } from "./codes.js";
 
 // Plain: each form in the styles (not the transformations) back to its character, and the numbers back to
 // their digits; where a form stands for more than one character (⁻ for - and −, ㉠ for ᄀ and ㄱ), the one
@@ -28,11 +29,14 @@ export const LETTER_FORMS = [
   { key: "smallCapitals", name: "Small capitals", noun: "small capital", needs: /\p{Ll}/u, unit: "lower-case letter" },
 ];
 
-// the other styles: full-width, and plain, which turns the other styles' forms back into ordinary characters
+// the other styles: full-width, Braille (uncontracted Unified English Braille), Morse code, and plain, which turns the other styles' forms back into ordinary characters
 // (so nothing is missing in it)
 export const OTHER = [
   { key: "fullWidth", name: "Full-width", noun: "full-width", ...ALL },
-  { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character" },
+  { key: "braille", name: "Braille", noun: "Braille", ...ALL },
+  { key: "morse", name: "Morse code", noun: "Morse code", ...ALL },
+  { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character",
+    title: "Turn text in the other styles back into ordinary characters (𝐛𝐨𝐥𝐝 → bold, ⑫ → 12), though not transformed text, Braille or Morse code" },
 ];
 
 // the mathematical fonts, and whether each comes in bold and italic (and plain: serif doesn't, being
@@ -107,7 +111,8 @@ for (const { key: font, name, bold: hasBold, italic: hasItalic } of MATHS) {
 // string; and those characters described: a range missing all but one or two as the range "apart from"
 // those ("a–z (apart from d)"), and other runs as ranges ("A–Z, b–d, f or q").
 const BLOCKS = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789"];
-export const gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS[key][ch] === undefined).join("");
+// (Braille and Morse code have all of them)
+export const gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS[key] && FORMS[key][ch] === undefined).join("");
 export function describeGaps(chars) {
   const list = [];
   for (const block of BLOCKS) {
@@ -129,21 +134,35 @@ export function describeGaps(chars) {
 }
 
 // The text in a style, as a list of [text, ok] runs: each character becomes its form in the style, and
-// those that have none stay as they are, in runs with ok false if the style should convert them. With
-// wholeNumbers, a number (a run of digits, not starting with 0) with a form of its own in the style becomes
-// that (12 → ⑫); other numbers go digit by digit (2027 → ②⓪②⑦).
-export function convert(text, key, { wholeNumbers = true } = {}) {
+// those that have none stay as they are, in runs with ok false if the style should convert them.
+// In the styles with numbers of their own (⑫), each number (a run of digits) is split into pieces, each a
+// digit or a number with a form, given by pieces (from the number's id, its position and digits, to the
+// pieces' lengths); and by default, with wholeNumbers, the whole number if it has a form (12 → ⑫), else
+// its digits (2027 → ②⓪②⑦). Each piece is a run of its own, with a third item: { id, digits, pieces, at
+// (the piece's index), left, right (whether a lone digit can join the digit on that side) }.
+export function convert(text, key, { wholeNumbers = true, pieces = new Map(), braille: brailleOptions } = {}) {
+  if (key === "braille") return braille(text, brailleOptions);
+  if (key === "morse") return morse(text);
   const forms = FORMS[key];
-  const numbers = (wholeNumbers && NUMBERS[key]) || {};
+  const numbers = NUMBERS[key] ?? {};
   const { needs } = STYLE[key];
   const runs = [];
   const push = (out, ok) => {
-    if (runs.length > 0 && runs.at(-1)[1] === ok) runs.at(-1)[0] += out;
+    if (runs.length > 0 && runs.at(-1)[1] === ok && runs.at(-1).length === 2) runs.at(-1)[0] += out;
     else runs.push([out, ok]);
   };
-  for (const [part] of text.matchAll(/[0-9]+|[\s\S]/gu)) {
-    if (numbers[part] !== undefined) {
-      push(numbers[part], true);
+  for (const { 0: part, index } of text.matchAll(/[0-9]+|[\s\S]/gu)) {
+    if (/[0-9]/.test(part) && hasNumbers(key)) {
+      const id = `${index}:${part}`;
+      const lengths = pieces.get(id) ?? (wholeNumbers && numbers[part] !== undefined ? [part.length] : [...part].map(() => 1));
+      const joins = (from, to) => from >= 0 && to < part.length && numbers[part.slice(from, to + 1)] !== undefined;
+      let from = 0;
+      for (const [at, length] of lengths.entries()) {
+        const digits = part.slice(from, from + length);
+        const lone = length === 1;
+        runs.push([lone ? forms[digits] : numbers[digits], true, { id, digits: part, pieces: lengths, at, left: lone && joins(from - 1, from), right: lone && joins(from, from + 1) }]);
+        from += length;
+      }
       continue;
     }
     for (const ch of part) {
@@ -152,6 +171,39 @@ export function convert(text, key, { wholeNumbers = true } = {}) {
     }
   }
   return runs;
+}
+
+// The pieces of a number with one split into its digits, or a lone digit joined to the one on its left
+// or right (splitting the piece that one was in).
+export function splitPiece(lengths, at) {
+  return lengths.flatMap((length, i) => (i === at ? Array(length).fill(1) : [length]));
+}
+export function joinPiece(lengths, at, side) {
+  const start = lengths.slice(0, at).reduce((a, b) => a + b, 0); // (the digit's position)
+  const other = side === "left" ? start - 1 : start + 1;
+  const singles = [];
+  let position = 0;
+  for (const length of lengths) {
+    // (split the piece with the other digit in it)
+    if (position <= other && other < position + length) singles.push(...Array(length).fill(1));
+    else singles.push(length);
+    position += length;
+  }
+  // (then join the two digits, now lone pieces)
+  const first = Math.min(start, other);
+  const result = [];
+  position = 0;
+  for (let i = 0; i < singles.length; i++) {
+    if (position === first) {
+      result.push(2);
+      position += 2;
+      i++;
+    } else {
+      result.push(singles[i]);
+      position += singles[i];
+    }
+  }
+  return result;
 }
 
 // A transformation of the text, as a list of lines, each a list of [form, ok] cells, one for each

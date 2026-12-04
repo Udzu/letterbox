@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convert, describeGaps, rotatedText, transform, TRANSFORMS, ENCLOSED, gaps, enclosedKey, hasNumbers, LETTER_FORMS, MATHS, mathsKey, STYLE } from "../src/format/format.js";
+import { convert, describeGaps, joinPiece, splitPiece, rotatedText, transform, TRANSFORMS, ENCLOSED, gaps, enclosedKey, hasNumbers, LETTER_FORMS, MATHS, mathsKey, STYLE } from "../src/format/format.js";
 import { FORMS } from "../src/format/format.js";
 
 test("convert keeps characters without a form as they are, in runs", () => {
@@ -28,9 +28,9 @@ test("the forms are true forms of the letters, across scripts", () => {
 });
 
 test("the mathematical styles", () => {
-  for (const key of Object.keys(STYLE)) assert.ok(FORMS[key], key);
+  for (const key of Object.keys(STYLE)) assert.ok(FORMS[key] || key === "braille" || key === "morse", key);
   for (const { key } of [...LETTER_FORMS, ...MATHS]) assert.ok(STYLE[key] ?? STYLE[mathsKey(key, false, false)], key);
-  assert.equal(Object.keys(STYLE).length, 31);
+  assert.equal(Object.keys(STYLE).length, 33);
   assert.equal(mathsKey("serif", false, false), "serifBold");
   assert.equal(mathsKey("serif", false, true), "serifItalic");
   assert.equal(mathsKey("sans", true, true), "sansBoldItalic");
@@ -46,16 +46,23 @@ test("the mathematical styles", () => {
   assert.deepEqual(convert("ıȷ", "serifItalic"), [["𝚤𝚥", true]]);
 });
 
+// (the runs joined up where they're alike, as numbers' pieces are runs of their own)
+const merged = (runs) => runs.reduce((list, [text, ok]) => {
+  if (list.length > 0 && list.at(-1)[1] === ok) list.at(-1)[0] += text;
+  else list.push([text, ok]);
+  return list;
+}, []);
+
 test("the enclosed styles", () => {
-  assert.deepEqual(convert("Step 12, 2027, 07, 50!", "circled"), [["Ⓢⓣⓔⓟ ⑫, ②⓪②⑦, ⓪⑦, ㊿!", true]]);
-  assert.deepEqual(convert("20", "circled", { wholeNumbers: false }), [["②⓪", true]]);
-  assert.deepEqual(convert("Ab 11", "circledNegative"), [["🅐", true], ["b", false], [" ⓫", true]]);
-  assert.deepEqual(convert("a+b×c", "circled"), [["ⓐ⊕ⓑ⊗ⓒ", true]]);
-  assert.deepEqual(convert("ㄱ가 一 ア", "circled"), [["㉠㉮ ㊀ ㋐", true]]);
-  assert.deepEqual(convert("aA 20 21", "parenthesized"), [["⒜🄐 ⒇ ⑵⑴", true]]);
-  assert.deepEqual(convert("OK 1", "squared"), [["🄾🄺 ", true], ["1", false]]);
-  assert.deepEqual(convert("Dd", "squared"), [["🄳🆥", true]]);
-  assert.deepEqual(convert("SOS?", "squaredNegative"), [["🆂🅾🆂🯄", true]]);
+  assert.deepEqual(merged(convert("Step 12, 2027, 07, 50!", "circled")), [["Ⓢⓣⓔⓟ ⑫, ②⓪②⑦, ⓪⑦, ㊿!", true]]);
+  assert.deepEqual(merged(convert("20", "circled", { wholeNumbers: false })), [["②⓪", true]]);
+  assert.deepEqual(merged(convert("Ab 11", "circledNegative")), [["🅐", true], ["b", false], [" ⓫", true]]);
+  assert.deepEqual(merged(convert("a+b×c", "circled")), [["ⓐ⊕ⓑ⊗ⓒ", true]]);
+  assert.deepEqual(merged(convert("ㄱ가 一 ア", "circled")), [["㉠㉮ ㊀ ㋐", true]]);
+  assert.deepEqual(merged(convert("aA 20 21", "parenthesized")), [["⒜🄐 ⒇ ⑵⑴", true]]);
+  assert.deepEqual(merged(convert("OK 1", "squared")), [["🄾🄺 ", true], ["1", false]]);
+  assert.deepEqual(merged(convert("Dd", "squared")), [["🄳🆥", true]]);
+  assert.deepEqual(merged(convert("SOS?", "squaredNegative")), [["🆂🅾🆂🯄", true]]);
   assert.equal(enclosedKey("parenthesized", true), "parenthesized");
   assert.equal(STYLE.circledNegative.noun, "negative circled");
   assert.deepEqual(ENCLOSED.filter(({ key }) => hasNumbers(key)).map(({ key }) => key), ["circled", "parenthesized"]);
@@ -114,4 +121,60 @@ test("full-width and plain", () => {
   assert.equal(plain("⊖⊛ ¹²"), "-* 12");
   assert.equal(plain("ɐ ʇ ʞ"), "ɐ ʇ ʞ");
   assert.ok(convert("anything ✓", "plain").every(([, ok]) => ok));
+});
+
+// (checked against liblouis's en-ueb-g1 table)
+test("uncontracted Braille", () => {
+  const b = (text) => convert(text, "braille").map(([t, ok]) => (ok ? t : `[${t}]`)).join("").replaceAll("⠀", " ");
+  assert.deepEqual(convert("a b\n c", "braille"), [["⠁⠀⠃\n⠀⠉", true]]);
+  assert.equal(b("The cat sat on the mat."), "⠠⠞⠓⠑ ⠉⠁⠞ ⠎⠁⠞ ⠕⠝ ⠞⠓⠑ ⠍⠁⠞⠲");
+  assert.equal(b("Room 101 has 3a, 3k"), "⠠⠗⠕⠕⠍ ⠼⠁⠚⠁ ⠓⠁⠎ ⠼⠉⠰⠁⠂ ⠼⠉⠅");
+  assert.equal(b("1,234.5 12-15"), "⠼⠁⠂⠃⠉⠙⠲⠑ ⠼⠁⠃⠤⠼⠁⠑");
+  assert.equal(b("HELLO World HELLOs MacDONALD X-RAY CD's"), "⠠⠠⠓⠑⠇⠇⠕ ⠠⠺⠕⠗⠇⠙ ⠠⠠⠓⠑⠇⠇⠕⠠⠄⠎ ⠠⠍⠁⠉⠠⠠⠙⠕⠝⠁⠇⠙ ⠠⠭⠤⠠⠠⠗⠁⠽ ⠠⠠⠉⠙⠄⠎");
+  assert.equal(b("ONE TWO 3 FOUR, five"), "⠠⠠⠠⠕⠝⠑ ⠞⠺⠕ ⠼⠉ ⠋⠕⠥⠗⠂⠠⠄ ⠋⠊⠧⠑");
+  assert.equal(b("a,b a, b a?b ok? (?)"), "⠁⠰⠂⠃ ⠁⠂ ⠃ ⠁⠰⠦⠃ ⠕⠅⠦ ⠐⠣⠰⠦⠐⠜");
+  assert.equal(b('he said "hi," a"b'), "⠓⠑ ⠎⠁⠊⠙ ⠦⠓⠊⠂⠴ ⠁⠠⠶⠃");
+  assert.equal(b("naïve ÉCOLE Æsop x² ½"), "⠝⠁⠘⠒⠊⠧⠑ ⠠⠠⠘⠌⠑⠉⠕⠇⠑ ⠠⠁⠠⠘⠖⠑⠎⠕⠏ ⠭⠰⠔⠼⠃ ⠼⠁⠌⠃");
+  assert.equal(b("ж\nok"), "[ж]\n⠕⠅");
+});
+
+test("Morse code", () => {
+  const m = (text) => convert(text, "morse").map(([t, ok]) => (ok ? t : `[${t}]`)).join("");
+  assert.equal(m("SOS"), "··· −−− ···");
+  assert.equal(m("Hi, 2 u!"), "···· ·· −−··−− / ··−−− / ··− −·−·−−");
+  assert.equal(m("a  b\nc"), "·− / −···\n−·−·");
+  assert.equal(m("Ðð Đđ"), "··−−· ··−−· / ··−·· ··−··");
+  assert.equal(m("ß#"), "[ß] [#]");
+});
+
+test("numbers split and joined by clicking", () => {
+  const text = (runs) => runs.map(([t]) => t).join("");
+  assert.equal(text(convert("212 12", "circled")), "②①② ⑫");
+  assert.equal(text(convert("212", "circled", { pieces: new Map([["0:212", [2, 1]]]) })), "㉑②");
+  assert.equal(text(convert("212", "circled", { pieces: new Map([["0:212", [1, 2]]]) })), "②⑫");
+  const [, , details] = convert("212", "circled")[1];
+  assert.deepEqual(details, { id: "0:212", digits: "212", pieces: [1, 1, 1], at: 1, left: true, right: true });
+  assert.deepEqual(convert("07", "circled").map(([, , d]) => [d.left, d.right]), [[false, false], [false, false]]);
+  assert.deepEqual(splitPiece([2, 1], 0), [1, 1, 1]);
+  assert.deepEqual(joinPiece([2, 1], 1, "left"), [1, 2]);
+  assert.deepEqual(joinPiece([1, 2, 1], 2, "left"), [1, 1, 2]);
+  assert.deepEqual(joinPiece([1, 1, 1], 0, "right"), [2, 1]);
+});
+
+// (checked against liblouis's en-ueb-g2 table, which agrees on 99% of the 25,000 commonest words)
+test("contracted Braille", () => {
+  const b = (text, options = {}) => convert(text, "braille", { braille: { contracted: true, ...options } }).map(([t]) => t).join("").replaceAll("⠀", " ");
+  assert.equal(b("The cat sat on the mat."), "⠠⠮ ⠉⠁⠞ ⠎⠁⠞ ⠕⠝ ⠮ ⠍⠁⠞⠲");
+  assert.equal(b("but b ab about quickly friends"), "⠃ ⠰⠃ ⠰⠁⠃ ⠁⠃ ⠟⠅⠇⠽ ⠋⠗⠎");
+  assert.equal(b("in was. (in) st it's can't"), "⠔ ⠺⠁⠎⠲ ⠐⠣⠔⠐⠜ ⠎⠞ ⠭⠄⠎ ⠉⠄⠞");
+  assert.equal(b("year business effort being been dish discover"), "⠽⠑⠜ ⠃⠥⠎⠊⠰⠎ ⠑⠋⠿⠞ ⠆⠬ ⠃⠑⠢ ⠙⠊⠩ ⠲⠉⠕⠧⠻");
+  assert.equal(b("money someone suggestion shadow THE Th"), "⠍⠐⠕⠽ ⠐⠎⠐⠕ ⠎⠥⠶⠑⠎⠰⠝ ⠩⠁⠙⠪ ⠠⠠⠮ ⠠⠞⠓");
+  // (clicking: refusing ea in react, and choosing th over st in isthmus)
+  assert.equal(b("react"), "⠗⠂⠉⠞");
+  assert.equal(b("react", { refused: new Set(["1:2:⠂"]) }), "⠗⠑⠁⠉⠞");
+  assert.equal(b("isthmus"), "⠊⠌⠓⠍⠥⠎");
+  assert.equal(b("isthmus", { forced: new Set(["2:2:⠹"]) }), "⠊⠎⠹⠍⠥⠎");
+  const runs = convert("isthmus", "braille", { braille: { contracted: true } });
+  assert.deepEqual(runs.map(([t, , d]) => [t, d?.braille === undefined ? "" : d.braille ?? d.options.map((o) => o.id).join()]),
+    [["⠊", ""], ["⠌", "1:2:⠌"], ["⠓", "2:2:⠹"], ["⠍⠥⠎", ""]]);
 });
