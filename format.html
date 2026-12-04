@@ -741,7 +741,14 @@
     { key: "fullWidth", name: "Full-width", noun: "full-width", ...ALL },
     { key: "braille", name: "Braille", noun: "Braille", ...ALL },
     { key: "morse", name: "Morse code", noun: "Morse code", ...ALL },
-    { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character" }
+    {
+      key: "plain",
+      name: "Plain",
+      noun: "plain",
+      needs: /(?!)/u,
+      unit: "character",
+      title: "Turn text in the other styles back into ordinary characters (\u{1D41B}\u{1D428}\u{1D425}\u{1D41D} \u2192 bold, \u246B \u2192 12), though not transformed text, Braille or Morse code"
+    }
   ];
   var MATHS = [
     { key: "serif", name: "Serif", bold: true, italic: true, plain: false },
@@ -918,8 +925,9 @@
     name.textContent = group;
     const choices = document.createElement("span");
     choices.className = "choices";
-    for (const { key, name: label } of styles) {
+    for (const { key, name: label, title } of styles) {
       const option = document.createElement("label");
+      if (title) option.title = title;
       option.append(Object.assign(document.createElement("input"), { type: "radio", name: "style", value: key }), ` ${label}`);
       choices.append(option);
     }

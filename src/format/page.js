@@ -20,8 +20,9 @@ function row(group, styles, ...extras) {
   name.textContent = group;
   const choices = document.createElement("span");
   choices.className = "choices";
-  for (const { key, name: label } of styles) {
+  for (const { key, name: label, title } of styles) {
     const option = document.createElement("label");
+    if (title) option.title = title;
     option.append(Object.assign(document.createElement("input"), { type: "radio", name: "style", value: key }), ` ${label}`);
     choices.append(option);
   }

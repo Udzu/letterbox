@@ -35,7 +35,8 @@ export const OTHER = [
   { key: "fullWidth", name: "Full-width", noun: "full-width", ...ALL },
   { key: "braille", name: "Braille", noun: "Braille", ...ALL },
   { key: "morse", name: "Morse code", noun: "Morse code", ...ALL },
-  { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character" },
+  { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character",
+    title: "Turn text in the other styles back into ordinary characters (𝐛𝐨𝐥𝐝 → bold, ⑫ → 12), though not transformed text, Braille or Morse code" },
 ];
 
 // the mathematical fonts, and whether each comes in bold and italic (and plain: serif doesn't, being
