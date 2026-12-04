@@ -3,7 +3,7 @@
 const FILES = {
   "aatozz.html": "a15435445acc",
   "anagrams.html": "ec58540fb3fb",
-  "automata.html": "0b165308fc7c",
+  "automata.html": "fc04ddb00a91",
   "chrismukkah.html": "6a2be3ed6f6c",
   "classical.html": "d34b1ab4e3b0",
   "countries.html": "c890a4d108c5",
@@ -17,7 +17,7 @@ const FILES = {
   "lingtape.html": "2c54cac12e06",
   "lipograms.html": "c7f3a0248e2c",
   "lsystems.html": "c820282fd53a",
-  "maths.html": "0a2d7f607829",
+  "maths.html": "5026fdb9c668",
   "numbers.html": "196f493bf12d",
   "palindromes.html": "60497c225e1c",
   "pangrams.html": "d96a7a870976",

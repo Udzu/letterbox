@@ -35,11 +35,11 @@
       grid-template-areas: "controls drawing" "attempts drawing";
       grid-template-rows: auto 1fr;
     }
-    #drawing { position: sticky; top: 16px; }
+    .drawing { position: sticky; top: 16px; }
   }
-  #controls { grid-area: controls; }
-  #drawing { grid-area: drawing; }
-  #attempts-section { grid-area: attempts; }
+  .controls { grid-area: controls; }
+  .drawing { grid-area: drawing; }
+  .attempts-section { grid-area: attempts; }
   .intro { margin: 0 0 16px; color: #666; }
   label, .label { color: #444; }
   input { font: inherit; font-size: 1rem; padding: 5px 6px; box-sizing: border-box; min-width: 0; }
@@ -74,8 +74,8 @@
   #equivalents button { border: none; background: none; padding: 0; font: inherit; color: #06c; text-decoration: underline; cursor: pointer; }
   button { font-size: 1rem; cursor: pointer; }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-  #message { margin: 10px 0 0; min-height: 1.3em; font-size: 0.9rem; color: #666; }
-  #message.error { color: #c00; }
+  .message { margin: 10px 0 0; min-height: 1.3em; font-size: 0.9rem; color: #666; }
+  .message.error { color: #c00; }
   #canvas { display: block; margin: 0 auto; max-width: 100%; border: 1px solid #ccc; background: #fff; image-rendering: pixelated; touch-action: manipulation; }
   #row-editor { margin-bottom: 10px; }
   #row-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -90,7 +90,7 @@
   #row-strip span:last-child { border-right: none; }
   #row-strip span.on { background: #000; border-right-color: #555; }
   #row-strip span.middle { box-shadow: inset 0 -4px #e33; }
-  #attempts-header {
+  .attempts-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -98,26 +98,26 @@
     margin: 8px 0 8px;
   }
   h2 { margin: 0; font-size: 1.1rem; }
-  #attempts {
+  .attempts {
     list-style: none;
     margin: 0;
     padding: 0;
     border: 1px solid #999;
     min-height: 6em;
   }
-  #attempts li {
+  .attempts li {
     display: flex;
     gap: 8px;
     align-items: flex-start;
     padding: 6px 8px;
     border-bottom: 1px solid #ddd;
   }
-  #attempts li:last-child { border-bottom: none; }
-  #attempts li:hover { background: #f3f3f3; }
-  #attempts li.current { background: #e8f0fb; }
-  #attempts .text { flex: 1; min-width: 0; cursor: pointer; }
-  #attempts .summary { display: block; color: #777; font-size: 0.85rem; }
-  #attempts .remove {
+  .attempts li:last-child { border-bottom: none; }
+  .attempts li:hover { background: #f3f3f3; }
+  .attempts li.current { background: #e8f0fb; }
+  .attempts .text { flex: 1; min-width: 0; cursor: pointer; }
+  .attempts .summary { display: block; color: #777; font-size: 0.85rem; }
+  .attempts .remove {
     border: none;
     background: none;
     color: #888;
@@ -126,7 +126,63 @@
     padding: 0 4px;
     cursor: pointer;
   }
-  #attempts .remove:hover { color: #d00; }
+  .attempts .remove:hover { color: #d00; }
+  [hidden] { display: none !important; }
+  #tabs { display: flex; gap: 6px; max-width: 1300px; margin: 0 auto 16px; border-bottom: 1px solid #ccd; }
+  .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
+  .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
+  /* 2D */
+  .mono { font-family: ui-monospace, monospace; }
+  #l-rule { width: 9em; }
+  #l-width, #l-height { width: 5em; }
+  #l-grid { border-collapse: separate; border-spacing: 3px; margin: 0 0 10px -3px; }
+  #l-grid th { font-weight: normal; color: #444; font-size: 0.85rem; padding: 0 2px; }
+  #l-grid th[scope="row"] { text-align: left; padding-right: 6px; font-size: 1rem; }
+  #l-grid td { padding: 0; }
+  #l-grid button { display: block; width: 28px; height: 28px; padding: 0; border: 1px solid #999; border-radius: 3px; background: #fff; }
+  #l-grid button:hover { border-color: #000; }
+  #l-grid button[aria-pressed="true"] { background: #000; border-color: #000; }
+  #l-play { min-width: 4.5em; }
+  #l-speed-field { margin: 10px 0 0; }
+  #l-speed { flex: 1; min-width: 0; margin: 0; }
+  #l-speed-label { min-width: 6.5em; color: #444; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  .status { margin: 10px 0; font-size: 0.95rem; color: #333; font-variant-numeric: tabular-nums; }
+  .buttons + .buttons { margin-top: 8px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: #444; }
+  #l-rle { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; font: 0.85rem ui-monospace, monospace; }
+  #l-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
+  #l-toolbar .zoom { display: flex; gap: 4px; align-items: center; }
+  #l-toolbar .zoom button { min-width: 2em; }
+  #l-zoom-level { color: #666; font-size: 0.85rem; min-width: 7em; }
+  #l-toolbar .mode { color: #444; display: flex; gap: 8px; align-items: center; }
+  #l-canvas { display: block; width: 100%; border: 1px solid #ccc; box-sizing: border-box; touch-action: none; }
+  #l-canvas.move { cursor: grab; }
+  #l-canvas.placing { cursor: copy; }
+  #l-board-wrap { position: relative; }
+  #l-placing {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 8px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #9bc;
+    border-radius: 6px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  }
+  #l-placing .turns { display: flex; gap: 4px; }
+  #l-placing .turns button { min-width: 2em; }
+  #l-placing .hint { flex-basis: 100%; margin: 0; }
+  .attempts .thumb { flex: none; width: 36px; height: 36px; border: 1px solid #ccc; align-self: center; cursor: pointer; image-rendering: pixelated; }
+  .attempts li { align-items: center; }
+  .attempts .place { font-size: 0.8rem; padding: 1px 6px; align-self: center; }
+  #l-canvas.draw { cursor: crosshair; }
+  .drawing .hint { margin: 6px 0 0; }
   nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
   nav a, nav b { white-space: nowrap; }
   nav a { color: #06c; }
@@ -136,8 +192,9 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><b>Automata</b>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a></div></nav>
-<main>
-  <section id="controls">
+<div id="tabs" role="tablist" aria-label="Kind of automaton"><button type="button" class="tab" role="tab" data-tab="1d">1D</button><button type="button" class="tab" role="tab" data-tab="2d">2D</button></div>
+<main id="tab-1d" data-tab="1d">
+  <section id="controls" class="controls">
     <p class="intro">Draw elementary cellular automata: rows of cells, each on or off, where every generation sets each cell from itself and its two neighbours in the row above, following the rule.</p>
     <div class="field"><label for="name">Name</label><input id="name" class="wide" type="text" autocomplete="off"></div>
     <div class="field">
@@ -167,28 +224,100 @@
       <button type="button" id="download">Download PNG</button>
       <button type="button" id="download-svg">Download SVG</button>
     </div>
-    <p id="message" aria-live="polite"></p>
+    <p id="message" class="message" aria-live="polite"></p>
   </section>
-  <section id="drawing">
+  <section id="drawing" class="drawing">
     <div id="row-editor" hidden>
       <div id="row-header"><span class="hint">Click or drag to change the start row (the middle cell is marked).</span><button type="button" id="clear-row">Clear row</button></div>
       <div id="row-frame"><div id="row-scroll"><div id="row-strip" role="group" aria-label="Start row"></div></div></div>
     </div>
     <canvas id="canvas" aria-label="Drawing"></canvas>
   </section>
-  <section id="attempts-section">
-    <div id="attempts-header">
+  <section class="attempts-section">
+    <div class="attempts-header">
       <h2>Attempts</h2>
       <span>
         <button type="button" id="examples">Add examples</button>
         <button type="button" id="clear">Clear list</button>
       </span>
     </div>
-    <ul id="attempts"></ul>
+    <ul id="attempts" class="attempts"></ul>
+  </section>
+</main>
+<main id="tab-2d" data-tab="2d" hidden>
+  <section id="l-controls" class="controls">
+    <p class="intro">Run Life-like cellular automata on a grid of cells: each generation, a dead cell is born if its number of live neighbours (of the eight around it) is ticked under Born, and a live cell survives if it's ticked under Survives. Conway's Game of Life is B3/S23.</p>
+    <div class="field"><label for="l-name">Name</label><input id="l-name" class="wide" type="text" autocomplete="off"></div>
+    <div class="field"><label for="l-rule">Rule</label><input id="l-rule" class="mono" type="text" value="B3/S23" autocomplete="off" autocapitalize="off" spellcheck="false"><select id="l-preset" aria-label="Named rules"></select></div>
+    <table id="l-grid">
+      <thead><tr><th></th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr></thead>
+      <tbody><tr data-row="born"><th scope="row">Born</th></tr><tr data-row="survive"><th scope="row">Survives</th></tr></tbody>
+    </table>
+    <div class="field-row">
+      <div class="field"><label for="l-board">Board</label><select id="l-board">
+        <option value="wrap">wrapped</option>
+        <option value="dead">dead edges</option>
+        <option value="unbounded">unbounded</option>
+      </select></div>
+      <div class="field" id="l-size"><input id="l-width" type="number" min="3" max="1000" step="1" value="100" aria-label="Width"><span class="label">×</span><input id="l-height" type="number" min="3" max="1000" step="1" value="100" aria-label="Height"></div>
+    </div>
+    <div class="buttons">
+      <button type="button" id="l-play">Play</button>
+      <button type="button" id="l-step">Step</button>
+      <button type="button" id="l-reset" title="Back to the pattern as last drawn or loaded">Reset</button>
+    </div>
+    <div class="field" id="l-speed-field"><label for="l-speed">Speed</label><input id="l-speed" type="range" min="0" max="19" step="1" value="6" title="Slower ([) or faster (])"><span id="l-speed-label"></span></div>
+    <p id="l-status" class="status" aria-live="off"></p>
+    <div class="buttons">
+      <button type="button" id="l-clear">Clear</button>
+      <button type="button" id="l-random" title="Fill the view (up to 256 × 256 cells) at random">Random</button>
+      <button type="button" id="l-copy">Copy RLE</button>
+      <button type="button" id="l-save">Save</button>
+    </div>
+    <details id="l-paste"><summary>Paste a pattern</summary>
+      <textarea id="l-rle" rows="6" placeholder="LifeWiki RLE format (bo$2bo$3o!) or plaintext (rows of O for alive and . for dead)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <button type="button" id="l-load" title="Replace the board with this pattern">Load</button>
+      <button type="button" id="l-place-pasted" title="Add this pattern to the board, wherever you put it">Place</button>
+    </details>
+    <p id="l-message" class="message" aria-live="polite"></p>
+  </section>
+  <section id="l-drawing" class="drawing">
+    <div id="l-toolbar">
+      <span class="zoom"><button type="button" id="l-zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" id="l-zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" id="l-fit" title="Fit the pattern in view">Fit</button></span>
+      <span id="l-zoom-level"></span>
+      <span class="mode">Drag to <label><input type="radio" name="l-mode" value="draw" checked> draw</label><label><input type="radio" name="l-mode" value="move"> move</label></span>
+    </div>
+    <div id="l-board-wrap">
+      <canvas id="l-canvas" class="draw" aria-label="Board"></canvas>
+      <div id="l-placing" hidden>
+        <span>Placing <b id="l-placing-name"></b></span>
+        <span class="turns">
+          <button type="button" id="l-rotate-left" title="Turn anticlockwise (Shift+R)" aria-label="Turn anticlockwise">↺</button>
+          <button type="button" id="l-rotate-right" title="Turn clockwise (R)" aria-label="Turn clockwise">↻</button>
+          <button type="button" id="l-flip" title="Flip (F)" aria-label="Flip">⇋</button>
+        </span>
+        <button type="button" id="l-place" title="Place it where it's shown">Place</button>
+        <button type="button" id="l-done" title="Esc">Done</button>
+        <span class="hint" id="l-placing-hint"></span>
+      </div>
+    </div>
+    <p class="hint">Scroll or pinch to zoom. Right-drag or use two fingers to move.</p>
+  </section>
+  <section class="attempts-section">
+    <div class="attempts-header">
+      <h2>Attempts</h2>
+      <span>
+        <button type="button" id="l-examples">Add examples</button>
+        <button type="button" id="l-clear-list">Clear list</button>
+      </span>
+    </div>
+    <ul id="l-attempts" class="attempts"></ul>
   </section>
 </main>
 <!-- @inline ../shared/steppers.js -->
 <!-- @inline page.js -->
+<!-- @inline life-page.js -->
+<!-- @inline tabs.js -->
 <footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
 </body>
 </html>
