@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CATEGORIES, nav, navFiles } from "../scripts/nav.mjs";
+import { CATEGORIES, FOOTER, nav, navFiles, withFooter } from "../scripts/nav.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -22,6 +22,12 @@ test("the nav has the categories, bolds the current page, and lists the current 
 
 test("every page's nav is the generated one (run node scripts/nav.mjs)", async () => {
   for (const [file, page] of await navFiles(root)) assert.equal(read(file).match(/<nav>.*?<\/nav>/s)[0], nav(page), file);
+});
+
+test("every page ends with the footer", async () => {
+  for (const [file] of await navFiles(root)) assert.equal(read(file).match(/<footer\b.*?<\/footer>\s*<\/body>/s)?.[0].split(/\s*<\/body>/)[0], FOOTER, file);
+  assert.equal(withFooter("<body>x</body>"), `<body>x${FOOTER}\n</body>`);
+  assert.equal(withFooter(`<body>x${FOOTER.replace("AI", "A")}\n</body>`), `<body>x${FOOTER}\n</body>`);
 });
 
 test("each category's index has a box for each of its pages, and the main index lists them all", () => {
