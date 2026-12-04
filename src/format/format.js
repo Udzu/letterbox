@@ -2,6 +2,7 @@
 
 import { FORMS as STYLE_FORMS, NUMBERS } from "./forms.js";
 import { TRANSFORM_FORMS } from "./transforms.js";
+import { braille, morse } from "./codes.js";
 
 // Plain: each form in the styles (not the transformations) back to its character, and the numbers back to
 // their digits; where a form stands for more than one character (⁻ for - and −, ㉠ for ᄀ and ㄱ), the one
@@ -28,10 +29,12 @@ export const LETTER_FORMS = [
   { key: "smallCapitals", name: "Small capitals", noun: "small capital", needs: /\p{Ll}/u, unit: "lower-case letter" },
 ];
 
-// the other styles: full-width, and plain, which turns the other styles' forms back into ordinary characters
+// the other styles: full-width, Braille (uncontracted Unified English Braille), Morse code, and plain, which turns the other styles' forms back into ordinary characters
 // (so nothing is missing in it)
 export const OTHER = [
   { key: "fullWidth", name: "Full-width", noun: "full-width", ...ALL },
+  { key: "braille", name: "Braille", noun: "Braille", ...ALL },
+  { key: "morse", name: "Morse code", noun: "Morse code", ...ALL },
   { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character" },
 ];
 
@@ -107,7 +110,8 @@ for (const { key: font, name, bold: hasBold, italic: hasItalic } of MATHS) {
 // string; and those characters described: a range missing all but one or two as the range "apart from"
 // those ("a–z (apart from d)"), and other runs as ranges ("A–Z, b–d, f or q").
 const BLOCKS = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789"];
-export const gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS[key][ch] === undefined).join("");
+// (Braille and Morse code have all of them)
+export const gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS[key] && FORMS[key][ch] === undefined).join("");
 export function describeGaps(chars) {
   const list = [];
   for (const block of BLOCKS) {
@@ -133,6 +137,8 @@ export function describeGaps(chars) {
 // wholeNumbers, a number (a run of digits, not starting with 0) with a form of its own in the style becomes
 // that (12 → ⑫); other numbers go digit by digit (2027 → ②⓪②⑦).
 export function convert(text, key, { wholeNumbers = true } = {}) {
+  if (key === "braille") return braille(text);
+  if (key === "morse") return morse(text);
   const forms = FORMS[key];
   const numbers = (wholeNumbers && NUMBERS[key]) || {};
   const { needs } = STYLE[key];

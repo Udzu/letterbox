@@ -106,8 +106,14 @@ function show() {
       runs = convert(box.value, key, { wholeNumbers: wholeBox.checked });
       missing = runs.filter(([, ok]) => !ok).reduce((n, [text]) => n + [...text].length, 0);
     }
-    output.className = TRANSFORMED.has(chosen()) ? "flipped" : "";
+    output.className = TRANSFORMED.has(chosen()) ? "flipped" : key === "braille" ? "braille" : "";
     output.replaceChildren(...runs.map(([text, ok]) => (ok ? text : missingSpan(text))));
+    // (Braille's blank cells aren't spaces, so lines can break after them, as between words)
+    if (key === "braille") {
+      for (const node of [...output.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE)) {
+        node.replaceWith(...node.textContent.split("⠀").flatMap((part, i) => (i === 0 ? [part] : ["⠀", document.createElement("wbr"), part])));
+      }
+    }
     output.normalize();
     copyText = output.textContent;
   }

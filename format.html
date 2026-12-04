@@ -51,6 +51,7 @@
   /* transformed text, unwrapped (wrapping would put the pieces of a line in the wrong order): upside down
      and mirrored, right-aligned; rotated, a column for each line, a character to a row, with each line
      starting at the bottom left (rotated left) or the top right (rotated right) */
+  #output.braille { font-size: 1.6rem; line-height: 1.4; }
   #output.flipped { white-space: pre; overflow-x: auto; text-align: right; }
   #output.rotatedLeft, #output.rotatedRight { display: flex; gap: 0.4em; overflow-x: auto; white-space: pre; }
   #output.rotatedLeft { align-items: flex-end; }
@@ -95,7 +96,7 @@
     <div id="info"></div>
     <button id="copy" title="Copy the formatted text">Copy</button>
   </div>
-  <p class="note">Each character becomes its form in the style, where Unicode has one. Those without one stay as they are, highlighted if the style should have converted them: small capitals, as in print, leave capitals, digits and punctuation as they are, the maths and enclosed styles leave punctuation, and superscript, subscript and the transformations highlight anything without a form. The checkboxes apply to the styles that have them. The transformations change the layout too, and copy rotated text one character to a line. Many fonts lack the newer forms, so some may show as boxes.</p>
+  <p class="note">Each character becomes its form in the style, where Unicode has one. Those without one stay as they are, highlighted if the style should have converted them: small capitals, as in print, leave capitals, digits and punctuation as they are, the maths and enclosed styles leave punctuation, and superscript, subscript and the transformations highlight anything without a form. The checkboxes apply to the styles that have them. The transformations change the layout too, and copy rotated text one character to a line. Braille is uncontracted Unified English Braille; Morse code has a space between letters and a / between words. Many fonts lack the newer forms, so some may show as boxes.</p>
 </main>
 <script>
 (() => {
@@ -186,6 +187,222 @@
     ...Object.fromEntries(Object.entries(supported).map(([key, forms]) => [`${key}Supported`, forms]))
   };
 
+  // src/format/braille.js
+  var BRAILLE = { "!": "\u2816", '"': "\u2820\u2836", "#": "\u2838\u2839", "$": "\u2808\u280E", "%": "\u2828\u2834", "&": "\u2808\u282F", "'": "\u2804", "(": "\u2810\u2823", ")": "\u2810\u281C", "*": "\u2810\u2814", "+": "\u2810\u2816", ",": "\u2802", "-": "\u2824", ".": "\u2832", "/": "\u2838\u280C", ":": "\u2812", ";": "\u2806", "<": "\u2808\u2823", "=": "\u2810\u2836", ">": "\u2808\u281C", "?": "\u2830\u2826", "@": "\u2808\u2801", "[": "\u2828\u2823", "\\": "\u2838\u2821", "]": "\u2828\u281C", "^": "\u2808\u2822", "_": "\u2828\u2824", "`": "\u2828\u2821", "{": "\u2838\u2823", "|": "\u2838\u2833", "}": "\u2838\u281C", "~": "\u2808\u2814", "\xA1": "\u2818\u2830\u2816", "\xA2": "\u2808\u2809", "\xA3": "\u2808\u2807", "\xA4": "\u282B", "\xA5": "\u2808\u283D", "\xA6": "\u2828\u2833", "\xA7": "\u2818\u280E", "\xA8": "\u2818\u2812", "\xA9": "\u2818\u2809", "\xAB": "\u2838\u2826", "\xAC": "\u2808\u2839", "\xAE": "\u2818\u2817", "\xAF": "\u2808\u2824", "\xB0": "\u2818\u281A", "\xB1": "\u2838\u2816", "\xB2": "\u2830\u2814\u283C\u2803", "\xB3": "\u2830\u2814\u283C\u2809", "\xB4": "\u2818\u280C", "\xB5": "\u2828\u280D", "\xB6": "\u2818\u280F", "\xB7": "\u2808\u2821", "\xB8": "\u2818\u282F", "\xBB": "\u2838\u2834", "\xBC": "\u283C\u2801\u280C\u2819", "\xBD": "\u283C\u2801\u280C\u2803", "\xBE": "\u283C\u2809\u280C\u2819", "\xBF": "\u2818\u2830\u2826", "\xD7": "\u2810\u2826", "\xDF": "\u2828\u282E", "\xE0": "\u2818\u2821\u2801", "\xE1": "\u2818\u280C\u2801", "\xE2": "\u2818\u2829\u2801", "\xE3": "\u2818\u283B\u2801", "\xE4": "\u2818\u2812\u2801", "\xE5": "\u2818\u282B\u2801", "\xE6": "\u2801\u2818\u2816\u2811", "\xE7": "\u2818\u282F\u2809", "\xE8": "\u2818\u2821\u2811", "\xE9": "\u2818\u280C\u2811", "\xEA": "\u2818\u2829\u2811", "\xEB": "\u2818\u2812\u2811", "\xEC": "\u2818\u2821\u280A", "\xED": "\u2818\u280C\u280A", "\xEE": "\u2818\u2829\u280A", "\xEF": "\u2818\u2812\u280A", "\xF0": "\u283C\u282B", "\xF1": "\u2818\u283B\u281D", "\xF2": "\u2818\u2821\u2815", "\xF3": "\u2818\u280C\u2815", "\xF4": "\u2818\u2829\u2815", "\xF5": "\u2818\u283B\u2815", "\xF6": "\u2818\u2812\u2815", "\xF7": "\u2810\u280C", "\xF8": "\u2808\u2821\u2815", "\xF9": "\u2818\u2821\u2825", "\xFA": "\u2818\u280C\u2825", "\xFB": "\u2818\u2829\u2825", "\xFC": "\u2818\u2812\u2825", "\xFD": "\u2818\u280C\u283D", "\xFE": "\u283C\u282E", "\xFF": "\u2818\u2812\u283D", "\u0101": "\u2808\u2824\u2801", "\u0103": "\u2808\u282C\u2801", "\u0107": "\u2818\u280C\u2809", "\u0109": "\u2818\u2829\u2809", "\u010D": "\u2818\u282C\u2809", "\u010F": "\u2818\u282C\u2819", "\u0111": "\u2808\u2812\u2819", "\u0113": "\u2808\u2824\u2811", "\u0115": "\u2808\u282C\u2811", "\u011B": "\u2818\u282C\u2811", "\u011D": "\u2818\u2829\u281B", "\u011F": "\u2808\u282C\u281B", "\u0123": "\u2818\u282F\u281B", "\u0125": "\u2818\u2829\u2813", "\u0127": "\u2808\u2812\u2813", "\u0129": "\u2818\u283B\u280A", "\u012B": "\u2808\u2824\u280A", "\u012D": "\u2808\u282C\u280A", "\u0133": "\u280A\u2818\u2816\u281A", "\u0135": "\u2818\u2829\u281A", "\u0137": "\u2818\u282F\u2805", "\u013A": "\u2818\u280C\u2807", "\u013C": "\u2818\u282F\u2807", "\u013E": "\u2818\u282C\u2807", "\u0142": "\u2808\u2821\u2807", "\u0144": "\u2818\u280C\u281D", "\u0146": "\u2818\u282F\u281D", "\u0148": "\u2818\u282C\u281D", "\u014B": "\u2818\u281D", "\u014D": "\u2808\u2824\u2815", "\u014F": "\u2808\u282C\u2815", "\u0153": "\u2815\u2818\u2816\u2811", "\u0155": "\u2818\u280C\u2817", "\u0157": "\u2818\u282F\u2817", "\u0159": "\u2818\u282C\u2817", "\u015B": "\u2818\u280C\u280E", "\u015D": "\u2818\u2829\u280E", "\u015F": "\u2818\u282F\u280E", "\u0161": "\u2818\u282C\u280E", "\u0163": "\u2818\u282F\u281E", "\u0165": "\u2818\u282C\u281E", "\u0167": "\u2808\u2812\u281E", "\u0169": "\u2818\u283B\u2825", "\u016B": "\u2808\u2824\u2825", "\u016D": "\u2808\u282C\u2825", "\u016F": "\u2818\u282B\u2825", "\u0175": "\u2818\u2829\u283A", "\u0177": "\u2818\u2829\u283D", "\u017A": "\u2818\u280C\u2835", "\u017E": "\u2818\u282C\u2835", "\u0180": "\u2808\u2812\u2803", "\u01B6": "\u2808\u2812\u2835", "\u01BF": "\u283C\u283A", "\u01CE": "\u2818\u282C\u2801", "\u01D0": "\u2818\u282C\u280A", "\u01D2": "\u2818\u282C\u2815", "\u01D4": "\u2818\u282C\u2825", "\u01DD": "\u2838\u2822", "\u01E5": "\u2808\u2812\u281B", "\u01E7": "\u2818\u282C\u281B", "\u01E9": "\u2818\u282C\u2805", "\u01F0": "\u2818\u282C\u281A", "\u01F5": "\u2818\u280C\u281B", "\u01F9": "\u2818\u2821\u281D", "\u021D": "\u283C\u283D", "\u021F": "\u2818\u282C\u2813", "\u0229": "\u2818\u282F\u2811", "\u0233": "\u2808\u2824\u283D", "\u023C": "\u2808\u2821\u2809", "\u0247": "\u2808\u2821\u2811", "\u0249": "\u2808\u2812\u281A", "\u024D": "\u2808\u2812\u2817", "\u024F": "\u2808\u2812\u283D", "\u03B1": "\u2828\u2801", "\u03B2": "\u2828\u2803", "\u03B3": "\u2828\u281B", "\u03B4": "\u2828\u2819", "\u03B5": "\u2828\u2811", "\u03B6": "\u2828\u2835", "\u03B7": "\u2828\u2831", "\u03B8": "\u2828\u2839", "\u03B9": "\u2828\u280A", "\u03BA": "\u2828\u2805", "\u03BB": "\u2828\u2807", "\u03BC": "\u2828\u280D", "\u03BD": "\u2828\u281D", "\u03BE": "\u2828\u282D", "\u03BF": "\u2828\u2815", "\u03C0": "\u2828\u280F", "\u03C1": "\u2828\u2817", "\u03C2": "\u2828\u280E", "\u03C3": "\u2828\u280E", "\u03C4": "\u2828\u281E", "\u03C5": "\u2828\u2825", "\u03C6": "\u2828\u280B", "\u03C7": "\u2828\u282F", "\u03C8": "\u2828\u283D", "\u03C9": "\u2828\u283A", "\u2010": "\u2824", "\u2011": "\u2824", "\u2013": "\u2820\u2824", "\u2014": "\u2820\u2824", "\u2015": "\u2810\u2820\u2824", "\u2018": "\u2820\u2826", "\u2019": "\u2820\u2834", "\u201C": "\u2826", "\u201D": "\u2834", "\u2020": "\u2808\u2820\u2839", "\u2021": "\u2808\u2820\u283B", "\u2022": "\u2838\u2832", "\u2026": "\u2832\u2832\u2832", "\u2032": "\u2836", "\u2033": "\u2836\u2836", "\u20A3": "\u2808\u280B", "\u20A6": "\u2808\u281D", "\u20AC": "\u2808\u2811", "\u2122": "\u2818\u281E", "\u2150": "\u283C\u2801\u280C\u281B", "\u2151": "\u283C\u2801\u280C\u280A", "\u2152": "\u283C\u2801\u280C\u2801\u281A", "\u2153": "\u283C\u2801\u280C\u2809", "\u2154": "\u283C\u2803\u280C\u2809", "\u2155": "\u283C\u2801\u280C\u2811", "\u2156": "\u283C\u2803\u280C\u2811", "\u2157": "\u283C\u2809\u280C\u2811", "\u2158": "\u283C\u2819\u280C\u2811", "\u2159": "\u283C\u2801\u280C\u280B", "\u215A": "\u283C\u2811\u280C\u280B", "\u215B": "\u283C\u2801\u280C\u2813", "\u215C": "\u283C\u2809\u280C\u2813", "\u215D": "\u283C\u2811\u280C\u2813", "\u215E": "\u283C\u281B\u280C\u2813", "\u2189": "\u283C\u281A\u280C\u2809", "\u2190": "\u2830\u2833\u282A", "\u2191": "\u2830\u2833\u282C", "\u2192": "\u2830\u2833\u2815", "\u2193": "\u2830\u2833\u2829", "\u2196": "\u2830\u2833\u2831", "\u2197": "\u2830\u2833\u280E", "\u2198": "\u2830\u2833\u2823", "\u2199": "\u2830\u2833\u281C", "\u21A6": "\u2830\u2833\u2833", "\u21B2": "\u2830\u2833\u2832", "\u21B3": "\u2830\u2833\u2834", "\u21B5": "\u2830\u2833\u2832\u2829", "\u21C0": "\u2830\u2833\u2808\u2817", "\u21C1": "\u2830\u2833\u2820\u2817", "\u21CC": "\u2818\u2838\u2836", "\u21D0": "\u2830\u2833\u2836\u282A", "\u21D1": "\u2830\u2833\u2836\u282C", "\u21D2": "\u2830\u2833\u2836\u2815", "\u21D3": "\u2830\u2833\u2836\u2829", "\u2200": "\u2818\u2801", "\u2202": "\u2808\u2819", "\u2203": "\u2818\u2822", "\u2204": "\u2818\u2822\u2808\u2831", "\u2205": "\u2808\u281A", "\u2206": "\u2820\u2828\u2819", "\u2207": "\u2818\u2819", "\u2208": "\u2818\u2811", "\u2209": "\u2818\u2811\u2808\u2831", "\u220B": "\u2808\u2818\u2811", "\u220C": "\u2808\u2818\u2811\u2808\u2831", "\u220F": "\u2820\u2828\u280F", "\u2211": "\u2820\u2828\u280E", "\u2212": "\u2810\u2824", "\u2213": "\u2838\u2824", "\u2216": "\u2838\u2821", "\u2217": "\u2810\u2814", "\u2218": "\u2810\u2834", "\u221A": "\u2810\u2829", "\u221D": "\u2838\u2810\u2836", "\u221E": "\u283C\u283F", "\u2220": "\u2838\u282A", "\u2221": "\u2828\u2838\u282A", "\u2223": "\u2838\u2833", "\u2224": "\u2838\u2833\u2808\u2831", "\u2225": "\u283C\u2807", "\u2226": "\u283C\u2807\u2808\u2831", "\u2227": "\u2808\u2826", "\u2228": "\u2808\u2816", "\u2229": "\u2828\u2826", "\u222A": "\u2828\u2816", "\u222B": "\u282E", "\u222E": "\u2808\u282E", "\u2234": "\u2820\u2821", "\u2235": "\u2808\u280C", "\u2236": "\u2812", "\u2237": "\u2812\u2812", "\u223C": "\u2808\u2814", "\u2241": "\u2808\u2814\u2808\u2831", "\u2243": "\u2838\u2814", "\u2244": "\u2838\u2814\u2808\u2831", "\u2245": "\u2810\u2838\u2814", "\u2247": "\u2810\u2838\u2814\u2808\u2831", "\u2248": "\u2818\u2814", "\u2249": "\u2818\u2814\u2808\u2831", "\u224F": "\u2818\u2810\u2836", "\u2251": "\u2828\u2810\u2836", "\u2260": "\u2810\u2836\u2808\u2831", "\u2261": "\u2838\u283F", "\u2262": "\u2838\u283F\u2808\u2831", "\u2264": "\u2838\u2808\u2823", "\u2265": "\u2838\u2808\u281C", "\u226A": "\u2828\u2808\u2823", "\u226B": "\u2828\u2808\u281C", "\u226E": "\u2808\u2823\u2808\u2831", "\u226F": "\u2808\u281C\u2808\u2831", "\u2270": "\u2838\u2808\u2823\u2808\u2831", "\u2271": "\u2838\u2808\u281C\u2808\u2831", "\u2282": "\u2818\u2823", "\u2283": "\u2818\u281C", "\u2284": "\u2818\u2823\u2808\u2831", "\u2285": "\u2818\u281C\u2808\u2831", "\u2286": "\u2838\u2818\u2823", "\u2287": "\u2838\u2818\u281C", "\u2288": "\u2838\u2818\u2823\u2808\u2831", "\u2289": "\u2838\u2818\u281C\u2808\u2831", "\u228A": "\u2828\u2818\u2823", "\u228B": "\u2828\u2818\u281C", "\u22A2": "\u2838\u2812", "\u22A3": "\u2808\u2838\u2812", "\u22A5": "\u283C\u2824", "\u22A6": "\u2838\u2812", "\u22A8": "\u2818\u2838\u2812", "\u22AC": "\u2838\u2812\u2808\u2831", "\u22AD": "\u2818\u2838\u2812\u2808\u2831", "\u22B2": "\u2808\u2838\u2823", "\u22B3": "\u2808\u2838\u281C", "\u22B4": "\u2838\u2838\u2823", "\u22B5": "\u2838\u2838\u281C", "\u22BE": "\u283C\u2838\u282A", "\u22C5": "\u2810\u2832", "\u22EA": "\u2808\u2838\u2823\u2808\u2831", "\u22EB": "\u2808\u2838\u281C\u2808\u2831", "\u22EC": "\u2838\u2838\u2823\u2808\u2831", "\u22ED": "\u2838\u2838\u281C\u2808\u2831" };
+  var CAPITALS = { "\xC6": "\u2820\u2801\u2820\u2818\u2816\u2811", "\u0132": "\u2820\u280A\u2820\u2818\u2816\u281A", "\u0152": "\u2820\u2815\u2820\u2818\u2816\u2811" };
+
+  // src/format/codes.js
+  var LETTERS = Object.fromEntries([..."abcdefghijklmnopqrstuvwxyz"].map((ch, i) => [ch, "\u2801\u2803\u2809\u2819\u2811\u280B\u281B\u2813\u280A\u281A\u2805\u2807\u280D\u281D\u2815\u280F\u281F\u2817\u280E\u281E\u2825\u2827\u283A\u282D\u283D\u2835"[i]]));
+  var DIGITS = "\u281A\u2801\u2803\u2809\u2819\u2811\u280B\u281B\u2813\u280A";
+  var NUMBER = "\u283C";
+  var BLANK = "\u2800";
+  var CAPITAL = "\u2820";
+  var CAPITAL_WORD = "\u2820\u2820";
+  var CAPITAL_PASSAGE = "\u2820\u2820\u2820";
+  var CAPITAL_END = "\u2820\u2804";
+  var GRADE_1 = "\u2830";
+  var QUESTION = "\u2826";
+  var LOWER_SIGNS = /* @__PURE__ */ new Set([",", ";", ":", "!"]);
+  var isLetter = (ch) => /\p{L}/u.test(ch);
+  var isUpper = (ch) => /\p{Lu}/u.test(ch);
+  var letterCells = (ch) => LETTERS[ch] ?? (isLetter(ch) ? BRAILLE[ch] : void 0);
+  function runs() {
+    const list = [];
+    const push = (text, ok) => {
+      if (text === "") return;
+      if (list.length > 0 && list.at(-1)[1] === ok) list.at(-1)[0] += text;
+      else list.push([text, ok]);
+    };
+    return { list, push };
+  }
+  function braille(text) {
+    const { list, push } = runs();
+    const normalized = text.normalize("NFC");
+    const all = [...normalized];
+    const tokens = normalized.split(/(\s+)/u);
+    const words = tokens.map((token, i) => ({ i, chars: [...token] })).filter(({ chars }) => chars.some(isLetter));
+    const capitalWord = ({ chars }) => !chars.some((ch) => isLetter(ch) && !isUpper(ch));
+    const passage = /* @__PURE__ */ new Map();
+    for (let start = 0; start < words.length; ) {
+      let end = start;
+      while (end < words.length && capitalWord(words[end])) end++;
+      if (end - start >= 3) {
+        for (let w = start; w < end; w++) passage.set(words[w].i, w === start ? "first" : w === end - 1 ? "last" : "");
+      }
+      start = Math.max(end, start + 1);
+    }
+    let offset = 0;
+    for (const [t, token] of tokens.entries()) {
+      const chars = [...token];
+      offset += t > 0 ? [...tokens[t - 1]].length : 0;
+      if (t % 2 === 1 || token === "") {
+        push(token.replace(/[^\S\n]/gu, BLANK), true);
+        continue;
+      }
+      const inPassage = passage.has(t);
+      if (passage.get(t) === "first") push(CAPITAL_PASSAGE, true);
+      let numeric = false;
+      for (const [i, ch] of chars.entries()) {
+        const at = offset + i;
+        const before = chars[i - 1] ?? "";
+        const after = chars[i + 1] ?? "";
+        if (/[0-9]/.test(ch)) {
+          push((numeric ? "" : NUMBER) + DIGITS[ch], true);
+          numeric = true;
+        } else if (numeric && (ch === "." || ch === ",")) {
+          push(BRAILLE[ch], true);
+        } else if (isLetter(ch)) {
+          const lower = ch.toLowerCase();
+          const cells = letterCells(lower.length === 1 ? lower : ch);
+          if (cells === void 0) {
+            push(ch, false);
+            numeric = false;
+            continue;
+          }
+          let prefix = numeric && !isUpper(ch) && "\u2801\u2803\u2809\u2819\u2811\u280B\u281B\u2813\u280A\u281A".includes(cells[0]) ? GRADE_1 : "";
+          let suffix = "";
+          let body = cells;
+          if (isUpper(ch) && !inPassage) {
+            let first = i;
+            while (first > 0 && isUpper(chars[first - 1])) first--;
+            let last = i;
+            while (last + 1 < chars.length && isUpper(chars[last + 1])) last++;
+            if (first === last) body = CAPITALS[ch] ?? CAPITAL + cells;
+            else if (i === first) prefix += CAPITAL_WORD;
+            if (first !== last && i === last && isLetter(after) && !isUpper(after)) suffix = CAPITAL_END;
+          }
+          push(prefix + body + suffix, true);
+          numeric = false;
+        } else {
+          numeric = false;
+          const starts = before === "" || /[([{“‘]/u.test(before);
+          if (ch === "\u2019" && isLetter(before) && isLetter(after)) push(BRAILLE["'"], true);
+          else if (ch === "?") push(starts || isLetter(after) ? GRADE_1 + QUESTION : QUESTION, true);
+          else if (ch === '"') {
+            const [previous, next] = [all[at - 1] ?? "", all[at + 1] ?? ""];
+            const opening = (previous === "" || /\s/u.test(previous)) && next !== "";
+            const closing = (next === "" || /\s/u.test(next)) && previous !== "";
+            push(opening && !closing ? "\u2826" : closing && !opening ? "\u2834" : BRAILLE[ch], true);
+          } else if (LOWER_SIGNS.has(ch) && isLetter(before) && isLetter(after)) push(GRADE_1 + BRAILLE[ch], true);
+          else if (BRAILLE[ch] !== void 0) push(BRAILLE[ch], true);
+          else push(ch, false);
+        }
+      }
+      if (passage.get(t) === "last") push(CAPITAL_END, true);
+    }
+    return list;
+  }
+  var DOT = "\xB7";
+  var DASH = "\u2212";
+  var MORSE = {
+    A: ".-",
+    B: "-...",
+    C: "-.-.",
+    D: "-..",
+    E: ".",
+    F: "..-.",
+    G: "--.",
+    H: "....",
+    I: "..",
+    J: ".---",
+    K: "-.-",
+    L: ".-..",
+    M: "--",
+    N: "-.",
+    O: "---",
+    P: ".--.",
+    Q: "--.-",
+    R: ".-.",
+    S: "...",
+    T: "-",
+    U: "..-",
+    V: "...-",
+    W: ".--",
+    X: "-..-",
+    Y: "-.--",
+    Z: "--..",
+    0: "-----",
+    1: ".----",
+    2: "..---",
+    3: "...--",
+    4: "....-",
+    5: ".....",
+    6: "-....",
+    7: "--...",
+    8: "---..",
+    9: "----.",
+    ".": ".-.-.-",
+    ",": "--..--",
+    ":": "---...",
+    "?": "..--..",
+    "'": ".----.",
+    "\u2019": ".----.",
+    "-": "-....-",
+    "/": "-..-.",
+    "(": "-.--.",
+    ")": "-.--.-",
+    '"': ".-..-.",
+    "\u201C": ".-..-.",
+    "\u201D": ".-..-.",
+    "=": "-...-",
+    "+": ".-.-.",
+    "\xD7": "-..-",
+    "@": ".--.-.",
+    "!": "-.-.--",
+    "&": ".-...",
+    ";": "-.-.-.",
+    _: "..--.-",
+    $: "...-..-",
+    \u00C0: ".--.-",
+    \u00C5: ".--.-",
+    \u00C4: ".-.-",
+    \u00C6: ".-.-",
+    \u0104: ".-.-",
+    \u0106: "-.-..",
+    \u0108: "-.-..",
+    \u00C7: "-.-..",
+    \u0110: "..-..",
+    \u00C9: "..-..",
+    \u0118: "..-..",
+    \u00D0: "..--.",
+    \u00C8: ".-..-",
+    \u0141: ".-..-",
+    \u011C: "--.-.",
+    \u0124: "----",
+    \u0160: "----",
+    \u0134: ".---.",
+    \u0143: "--.--",
+    \u00D1: "--.--",
+    \u00D3: "---.",
+    \u00D6: "---.",
+    \u00D8: "---.",
+    \u015A: "...-...",
+    \u015C: "...-.",
+    \u00DE: ".--..",
+    \u00DC: "..--",
+    \u016C: "..--",
+    \u0179: "--..-.",
+    \u017B: "--..-"
+  };
+  var MORSE_CODES = Object.fromEntries(Object.entries(MORSE).map(([ch, code]) => [ch, code.replaceAll(".", DOT).replaceAll("-", DASH)]));
+  function morse(text) {
+    const { list, push } = runs();
+    const tokens = text.normalize("NFC").split(/(\s+)/u);
+    for (const [t, token] of tokens.entries()) {
+      if (t % 2 === 1) {
+        const between = tokens[t - 1] !== "" && tokens[t + 1] !== "";
+        push(token.includes("\n") ? token.replace(/[^\n]/g, "") : between ? " / " : token, true);
+        continue;
+      }
+      for (const [i, ch] of [...token].entries()) {
+        if (i > 0) push(" ", true);
+        const code = MORSE_CODES[ch.toUpperCase()];
+        push(code ?? ch, code !== void 0);
+      }
+    }
+    return list;
+  }
+
   // src/format/format.js
   var typed = (ch) => ch < "\x80" ? 0 : ch >= "\u3131" && ch <= "\u318E" ? 1 : 2;
   var PLAIN = {};
@@ -205,6 +422,8 @@
   ];
   var OTHER = [
     { key: "fullWidth", name: "Full-width", noun: "full-width", ...ALL },
+    { key: "braille", name: "Braille", noun: "Braille", ...ALL },
+    { key: "morse", name: "Morse code", noun: "Morse code", ...ALL },
     { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character" }
   ];
   var MATHS = [
@@ -257,7 +476,7 @@
     }
   }
   var BLOCKS = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789"];
-  var gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS2[key][ch] === void 0).join("");
+  var gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS2[key] && FORMS2[key][ch] === void 0).join("");
   function describeGaps(chars) {
     const list = [];
     for (const block of BLOCKS) {
@@ -278,13 +497,15 @@
     return list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
   }
   function convert(text, key, { wholeNumbers = true } = {}) {
+    if (key === "braille") return braille(text);
+    if (key === "morse") return morse(text);
     const forms = FORMS2[key];
     const numbers = wholeNumbers && NUMBERS[key] || {};
     const { needs } = STYLE[key];
-    const runs = [];
+    const runs2 = [];
     const push = (out, ok) => {
-      if (runs.length > 0 && runs.at(-1)[1] === ok) runs.at(-1)[0] += out;
-      else runs.push([out, ok]);
+      if (runs2.length > 0 && runs2.at(-1)[1] === ok) runs2.at(-1)[0] += out;
+      else runs2.push([out, ok]);
     };
     for (const [part] of text.matchAll(/[0-9]+|[\s\S]/gu)) {
       if (numbers[part] !== void 0) {
@@ -296,7 +517,7 @@
         push(form ?? ch, form !== void 0 || !needs.test(ch));
       }
     }
-    return runs;
+    return runs2;
   }
   var graphemes2 = new Intl.Segmenter("en", { granularity: "grapheme" });
   function transform(text, key) {
@@ -412,16 +633,21 @@
       missing = lines.flat().filter(([, ok]) => !ok).length;
       copyText = rotatedText(lines, key);
     } else {
-      let runs;
+      let runs2;
       if (TRANSFORMED.has(chosen())) {
-        runs = transform(box.value, key).flatMap((cells, i) => [...i > 0 ? [["\n", true]] : [], ...cells]);
-        missing = runs.filter(([, ok]) => !ok).length;
+        runs2 = transform(box.value, key).flatMap((cells, i) => [...i > 0 ? [["\n", true]] : [], ...cells]);
+        missing = runs2.filter(([, ok]) => !ok).length;
       } else {
-        runs = convert(box.value, key, { wholeNumbers: wholeBox.checked });
-        missing = runs.filter(([, ok]) => !ok).reduce((n, [text]) => n + [...text].length, 0);
+        runs2 = convert(box.value, key, { wholeNumbers: wholeBox.checked });
+        missing = runs2.filter(([, ok]) => !ok).reduce((n, [text]) => n + [...text].length, 0);
       }
-      output.className = TRANSFORMED.has(chosen()) ? "flipped" : "";
-      output.replaceChildren(...runs.map(([text, ok]) => ok ? text : missingSpan(text)));
+      output.className = TRANSFORMED.has(chosen()) ? "flipped" : key === "braille" ? "braille" : "";
+      output.replaceChildren(...runs2.map(([text, ok]) => ok ? text : missingSpan(text)));
+      if (key === "braille") {
+        for (const node of [...output.childNodes].filter((node2) => node2.nodeType === Node.TEXT_NODE)) {
+          node.replaceWith(...node.textContent.split("\u2800").flatMap((part, i) => i === 0 ? [part] : ["\u2800", document.createElement("wbr"), part]));
+        }
+      }
       output.normalize();
       copyText = output.textContent;
     }

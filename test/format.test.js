@@ -28,9 +28,9 @@ test("the forms are true forms of the letters, across scripts", () => {
 });
 
 test("the mathematical styles", () => {
-  for (const key of Object.keys(STYLE)) assert.ok(FORMS[key], key);
+  for (const key of Object.keys(STYLE)) assert.ok(FORMS[key] || key === "braille" || key === "morse", key);
   for (const { key } of [...LETTER_FORMS, ...MATHS]) assert.ok(STYLE[key] ?? STYLE[mathsKey(key, false, false)], key);
-  assert.equal(Object.keys(STYLE).length, 31);
+  assert.equal(Object.keys(STYLE).length, 33);
   assert.equal(mathsKey("serif", false, false), "serifBold");
   assert.equal(mathsKey("serif", false, true), "serifItalic");
   assert.equal(mathsKey("sans", true, true), "sansBoldItalic");
@@ -114,4 +114,28 @@ test("full-width and plain", () => {
   assert.equal(plain("⊖⊛ ¹²"), "-* 12");
   assert.equal(plain("ɐ ʇ ʞ"), "ɐ ʇ ʞ");
   assert.ok(convert("anything ✓", "plain").every(([, ok]) => ok));
+});
+
+// (checked against liblouis's en-ueb-g1 table)
+test("uncontracted Braille", () => {
+  const b = (text) => convert(text, "braille").map(([t, ok]) => (ok ? t : `[${t}]`)).join("").replaceAll("⠀", " ");
+  assert.deepEqual(convert("a b\n c", "braille"), [["⠁⠀⠃\n⠀⠉", true]]);
+  assert.equal(b("The cat sat on the mat."), "⠠⠞⠓⠑ ⠉⠁⠞ ⠎⠁⠞ ⠕⠝ ⠞⠓⠑ ⠍⠁⠞⠲");
+  assert.equal(b("Room 101 has 3a, 3k"), "⠠⠗⠕⠕⠍ ⠼⠁⠚⠁ ⠓⠁⠎ ⠼⠉⠰⠁⠂ ⠼⠉⠅");
+  assert.equal(b("1,234.5 12-15"), "⠼⠁⠂⠃⠉⠙⠲⠑ ⠼⠁⠃⠤⠼⠁⠑");
+  assert.equal(b("HELLO World HELLOs MacDONALD X-RAY CD's"), "⠠⠠⠓⠑⠇⠇⠕ ⠠⠺⠕⠗⠇⠙ ⠠⠠⠓⠑⠇⠇⠕⠠⠄⠎ ⠠⠍⠁⠉⠠⠠⠙⠕⠝⠁⠇⠙ ⠠⠭⠤⠠⠠⠗⠁⠽ ⠠⠠⠉⠙⠄⠎");
+  assert.equal(b("ONE TWO 3 FOUR, five"), "⠠⠠⠠⠕⠝⠑ ⠞⠺⠕ ⠼⠉ ⠋⠕⠥⠗⠂⠠⠄ ⠋⠊⠧⠑");
+  assert.equal(b("a,b a, b a?b ok? (?)"), "⠁⠰⠂⠃ ⠁⠂ ⠃ ⠁⠰⠦⠃ ⠕⠅⠦ ⠐⠣⠰⠦⠐⠜");
+  assert.equal(b('he said "hi," a"b'), "⠓⠑ ⠎⠁⠊⠙ ⠦⠓⠊⠂⠴ ⠁⠠⠶⠃");
+  assert.equal(b("naïve ÉCOLE Æsop x² ½"), "⠝⠁⠘⠒⠊⠧⠑ ⠠⠠⠘⠌⠑⠉⠕⠇⠑ ⠠⠁⠠⠘⠖⠑⠎⠕⠏ ⠭⠰⠔⠼⠃ ⠼⠁⠌⠃");
+  assert.equal(b("ж\nok"), "[ж]\n⠕⠅");
+});
+
+test("Morse code", () => {
+  const m = (text) => convert(text, "morse").map(([t, ok]) => (ok ? t : `[${t}]`)).join("");
+  assert.equal(m("SOS"), "··· −−− ···");
+  assert.equal(m("Hi, 2 u!"), "···· ·· −−··−− / ··−−− / ··− −·−·−−");
+  assert.equal(m("a  b\nc"), "·− / −···\n−·−·");
+  assert.equal(m("Ðð Đđ"), "··−−· ··−−· / ··−·· ··−··");
+  assert.equal(m("ß#"), "[ß] [#]");
 });
