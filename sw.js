@@ -20,7 +20,7 @@ const FILES = {
   "numbers.html": "e249d0d27824",
   "palindromes.html": "81021012ce5a",
   "pangrams.html": "2ecfc097185d",
-  "patterns.html": "a5e84643aef5",
+  "patterns.html": "a1825eab7419",
   "playlists.html": "230eeae3fe95",
   "rhymes.html": "9ec414ada10e",
   "stage.html": "7bd188824ff6",
