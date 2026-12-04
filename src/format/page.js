@@ -1,12 +1,13 @@
 // The Format page: a text box, a choice of style, and the text in that style (see format.js).
 
-import { ENCLOSED, LETTER_FORMS, MATHS, OTHER, STYLE, TRANSFORMS, convert, describeGaps, enclosedKey, gaps, hasNumbers, mathsKey, rotatedText, transform, transformKey } from "./format.js";
+import { ENCLOSED, LETTER_FORMS, MATHS, OTHER, STYLE, TRANSFORMS, convert, describeGaps, enclosedKey, gaps, hasNumbers, joinPiece, mathsKey, rotatedText, splitPiece, transform, transformKey } from "./format.js";
 
 const TEXT_KEY = "format-text";
 const STYLE_KEY = "format-style";
 const MATHS_KEY = "format-maths";
 const ENCLOSED_KEY = "format-enclosed";
 const TRANSFORM_KEY = "format-transform";
+const BRAILLE_KEY = "format-braille";
 const box = document.getElementById("text");
 const stylesBox = document.getElementById("styles");
 const output = document.getElementById("output");
@@ -42,14 +43,15 @@ const variants = (...options) => {
 const [boldOption, boldBox] = checkbox("Bold", "Serif, Sans-serif, Script and Fraktur come in bold");
 const [italicOption, italicBox] = checkbox("Italic", "Serif and Sans-serif come in italic");
 const [negativeOption, negativeBox] = checkbox("Negative", "White on black: Circled and Squared come in negative");
-const [wholeOption, wholeBox] = checkbox("Whole numbers", "Numbers with a form of their own become that (12 → ⑫); otherwise numbers go digit by digit (①②)");
+const [wholeOption, wholeBox] = checkbox("Whole numbers", "Numbers with a form of their own become that (12 → ⑫); otherwise numbers go digit by digit (①②). Click a number in the output to split it, or a digit to join it to the next");
 wholeBox.checked = true;
 const [supportedOption, supportedBox] = checkbox("Better supported", "Characters that more fonts have, though some are less accurate: W for upside-down M");
 row("Letter forms", LETTER_FORMS);
 row("Maths", MATHS, variants(boldOption, italicOption));
 row("Enclosed", ENCLOSED, variants(negativeOption, wholeOption));
 row("Transform", TRANSFORMS, variants(supportedOption));
-row("Other", OTHER);
+const [contractedOption, contractedBox] = checkbox("Contracted", "Contracted (grade 2) Braille, with contractions like ⠹ for th. Click a contraction in the output to write it in letters, or a letter to use a contraction");
+row("Other", OTHER, variants(contractedOption));
 
 const FONTS = new Map(MATHS.map((font) => [font.key, font]));
 const SHAPES = new Map(ENCLOSED.map((shape) => [shape.key, shape]));
@@ -74,10 +76,40 @@ function updateVariants() {
   negativeBox.disabled = !shape?.negative;
   wholeBox.disabled = !shape || !hasNumbers(style());
   supportedBox.disabled = !TRANSFORMED.has(chosen());
+  contractedBox.disabled = chosen() !== "braille";
 }
 
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
+// the numbers split or joined by clicking (see convert), and each piece's span's details
+const pieces = new Map();
+const pieceDetails = new WeakMap();
+// (and the Braille contractions used and refused by clicking, by their ids)
+const contractions = { forced: new Set(), refused: new Set() };
+function pieceSpan(text, details) {
+  const span = Object.assign(document.createElement("span"), { className: "piece", textContent: text });
+  pieceDetails.set(span, details);
+  if (details.braille !== undefined) {
+    span.classList.add(details.braille ? "joined" : "joinable");
+    span.title = details.braille ? "Click to write in letters"
+      : details.options.length > 1 ? "Click the left or right half to use a contraction starting or ending on that side" : "Click to use a contraction";
+    return span;
+  }
+  const { pieces: lengths, at, left, right } = details;
+  if (lengths[at] > 1) {
+    span.classList.add("joined");
+    span.title = "Click to split into digits";
+  } else if (left || right) {
+    span.classList.add("joinable");
+    span.title = left && right ? "Click the left or right half to join with the digit on that side" : `Click to join with the ${left ? "digit before" : "next digit"}`;
+  }
+  return span;
+}
+function clearChoices() {
+  pieces.clear();
+  contractions.forced.clear();
+  contractions.refused.clear();
+}
 const missingSpan = (text) => Object.assign(document.createElement("span"), { className: "missing", textContent: text });
 let copyText = "";
 
@@ -103,11 +135,11 @@ function show() {
       runs = transform(box.value, key).flatMap((cells, i) => [...(i > 0 ? [["\n", true]] : []), ...cells]);
       missing = runs.filter(([, ok]) => !ok).length;
     } else {
-      runs = convert(box.value, key, { wholeNumbers: wholeBox.checked });
+      runs = convert(box.value, key, { wholeNumbers: wholeBox.checked, pieces, braille: { contracted: contractedBox.checked, ...contractions } });
       missing = runs.filter(([, ok]) => !ok).reduce((n, [text]) => n + [...text].length, 0);
     }
     output.className = TRANSFORMED.has(chosen()) ? "flipped" : key === "braille" ? "braille" : "";
-    output.replaceChildren(...runs.map(([text, ok]) => (ok ? text : missingSpan(text))));
+    output.replaceChildren(...runs.map(([text, ok, details]) => (details ? pieceSpan(text, details) : ok ? text : missingSpan(text))));
     // (Braille's blank cells aren't spaces, so lines can break after them, as between words)
     if (key === "braille") {
       for (const node of [...output.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE)) {
@@ -127,6 +159,7 @@ function show() {
 
 let saveTimer = null;
 box.addEventListener("input", () => {
+  clearChoices();
   show();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -136,6 +169,7 @@ box.addEventListener("input", () => {
   }, 300);
 });
 stylesBox.addEventListener("change", () => {
+  clearChoices();
   updateVariants();
   show();
   try {
@@ -143,7 +177,45 @@ stylesBox.addEventListener("change", () => {
     localStorage.setItem(MATHS_KEY, JSON.stringify({ bold: boldBox.checked, italic: italicBox.checked }));
     localStorage.setItem(ENCLOSED_KEY, JSON.stringify({ negative: negativeBox.checked, wholeNumbers: wholeBox.checked }));
     localStorage.setItem(TRANSFORM_KEY, JSON.stringify({ supported: supportedBox.checked }));
+    localStorage.setItem(BRAILLE_KEY, JSON.stringify({ contracted: contractedBox.checked }));
   } catch {}
+});
+
+// Clicking a number splits it, and clicking a digit joins it to the one beside it (on the side clicked);
+// and likewise for Braille's contractions.
+output.addEventListener("click", (event) => {
+  const span = event.target.closest?.(".piece");
+  const details = span && pieceDetails.get(span);
+  if (!details) return;
+  const { left: x, width } = span.getBoundingClientRect();
+  const leftHalf = event.clientX < x + width / 2;
+  if (details.braille !== undefined) {
+    // (a contraction is refused; a letter uses the contraction starting earliest or ending latest, by the
+    // half clicked, and no longer one it overlaps)
+    const { forced, refused } = contractions;
+    if (details.braille) {
+      refused.add(details.braille);
+      forced.delete(details.braille);
+    } else {
+      const options = [...details.options].sort((a, b) => (leftHalf ? a.start - b.start : b.end - a.end) || b.end - b.start - (a.end - a.start));
+      const { id, start, end } = options[0];
+      for (const other of forced) {
+        const [position, length] = other.split(":").map(Number);
+        if (position < end && start < position + length) forced.delete(other);
+      }
+      forced.add(id);
+      refused.delete(id);
+    }
+    show();
+    return;
+  }
+  const { id, pieces: lengths, at, left, right } = details;
+  if (lengths[at] > 1) pieces.set(id, splitPiece(lengths, at));
+  else if (left || right) {
+    const side = left && right ? (leftHalf ? "left" : "right") : left ? "left" : "right";
+    pieces.set(id, joinPiece(lengths, at, side));
+  } else return;
+  show();
 });
 
 const copyButton = document.getElementById("copy");
@@ -168,6 +240,7 @@ try {
   negativeBox.checked = negative === true;
   wholeBox.checked = wholeNumbers !== false;
   supportedBox.checked = JSON.parse(localStorage.getItem(TRANSFORM_KEY) ?? "{}").supported === true;
+  contractedBox.checked = JSON.parse(localStorage.getItem(BRAILLE_KEY) ?? "{}").contracted === true;
 } catch {}
 (stylesBox.querySelector(`input[type=radio][value="${CSS.escape(saved ?? "")}"]`) ?? stylesBox.querySelector("input")).checked = true;
 updateVariants();
