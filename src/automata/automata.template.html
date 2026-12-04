@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Automata</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "controls" "drawing" "attempts";
+    gap: 16px 24px;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    main {
+      grid-template-columns: 400px minmax(0, 1fr);
+      grid-template-areas: "controls drawing" "attempts drawing";
+      grid-template-rows: auto 1fr;
+    }
+    #drawing { position: sticky; top: 16px; }
+  }
+  #controls { grid-area: controls; }
+  #drawing { grid-area: drawing; }
+  #attempts-section { grid-area: attempts; }
+  .intro { margin: 0 0 16px; color: #666; }
+  label, .label { color: #444; }
+  input { font: inherit; font-size: 1rem; padding: 5px 6px; box-sizing: border-box; min-width: 0; }
+  select { font: inherit; font-size: 1rem; }
+  .field { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .field > input.wide { flex: 1; }
+  .field-row { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 10px; }
+  .field-row .field { margin-bottom: 0; }
+  #rule { width: 4.5em; }
+  #width, #generations { width: 5em; }
+  .hint { color: #888; font-size: 0.85rem; }
+  #tiles { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 0 0 6px; }
+  .tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 0 4px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+    font: inherit;
+  }
+  .tile:hover { background: #f3f3f3; border-color: #999; }
+  .tile .cells { display: flex; gap: 1px; }
+  .tile .cell { width: 11px; height: 11px; border: 1px solid #999; box-sizing: border-box; background: #fff; }
+  .tile .cell.on { background: #000; border-color: #000; }
+  .tile .output { border-color: #000; }
+  .tile .bit { font-size: 0.75rem; color: #888; line-height: 1; }
+  #equivalents { margin: 0 0 12px; font-size: 0.9rem; color: #666; }
+  #equivalents button { border: none; background: none; padding: 0; font: inherit; color: #06c; text-decoration: underline; cursor: pointer; }
+  button { font-size: 1rem; cursor: pointer; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  #message { margin: 10px 0 0; min-height: 1.3em; font-size: 0.9rem; color: #666; }
+  #message.error { color: #c00; }
+  #canvas { display: block; margin: 0 auto; max-width: 100%; border: 1px solid #ccc; background: #fff; image-rendering: pixelated; touch-action: manipulation; }
+  #row-editor { margin-bottom: 10px; }
+  #row-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  #clear-row { font-size: 0.9rem; }
+  /* the frame outlines just the cells (hugging them when the row is narrow), so the scrollbar is outside it */
+  #row-frame { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+  #row-frame::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 26px; box-sizing: border-box; border: 1px solid #ccc; pointer-events: none; }
+  #row-scroll { overflow-x: auto; padding: 1px; }
+  #row-scroll.overlay { padding-bottom: 13px; } /* room for a scrollbar drawn over the content (phones, macOS) */
+  #row-strip { display: flex; width: max-content; user-select: none; -webkit-user-select: none; touch-action: pan-x; cursor: pointer; }
+  #row-strip span { flex: none; width: 16px; height: 24px; box-sizing: border-box; border-right: 1px solid #e2e2e2; }
+  #row-strip span:last-child { border-right: none; }
+  #row-strip span.on { background: #000; border-right-color: #555; }
+  #row-strip span.middle { box-shadow: inset 0 -4px #e33; }
+  #attempts-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 8px;
+  }
+  h2 { margin: 0; font-size: 1.1rem; }
+  #attempts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #999;
+    min-height: 6em;
+  }
+  #attempts li {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 6px 8px;
+    border-bottom: 1px solid #ddd;
+  }
+  #attempts li:last-child { border-bottom: none; }
+  #attempts li:hover { background: #f3f3f3; }
+  #attempts li.current { background: #e8f0fb; }
+  #attempts .text { flex: 1; min-width: 0; cursor: pointer; }
+  #attempts .summary { display: block; color: #777; font-size: 0.85rem; }
+  #attempts .remove {
+    border: none;
+    background: none;
+    color: #888;
+    font-size: 1.1rem;
+    line-height: 1;
+    padding: 0 4px;
+    cursor: pointer;
+  }
+  #attempts .remove:hover { color: #d00; }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><b>Automata</b>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a></div></nav>
+<main>
+  <section id="controls">
+    <p class="intro">Draw elementary cellular automata: rows of cells, each on or off, where every generation sets each cell from itself and its two neighbours in the row above, following the rule.</p>
+    <div class="field"><label for="name">Name</label><input id="name" class="wide" type="text" autocomplete="off"></div>
+    <div class="field">
+      <label for="rule">Rule</label><input id="rule" type="number" min="0" max="255" step="1" value="30">
+      <button type="button" id="random-rule">Random rule</button>
+    </div>
+    <div id="tiles" role="group" aria-label="What each neighbourhood makes"></div>
+    <p id="equivalents"></p>
+    <div class="field-row">
+      <div class="field"><label for="start">Start</label><select id="start">
+        <option value="one">one cell</option>
+        <option value="random">random</option>
+        <option value="custom">drawn</option>
+      </select></div>
+      <div class="field"><label for="edges">Edges</label><select id="edges">
+        <option value="wrap">wrap around</option>
+        <option value="dead">stay off</option>
+      </select></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="width">Width</label><input id="width" type="number" min="1" max="2000" step="1" value="201"></div>
+      <div class="field"><label for="generations">Generations</label><input id="generations" type="number" min="0" max="2000" step="1" value="100"></div>
+    </div>
+    <div class="buttons">
+      <button type="button" id="draw" title="Enter">Draw</button>
+      <button type="button" id="save" title="Ctrl+Enter">Save</button>
+      <button type="button" id="download">Download PNG</button>
+      <button type="button" id="download-svg">Download SVG</button>
+    </div>
+    <p id="message" aria-live="polite"></p>
+  </section>
+  <section id="drawing">
+    <div id="row-editor" hidden>
+      <div id="row-header"><span class="hint">Click or drag to change the start row (the middle cell is marked).</span><button type="button" id="clear-row">Clear row</button></div>
+      <div id="row-frame"><div id="row-scroll"><div id="row-strip" role="group" aria-label="Start row"></div></div></div>
+    </div>
+    <canvas id="canvas" aria-label="Drawing"></canvas>
+  </section>
+  <section id="attempts-section">
+    <div id="attempts-header">
+      <h2>Attempts</h2>
+      <span>
+        <button type="button" id="examples">Add examples</button>
+        <button type="button" id="clear">Clear list</button>
+      </span>
+    </div>
+    <ul id="attempts"></ul>
+  </section>
+</main>
+<!-- @inline ../shared/steppers.js -->
+<!-- @inline page.js -->
+<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
+</body>
+</html>
