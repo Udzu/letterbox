@@ -9,7 +9,8 @@ lookalike, or to a form of the other case):
   named for a letter without decomposing (ᵎ, MODIFIER LETTER SMALL TURNED I, for ᴉ), and a few raised
   punctuation marks
 - subscript: characters that decompose as <sub> another
-- small capitals: letters named SMALL CAPITAL X, for the small letter (or ligature) X (ᴀ for a)
+- small capitals: letters named SMALL CAPITAL X, for the small letter (or ligature) X (ᴀ for a), and x as
+  itself (it has none, looking the same)
 - mathematical styles (serifBold, sansBoldItalic, script, …): characters named MATHEMATICAL <style> …
   that decompose as <font> another, and the letterlike symbols that fill the gaps in them (ℎ, ℬ, ℭ, ℂ, …)
 - enclosed styles (circled, circledNegative, parenthesized, squared, squaredNegative):
@@ -34,6 +35,8 @@ OUT = Path(__file__).parent.parent / "src" / "format" / "forms.js"
 # superscripts that decompose to a character they aren't the form of: the ordinal indicators (ª º, which
 # are raised but underlined in many fonts), and ᵌ (named for the turned open e ᴈ, but decomposing to ɜ)
 NOT_SUPERSCRIPTS = {"ª", "º", "ᵌ"}
+# small capitals that Unicode doesn't encode, as they look the same as the small letter
+SAME_SMALL_CAPITALS = {"x"}
 # raised punctuation marks that don't decompose
 RAISED = {"!": "ꜝ", "¡": "ꜞ", ":": "˸"}
 
@@ -160,6 +163,8 @@ def main():
                     for kind in ("LETTER", "LIGATURE"):  # (œ is LATIN SMALL LIGATURE OE)
                         if name.startswith(prefix) and f"{script} SMALL {kind} {name[len(prefix):]}" in by_name:
                             add(small_capitals, by_name[f"{script} SMALL {kind} {name[len(prefix):]}"], char, "small capital")
+    for letter in SAME_SMALL_CAPITALS:
+        add(small_capitals, letter, letter, "small capital")
     for base, form in RAISED.items():
         add(superscript, base, form, "superscript")
     for style, pairs in OPERATORS.items():

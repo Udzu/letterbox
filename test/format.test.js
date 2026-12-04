@@ -8,7 +8,7 @@ test("convert keeps characters without a form as they are, in runs", () => {
   assert.deepEqual(convert("", "superscript"), []);
   assert.deepEqual(convert("H2O\n", "subscript"), [["H", false], ["₂", true], ["O", false], ["\n", true]]);
   assert.deepEqual(convert("Small caps", "smallCapitals"), [["Sᴍᴀʟʟ ᴄᴀᴘꜱ", true]]);
-  assert.deepEqual(convert("Max 2 é!", "smallCapitals"), [["Mᴀ", true], ["x", false], [" 2 ", true], ["é", false], ["!", true]]);
+  assert.deepEqual(convert("Max 2 é!", "smallCapitals"), [["Mᴀx 2 ", true], ["é", false], ["!", true]]);
 });
 
 test("the forms are true forms of the letters, across scripts", () => {
@@ -20,7 +20,7 @@ test("the forms are true forms of the letters, across scripts", () => {
   assert.equal(all("superscript", "ᴈɜ"), "?ᶟ");
   assert.equal(all("subscript", "aehijklmnoprstuvwxyzə"), "ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥ₝ₓ₞₟ₔ");
   assert.equal(all("subscript", "βγρφχабв"), "ᵦᵧᵨᵩᵪ𞁑𞁒𞁓");
-  assert.equal(all("smallCapitals", "abcdefghijklmnopqrstuvwxyz"), "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡ?ʏᴢ");
+  assert.equal(all("smallCapitals", "abcdefghijklmnopqrstuvwxyz"), "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ");
   assert.equal(all("smallCapitals", "œæγлA"), "ɶᴁᴦᴫ?");
 });
 
@@ -61,7 +61,7 @@ test("the enclosed styles", () => {
 
 test("gaps: the basic letters and digits a style lacks, described", () => {
   assert.equal(gaps("superscript"), "XYZ");
-  assert.equal(gaps("smallCapitals"), "x");
+  assert.equal(gaps("smallCapitals"), "");
   assert.equal(gaps("circled"), "");
   assert.equal(describeGaps(gaps("subscript")), "A–Z, b–d, f, g or q");
   assert.equal(describeGaps(gaps("squared")), "a–z (apart from d) or 0–9");
