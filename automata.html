@@ -1,0 +1,703 @@
+<!doctype html>
+<!-- Generated from src/automata/automata.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Automata</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "controls" "drawing" "attempts";
+    gap: 16px 24px;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    main {
+      grid-template-columns: 400px minmax(0, 1fr);
+      grid-template-areas: "controls drawing" "attempts drawing";
+      grid-template-rows: auto 1fr;
+    }
+    #drawing { position: sticky; top: 16px; }
+  }
+  #controls { grid-area: controls; }
+  #drawing { grid-area: drawing; }
+  #attempts-section { grid-area: attempts; }
+  .intro { margin: 0 0 16px; color: #666; }
+  label, .label { color: #444; }
+  input { font: inherit; font-size: 1rem; padding: 5px 6px; box-sizing: border-box; min-width: 0; }
+  select { font: inherit; font-size: 1rem; }
+  .field { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .field > input.wide { flex: 1; }
+  .field-row { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 10px; }
+  .field-row .field { margin-bottom: 0; }
+  #rule { width: 4.5em; }
+  #width, #generations { width: 5em; }
+  .hint { color: #888; font-size: 0.85rem; }
+  #tiles { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 0 0 6px; }
+  .tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 0 4px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+    font: inherit;
+  }
+  .tile:hover { background: #f3f3f3; border-color: #999; }
+  .tile .cells { display: flex; gap: 1px; }
+  .tile .cell { width: 11px; height: 11px; border: 1px solid #999; box-sizing: border-box; background: #fff; }
+  .tile .cell.on { background: #000; border-color: #000; }
+  .tile .output { border-color: #000; }
+  .tile .bit { font-size: 0.75rem; color: #888; line-height: 1; }
+  #equivalents { margin: 0 0 12px; font-size: 0.9rem; color: #666; }
+  #equivalents button { border: none; background: none; padding: 0; font: inherit; color: #06c; text-decoration: underline; cursor: pointer; }
+  button { font-size: 1rem; cursor: pointer; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  #message { margin: 10px 0 0; min-height: 1.3em; font-size: 0.9rem; color: #666; }
+  #message.error { color: #c00; }
+  #canvas { display: block; margin: 0 auto; max-width: 100%; border: 1px solid #ccc; background: #fff; image-rendering: pixelated; touch-action: manipulation; }
+  #row-editor { margin-bottom: 10px; }
+  #row-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  #clear-row { font-size: 0.9rem; }
+  /* the frame outlines just the cells (hugging them when the row is narrow), so the scrollbar is outside it */
+  #row-frame { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+  #row-frame::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 26px; box-sizing: border-box; border: 1px solid #ccc; pointer-events: none; }
+  #row-scroll { overflow-x: auto; padding: 1px; }
+  #row-scroll.overlay { padding-bottom: 13px; } /* room for a scrollbar drawn over the content (phones, macOS) */
+  #row-strip { display: flex; width: max-content; user-select: none; -webkit-user-select: none; touch-action: pan-x; cursor: pointer; }
+  #row-strip span { flex: none; width: 16px; height: 24px; box-sizing: border-box; border-right: 1px solid #e2e2e2; }
+  #row-strip span:last-child { border-right: none; }
+  #row-strip span.on { background: #000; border-right-color: #555; }
+  #row-strip span.middle { box-shadow: inset 0 -4px #e33; }
+  #attempts-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 8px;
+  }
+  h2 { margin: 0; font-size: 1.1rem; }
+  #attempts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #999;
+    min-height: 6em;
+  }
+  #attempts li {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 6px 8px;
+    border-bottom: 1px solid #ddd;
+  }
+  #attempts li:last-child { border-bottom: none; }
+  #attempts li:hover { background: #f3f3f3; }
+  #attempts li.current { background: #e8f0fb; }
+  #attempts .text { flex: 1; min-width: 0; cursor: pointer; }
+  #attempts .summary { display: block; color: #777; font-size: 0.85rem; }
+  #attempts .remove {
+    border: none;
+    background: none;
+    color: #888;
+    font-size: 1.1rem;
+    line-height: 1;
+    padding: 0 4px;
+    cursor: pointer;
+  }
+  #attempts .remove:hover { color: #d00; }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><b>Automata</b>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a></div></nav>
+<main>
+  <section id="controls">
+    <p class="intro">Draw elementary cellular automata: rows of cells, each on or off, where every generation sets each cell from itself and its two neighbours in the row above, following the rule.</p>
+    <div class="field"><label for="name">Name</label><input id="name" class="wide" type="text" autocomplete="off"></div>
+    <div class="field">
+      <label for="rule">Rule</label><input id="rule" type="number" min="0" max="255" step="1" value="30">
+      <button type="button" id="random-rule">Random rule</button>
+    </div>
+    <div id="tiles" role="group" aria-label="What each neighbourhood makes"></div>
+    <p id="equivalents"></p>
+    <div class="field-row">
+      <div class="field"><label for="start">Start</label><select id="start">
+        <option value="one">one cell</option>
+        <option value="random">random</option>
+        <option value="custom">drawn</option>
+      </select></div>
+      <div class="field"><label for="edges">Edges</label><select id="edges">
+        <option value="wrap">wrap around</option>
+        <option value="dead">stay off</option>
+      </select></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="width">Width</label><input id="width" type="number" min="1" max="2000" step="1" value="201"></div>
+      <div class="field"><label for="generations">Generations</label><input id="generations" type="number" min="0" max="2000" step="1" value="100"></div>
+    </div>
+    <div class="buttons">
+      <button type="button" id="draw" title="Enter">Draw</button>
+      <button type="button" id="save" title="Ctrl+Enter">Save</button>
+      <button type="button" id="download">Download PNG</button>
+      <button type="button" id="download-svg">Download SVG</button>
+    </div>
+    <p id="message" aria-live="polite"></p>
+  </section>
+  <section id="drawing">
+    <div id="row-editor" hidden>
+      <div id="row-header"><span class="hint">Click or drag to change the start row (the middle cell is marked).</span><button type="button" id="clear-row">Clear row</button></div>
+      <div id="row-frame"><div id="row-scroll"><div id="row-strip" role="group" aria-label="Start row"></div></div></div>
+    </div>
+    <canvas id="canvas" aria-label="Drawing"></canvas>
+  </section>
+  <section id="attempts-section">
+    <div id="attempts-header">
+      <h2>Attempts</h2>
+      <span>
+        <button type="button" id="examples">Add examples</button>
+        <button type="button" id="clear">Clear list</button>
+      </span>
+    </div>
+    <ul id="attempts"></ul>
+  </section>
+</main>
+<script>
+(() => {
+  // src/shared/steppers.js
+  var STYLE = `
+  .stepper { display: inline-flex; align-items: stretch; gap: 4px; vertical-align: middle; }
+  .stepper > button { display: none; }
+  @media (pointer: coarse) {
+    .stepper > button {
+      display: block; min-width: 1.8em; padding: 0 4px; font: inherit; font-size: 1.1em; line-height: 1;
+      border: 1px solid #bbb; border-radius: 4px; background: #f4f4f4; color: #222;
+      touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    .stepper > button:active { background: #ddd; }
+    /* the buttons make typing rarer, so the inputs only need room for about four digits */
+    input[type="number"] { width: 3.2em !important; }
+    .stepper:has(input:disabled) > button { color: #bbb; background: #f8f8f8; }
+  }
+`;
+  var DELAY = 400;
+  var REPEAT = 100;
+  function stepped(input, direction) {
+    const before = input.value;
+    try {
+      if (direction > 0) input.stepUp();
+      else input.stepDown();
+    } catch {
+      const value = (Number(input.value) || 0) + direction;
+      const min = input.min === "" ? -Infinity : Number(input.min);
+      const max = input.max === "" ? Infinity : Number(input.max);
+      input.value = String(Math.min(max, Math.max(min, value)));
+    }
+    const after = input.value;
+    input.value = before;
+    return after === before ? null : after;
+  }
+  function addStepper(input) {
+    const wrapper = document.createElement("span");
+    wrapper.className = "stepper";
+    input.replaceWith(wrapper);
+    const minus = button("\u2212", "Decrease", -1);
+    const plus = button("+", "Increase", 1);
+    wrapper.append(input, minus, plus);
+    if (!input.hasAttribute("inputmode") && input.min !== "" && Number(input.min) >= 0) {
+      input.inputMode = input.step === "any" ? "decimal" : "numeric";
+    }
+    function button(text, label, direction) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.setAttribute("aria-label", label);
+      b.tabIndex = -1;
+      let timer = null;
+      let changed = false;
+      const step = () => {
+        const value = stepped(input, direction);
+        if (value === null) return stop();
+        input.value = value;
+        changed = true;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      const stop = () => {
+        clearTimeout(timer);
+        clearInterval(timer);
+        timer = null;
+      };
+      const release = () => {
+        stop();
+        if (changed) input.dispatchEvent(new Event("change", { bubbles: true }));
+        changed = false;
+      };
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (input.disabled) return;
+        b.setPointerCapture(e.pointerId);
+        step();
+        timer = setTimeout(() => timer = setInterval(step, REPEAT), DELAY);
+      });
+      b.addEventListener("pointerup", release);
+      b.addEventListener("pointercancel", release);
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+      return b;
+    }
+  }
+  var style = document.createElement("style");
+  style.textContent = STYLE;
+  document.head.append(style);
+  for (const input of document.querySelectorAll('input[type="number"]:not([data-no-stepper])')) addStepper(input);
+})();
+</script>
+<script>
+(() => {
+  // src/automata/elementary.js
+  var MAX_CELLS = 2e3;
+  var MAX_GENERATIONS = 2e3;
+  var NEIGHBOURHOODS = [7, 6, 5, 4, 3, 2, 1, 0].map((n) => [n >> 2 & 1, n >> 1 & 1, n & 1]);
+  var isRule = (rule) => Number.isInteger(rule) && rule >= 0 && rule <= 255;
+  var outputs = (rule) => Array.from({ length: 8 }, (_, n) => rule >> n & 1);
+  var fromOutputs = (cells) => cells.reduce((rule, cell, n) => rule | cell << n, 0);
+  var mirror = (rule) => fromOutputs(outputs(rule).map((_, n) => rule >> ((n & 1) << 2 | n & 2 | n >> 2) & 1));
+  var complement = (rule) => fromOutputs(outputs(rule).map((_, n) => 1 - (rule >> 7 - n & 1)));
+  function step(row, rule, wrap) {
+    const width = row.length;
+    const next = new Uint8Array(width);
+    for (let i = 0; i < width; i++) {
+      const left = i > 0 ? row[i - 1] : wrap ? row[width - 1] : 0;
+      const right = i < width - 1 ? row[i + 1] : wrap ? row[0] : 0;
+      next[i] = rule >> (left << 2 | row[i] << 1 | right) & 1;
+    }
+    return next;
+  }
+  function run(start, rule, generations, wrap) {
+    const rows2 = [Uint8Array.from(start)];
+    for (let g = 0; g < generations; g++) rows2.push(step(rows2[g], rule, wrap));
+    return rows2;
+  }
+  function startRow(kind, width, { cells = "", random = Math.random } = {}) {
+    const row = new Uint8Array(width);
+    if (kind === "one") row[Math.floor(width / 2)] = 1;
+    else if (kind === "random") for (let i = 0; i < width; i++) row[i] = random() < 0.5 ? 1 : 0;
+    else if (kind === "custom") {
+      const offset = Math.floor((width - cells.length) / 2);
+      for (let i = 0; i < cells.length; i++) if (i + offset >= 0 && i + offset < width) row[i + offset] = cells[i] === "1" ? 1 : 0;
+    }
+    return row;
+  }
+  var rowText = (row) => Array.from(row).join("").replace(/^0+|0+$/g, "");
+  function pathData(rows2, size = 1) {
+    const parts = [];
+    rows2.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (!row[x]) continue;
+        const begin = x;
+        while (x + 1 < row.length && row[x + 1]) x++;
+        parts.push(`M${begin * size} ${y * size}h${(x + 1 - begin) * size}v${size}h${-(x + 1 - begin) * size}z`);
+      }
+    });
+    return parts.join("");
+  }
+  var EXAMPLES = [
+    { name: "Rule 30", rule: 30, start: "one", width: 201, generations: 100, wrap: true },
+    { name: "Rule 90", rule: 90, start: "one", width: 257, generations: 128, wrap: true },
+    { name: "Rule 110", rule: 110, start: "random", width: 201, generations: 150, wrap: true },
+    { name: "Rule 184", rule: 184, start: "random", width: 201, generations: 100, wrap: true }
+  ];
+
+  // src/automata/page.js
+  var STORAGE_KEY = "automata-attempts";
+  var CURRENT_KEY = "automata-current";
+  var $ = (id) => document.getElementById(id);
+  var nameBox = $("name");
+  var ruleBox = $("rule");
+  var startBox = $("start");
+  var edgesBox = $("edges");
+  var widthBox = $("width");
+  var generationsBox = $("generations");
+  var tilesBox = $("tiles");
+  var message = $("message");
+  var rowEditor = $("row-editor");
+  var rowScroll = $("row-scroll");
+  var rowStrip = $("row-strip");
+  var canvas = $("canvas");
+  var attemptsList = $("attempts");
+  var storage = {
+    get(key) {
+      try {
+        return JSON.parse(localStorage.getItem(key));
+      } catch (e) {
+        return null;
+      }
+    },
+    set(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+      }
+    }
+  };
+  function say(text, error = false) {
+    message.textContent = text;
+    message.classList.toggle("error", error);
+  }
+  var wholeNumber = (box) => box.value.trim() === "" ? NaN : Number(box.value);
+  var currentRule = () => wholeNumber(ruleBox);
+  var tiles = NEIGHBOURHOODS.map((cells, i) => {
+    const bit = 7 - i;
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "tile";
+    tile.innerHTML = `<span class="cells">${cells.map((c) => `<span class="cell${c ? " on" : ""}"></span>`).join("")}</span>
+    <span class="cell output"></span><span class="bit">${1 << bit}</span>`;
+    tile.addEventListener("click", () => {
+      const rule = isRule(currentRule()) ? currentRule() : 0;
+      setRule(rule ^ 1 << bit);
+    });
+    tilesBox.appendChild(tile);
+    return { tile, bit, cells };
+  });
+  function showRule() {
+    const rule = currentRule();
+    const valid = isRule(rule);
+    for (const { tile, bit, cells } of tiles) {
+      const on = valid && rule >> bit & 1;
+      tile.querySelector(".output").classList.toggle("on", !!on);
+      tile.title = `${cells.join("")} makes ${on ? "on" : "off"} (click to change)`;
+      tile.ariaLabel = `${cells.join("")} makes ${on ? "on" : "off"}`;
+    }
+    const equivalents = $("equivalents");
+    equivalents.innerHTML = "";
+    if (!valid) return;
+    const others = [[mirror(rule), "mirrored"], [complement(rule), "in negative"], [mirror(complement(rule)), "mirrored in negative"]];
+    if (others.every(([r]) => r === rule)) {
+      equivalents.textContent = "Its own mirror image and negative.";
+      return;
+    }
+    equivalents.append("The same as ");
+    others.forEach(([r, how], i) => {
+      if (i) equivalents.append(i === others.length - 1 ? " and " : ", ");
+      if (r === rule) equivalents.append(`itself ${how}`);
+      else {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.textContent = `rule ${r}`;
+        link.title = `Show rule ${r}`;
+        link.addEventListener("click", () => setRule(r));
+        equivalents.append(link, ` ${how}`);
+      }
+    });
+    equivalents.append(".");
+  }
+  function setRule(rule) {
+    const old = nameBox.value.trim();
+    if (old === "" || /^Rule \d+$/.test(old)) nameBox.value = `Rule ${rule}`;
+    ruleBox.value = rule;
+    showRule();
+    draw({ keepRow: true });
+  }
+  function readForm() {
+    const form = {
+      name: nameBox.value.trim(),
+      rule: currentRule(),
+      start: startBox.value,
+      width: wholeNumber(widthBox),
+      generations: wholeNumber(generationsBox),
+      wrap: edgesBox.value === "wrap"
+    };
+    if (form.start === "custom" && startCells) form.cells = rowText(startCells);
+    return form;
+  }
+  function fillForm(automaton) {
+    nameBox.value = automaton.name ?? "";
+    ruleBox.value = isRule(automaton.rule) ? automaton.rule : 30;
+    startBox.value = ["one", "random", "custom"].includes(automaton.start) ? automaton.start : "one";
+    edgesBox.value = automaton.wrap === false ? "dead" : "wrap";
+    widthBox.value = automaton.width ?? 201;
+    generationsBox.value = automaton.generations ?? 100;
+    startCells = null;
+    customCells = automaton.cells ?? "";
+    showRule();
+  }
+  var startCells = null;
+  var customCells = "";
+  var rows = null;
+  var layout = null;
+  function draw({ keepRow = false } = {}) {
+    const form = readForm();
+    const errors = [];
+    if (!isRule(form.rule)) errors.push("The rule should be a whole number from 0 to 255.");
+    if (!Number.isInteger(form.width) || form.width < 1 || form.width > MAX_CELLS) errors.push(`The width should be a whole number from 1 to ${MAX_CELLS.toLocaleString()}.`);
+    if (!Number.isInteger(form.generations) || form.generations < 0 || form.generations > MAX_GENERATIONS) errors.push(`The generations should be a whole number from 0 to ${MAX_GENERATIONS.toLocaleString()}.`);
+    if (errors.length) {
+      say(errors.join(" "), true);
+      return;
+    }
+    if (!keepRow || !startCells || startCells.length !== form.width) {
+      if (form.start === "custom" && startCells && startCells.length !== form.width) customCells = rowText(startCells);
+      startCells = startRow(form.start, form.width, { cells: customCells });
+    }
+    if (form.start === "custom") form.cells = rowText(startCells);
+    storage.set(CURRENT_KEY, form);
+    rows = run(startCells, form.rule, form.generations, form.wrap);
+    showStrip();
+    render();
+    const on = rows[rows.length - 1].reduce((sum, c) => sum + c, 0);
+    say(`${form.generations.toLocaleString()} generation${form.generations === 1 ? "" : "s"}; ${on.toLocaleString()} of ${form.width.toLocaleString()} cells on at the end.`);
+    highlightCurrent();
+  }
+  function render() {
+    layout = null;
+    if (!rows) return;
+    const columns = rows[0].length;
+    const ratio = window.devicePixelRatio || 1;
+    const room = canvas.parentElement.clientWidth - 2;
+    const height = Math.max(200, window.innerHeight - 34 - (rowEditor.hidden ? 0 : rowEditor.offsetHeight + 10));
+    const cssCell = Math.min(room / columns, height / rows.length);
+    const cell = cssCell * ratio >= 1 ? Math.floor(cssCell * ratio) : null;
+    canvas.width = cell ? columns * cell : Math.max(1, Math.round(columns * cssCell * ratio));
+    canvas.height = cell ? rows.length * cell : Math.max(1, Math.round(rows.length * cssCell * ratio));
+    canvas.style.width = `${canvas.width / ratio}px`;
+    canvas.style.height = `${canvas.height / ratio}px`;
+    canvas.style.imageRendering = cell ? "pixelated" : "auto";
+    layout = { cssCell: canvas.width / ratio / columns };
+    const image = new ImageData(columns, rows.length);
+    rows.forEach((row, y) => {
+      for (let x = 0; x < columns; x++) {
+        const i = (y * columns + x) * 4;
+        const value = row[x] ? 0 : 255;
+        image.data[i] = image.data[i + 1] = image.data[i + 2] = value;
+        image.data[i + 3] = 255;
+      }
+    });
+    const pixels = document.createElement("canvas");
+    pixels.width = columns;
+    pixels.height = rows.length;
+    pixels.getContext("2d").putImageData(image, 0, 0);
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = !cell;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(pixels, 0, 0, canvas.width, canvas.height);
+  }
+  var resizeTimer = null;
+  var lastSize = "";
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const size = `${canvas.parentElement.clientWidth}\xD7${window.innerHeight}`;
+      if (size === lastSize) return;
+      lastSize = size;
+      showStrip();
+      render();
+    }, 150);
+  });
+  var STRIP_CELL = 16;
+  function showStrip() {
+    rowEditor.hidden = !startCells;
+    if (rowEditor.hidden) return;
+    const resized = rowStrip.children.length !== startCells.length;
+    if (resized) {
+      rowStrip.innerHTML = "";
+      for (let x = 0; x < startCells.length; x++) rowStrip.appendChild(document.createElement("span"));
+      rowStrip.children[Math.floor(startCells.length / 2)].className = "middle";
+    }
+    [...rowStrip.children].forEach((span, x) => span.classList.toggle("on", !!startCells[x]));
+    const scrolls = rowStrip.scrollWidth > rowScroll.clientWidth;
+    const takesRoom = rowScroll.offsetHeight - rowScroll.clientHeight > 0;
+    rowScroll.classList.toggle("overlay", scrolls && !takesRoom);
+    if (resized) rowScroll.scrollLeft = (rowStrip.scrollWidth - rowScroll.clientWidth) / 2;
+  }
+  var redrawPending = false;
+  function setCells(from, to, value) {
+    startBox.value = "custom";
+    const [a, b] = [Math.max(0, Math.min(from, to)), Math.min(startCells.length - 1, Math.max(from, to))];
+    for (let x = a; x <= b; x++) {
+      startCells[x] = value;
+      rowStrip.children[x]?.classList.toggle("on", !!value);
+    }
+    customCells = rowText(startCells);
+    if (redrawPending) return;
+    redrawPending = true;
+    requestAnimationFrame(() => {
+      redrawPending = false;
+      draw({ keepRow: true });
+    });
+  }
+  var stripCell = (event) => Math.floor((event.clientX - rowStrip.getBoundingClientRect().left) / STRIP_CELL);
+  var painting = null;
+  var lastPointer = "";
+  rowStrip.addEventListener("pointerdown", (event) => {
+    lastPointer = event.pointerType;
+    if (event.pointerType === "touch" || event.button !== 0) return;
+    const x = stripCell(event);
+    if (x < 0 || x >= startCells.length) return;
+    event.preventDefault();
+    rowStrip.setPointerCapture(event.pointerId);
+    painting = { value: startCells[x] ? 0 : 1, last: x };
+    setCells(x, x, painting.value);
+  });
+  rowStrip.addEventListener("pointermove", (event) => {
+    if (!painting) return;
+    const x = stripCell(event);
+    if (x === painting.last) return;
+    setCells(painting.last, x, painting.value);
+    painting.last = x;
+  });
+  for (const type of ["pointerup", "pointercancel"]) rowStrip.addEventListener(type, () => painting = null);
+  rowStrip.addEventListener("click", (event) => {
+    if (lastPointer !== "touch") return;
+    const x = stripCell(event);
+    if (x >= 0 && x < startCells.length) setCells(x, x, startCells[x] ? 0 : 1);
+  });
+  $("clear-row").addEventListener("click", () => setCells(0, startCells.length - 1, 0));
+  function save(blob, extension) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `${nameBox.value.trim() || "automaton"}.${extension}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1e3);
+  }
+  $("download").addEventListener("click", () => {
+    if (rows) canvas.toBlob((blob) => save(blob, "png"));
+  });
+  $("download-svg").addEventListener("click", () => {
+    if (!rows || !layout) return;
+    const width = rows[0].length;
+    const height = rows.length;
+    const svg = [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${+(width * layout.cssCell).toFixed(2)}" height="${+(height * layout.cssCell).toFixed(2)}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">`,
+      `<rect width="100%" height="100%" fill="#fff"/>`,
+      `<path fill="#000" d="${pathData(rows)}"/>`,
+      `</svg>
+`
+    ];
+    save(new Blob([svg.join("\n")], { type: "image/svg+xml" }), "svg");
+  });
+  var attempts = storage.get(STORAGE_KEY);
+  if (!Array.isArray(attempts)) attempts = structuredClone(EXAMPLES);
+  var STARTS = { one: "one cell", random: "random start", custom: "drawn start" };
+  var summary = (a) => [`rule ${a.rule}`, STARTS[a.start] ?? a.start, `${a.width} wide`, `${a.generations} generations`, a.wrap === false ? "edges off" : "edges wrap"].join(" \xB7 ");
+  function highlightCurrent() {
+    const name = nameBox.value.trim();
+    [...attemptsList.children].forEach((li, i) => li.classList.toggle("current", attempts[i]?.name === name));
+  }
+  function renderAttempts() {
+    attemptsList.innerHTML = "";
+    attempts.forEach((attempt, i) => {
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      text.className = "text";
+      text.textContent = attempt.name;
+      const detail = document.createElement("span");
+      detail.className = "summary";
+      detail.textContent = summary(attempt);
+      text.appendChild(detail);
+      text.addEventListener("click", () => {
+        fillForm(attempt);
+        draw();
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove";
+      remove.title = "Remove";
+      remove.ariaLabel = `Remove ${attempt.name}`;
+      remove.textContent = "\xD7";
+      remove.addEventListener("click", () => {
+        attempts.splice(i, 1);
+        storage.set(STORAGE_KEY, attempts);
+        renderAttempts();
+      });
+      li.append(text, remove);
+      attemptsList.appendChild(li);
+    });
+    highlightCurrent();
+  }
+  $("save").addEventListener("click", () => {
+    const form = readForm();
+    if (!form.name) {
+      say("Give it a name to save it.", true);
+      nameBox.focus();
+      return;
+    }
+    if (!isRule(form.rule) || !Number.isInteger(form.width) || !Number.isInteger(form.generations)) {
+      draw();
+      return;
+    }
+    const i = attempts.findIndex((a) => a.name === form.name);
+    if (i === -1) attempts.push(form);
+    else attempts[i] = form;
+    storage.set(STORAGE_KEY, attempts);
+    renderAttempts();
+    say(i === -1 ? `Saved ${form.name}.` : `Updated ${form.name}.`);
+  });
+  $("examples").addEventListener("click", () => {
+    const names = new Set(attempts.map((a) => a.name));
+    const missing = EXAMPLES.filter((e) => !names.has(e.name));
+    if (!missing.length) return say("The examples are all in the list already.");
+    attempts.push(...structuredClone(missing));
+    storage.set(STORAGE_KEY, attempts);
+    renderAttempts();
+  });
+  $("clear").addEventListener("click", () => {
+    if (attempts.length === 0 || !confirm("Clear all attempts?")) return;
+    attempts = [];
+    storage.set(STORAGE_KEY, attempts);
+    renderAttempts();
+  });
+  $("draw").addEventListener("click", () => draw());
+  $("random-rule").addEventListener("click", () => setRule(Math.floor(Math.random() * 256)));
+  ruleBox.addEventListener("input", () => {
+    showRule();
+    if (isRule(currentRule())) setRule(currentRule());
+  });
+  startBox.addEventListener("change", () => {
+    if (startBox.value === "custom" && startCells) customCells = rowText(startCells);
+    draw();
+  });
+  edgesBox.addEventListener("change", () => draw({ keepRow: true }));
+  widthBox.addEventListener("change", () => draw());
+  generationsBox.addEventListener("change", () => draw({ keepRow: true }));
+  nameBox.addEventListener("input", highlightCurrent);
+  $("controls").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) $("save").click();
+    else draw();
+  });
+  renderAttempts();
+  fillForm(storage.get(CURRENT_KEY) || attempts[0] || EXAMPLES[0]);
+  lastSize = `${canvas.parentElement.clientWidth}\xD7${window.innerHeight}`;
+  draw();
+})();
+</script>
+<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
+</body>
+</html>
