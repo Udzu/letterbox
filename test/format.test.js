@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convert, ENCLOSED, enclosedKey, hasNumbers, LETTER_FORMS, MATHS, mathsKey, STYLE } from "../src/format/format.js";
+import { convert, describeGaps, ENCLOSED, gaps, enclosedKey, hasNumbers, LETTER_FORMS, MATHS, mathsKey, STYLE } from "../src/format/format.js";
 import { FORMS } from "../src/format/forms.js";
 
 test("convert keeps characters without a form as they are, in runs", () => {
@@ -27,7 +27,7 @@ test("the forms are true forms of the letters, across scripts", () => {
 test("the mathematical styles", () => {
   for (const key of Object.keys(STYLE)) assert.ok(FORMS[key], key);
   for (const { key } of [...LETTER_FORMS, ...MATHS]) assert.ok(STYLE[key] ?? STYLE[mathsKey(key, false, false)], key);
-  assert.equal(Object.keys(STYLE).length, 22);
+  assert.equal(Object.keys(STYLE).length, 21);
   assert.equal(mathsKey("serif", false, false), "serifBold");
   assert.equal(mathsKey("serif", false, true), "serifItalic");
   assert.equal(mathsKey("sans", true, true), "sansBoldItalic");
@@ -46,7 +46,6 @@ test("the mathematical styles", () => {
 test("the enclosed styles", () => {
   assert.deepEqual(convert("Step 12, 2027, 07, 50!", "circled"), [["Ⓢⓣⓔⓟ ⑫, ②⓪②⑦, ⓪⑦, ㊿!", true]]);
   assert.deepEqual(convert("20", "circled", { wholeNumbers: false }), [["②⓪", true]]);
-  assert.deepEqual(convert("105 10", "doubleCircled"), [["⓵", true], ["0", false], ["⓹ ⓾", true]]);
   assert.deepEqual(convert("Ab 11", "circledNegative"), [["🅐", true], ["b", false], [" ⓫", true]]);
   assert.deepEqual(convert("a+b×c", "circled"), [["ⓐ⊕ⓑ⊗ⓒ", true]]);
   assert.deepEqual(convert("ㄱ가 一 ア", "circled"), [["㉠㉮ ㊀ ㋐", true]]);
@@ -54,8 +53,18 @@ test("the enclosed styles", () => {
   assert.deepEqual(convert("OK 1", "squared"), [["🄾🄺 ", true], ["1", false]]);
   assert.deepEqual(convert("Dd", "squared"), [["🄳🆥", true]]);
   assert.deepEqual(convert("SOS?", "squaredNegative"), [["🆂🅾🆂🯄", true]]);
-  assert.equal(enclosedKey("doubleCircled", true), "doubleCircled");
+  assert.equal(enclosedKey("parenthesized", true), "parenthesized");
   assert.equal(STYLE.circledNegative.noun, "negative circled");
-  assert.deepEqual(ENCLOSED.filter(({ key }) => hasNumbers(key)).map(({ key }) => key), ["circled", "doubleCircled", "parenthesized"]);
+  assert.deepEqual(ENCLOSED.filter(({ key }) => hasNumbers(key)).map(({ key }) => key), ["circled", "parenthesized"]);
   assert.ok(hasNumbers("circledNegative") && !hasNumbers("squaredNegative"));
+});
+
+test("gaps: the basic letters and digits a style lacks, described", () => {
+  assert.equal(gaps("superscript"), "XYZ");
+  assert.equal(gaps("smallCapitals"), "x");
+  assert.equal(gaps("circled"), "");
+  assert.equal(describeGaps(gaps("subscript")), "A–Z, b–d, f, g or q");
+  assert.equal(describeGaps(gaps("squared")), "a–z (apart from d) or 0–9");
+  assert.equal(describeGaps("x"), "x");
+  assert.equal(describeGaps("XY"), "X or Y");
 });

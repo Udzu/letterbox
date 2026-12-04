@@ -1,6 +1,6 @@
 // The Format page: a text box, a choice of style, and the text in that style (see format.js).
 
-import { ENCLOSED, LETTER_FORMS, MATHS, STYLE, convert, enclosedKey, hasNumbers, mathsKey } from "./format.js";
+import { ENCLOSED, LETTER_FORMS, MATHS, STYLE, convert, describeGaps, enclosedKey, gaps, hasNumbers, mathsKey } from "./format.js";
 
 const TEXT_KEY = "format-text";
 const STYLE_KEY = "format-style";
@@ -81,7 +81,11 @@ function show() {
   }));
   const missing = runs.filter(([, ok]) => !ok).reduce((n, [text]) => n + [...text].length, 0);
   const { unit, noun } = STYLE[style()];
-  info.textContent = missing === 0 ? "" : `${plural(missing, unit)} with no ${noun} form (highlighted)`;
+  // and if the text has a basic letter or digit with no form, which of those the style lacks
+  const lacking = gaps(style());
+  const lacks = [...box.value].some((ch) => lacking.includes(ch))
+    ? ` ${noun[0].toUpperCase()}${noun.slice(1)} has no ${describeGaps(lacking)}.` : "";
+  info.textContent = missing === 0 ? "" : `${plural(missing, unit)} with no ${noun} form (highlighted).${lacks}`;
 }
 
 let saveTimer = null;

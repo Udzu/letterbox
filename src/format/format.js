@@ -39,7 +39,6 @@ export function mathsKey(font, bold, italic) {
 // the enclosed shapes, and whether each comes in negative (white on black), and has numbers
 export const ENCLOSED = [
   { key: "circled", name: "Circled", negative: true },
-  { key: "doubleCircled", name: "Double circled" },
   { key: "squared", name: "Squared", negative: true },
   { key: "parenthesized", name: "Parenthesized" },
 ];
@@ -64,6 +63,31 @@ for (const { key: font, name, bold: hasBold, italic: hasItalic } of MATHS) {
       STYLE[key] ??= { key, noun: `${name.toLowerCase()}${key.includes("Bold") ? " bold" : ""}${italic ? " italic" : ""}`, ...ALPHANUMERIC };
     }
   }
+}
+
+// The basic letters and digits (A–Z, a–z, 0–9) that a style should convert but has no form for, as a
+// string; and those characters described: a range missing all but one or two as the range "apart from"
+// those ("a–z (apart from d)"), and other runs as ranges ("A–Z, b–d, f or q").
+const BLOCKS = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789"];
+export const gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS[key][ch] === undefined).join("");
+export function describeGaps(chars) {
+  const list = [];
+  for (const block of BLOCKS) {
+    const missing = [...block].filter((ch) => chars.includes(ch)).join("");
+    const kept = [...block].filter((ch) => !chars.includes(ch));
+    if (missing.length > 2 && kept.length <= 2) {
+      list.push(`${block[0]}–${block.at(-1)}${kept.length ? ` (apart from ${kept.join(" and ")})` : ""}`);
+      continue;
+    }
+    for (let i = 0; i < missing.length; ) {
+      let j = i + 1;
+      while (j < missing.length && missing.charCodeAt(j) === missing.charCodeAt(j - 1) + 1) j++;
+      if (j - i >= 3) list.push(`${missing[i]}–${missing[j - 1]}`);
+      else list.push(...missing.slice(i, j));
+      i = j;
+    }
+  }
+  return list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
 }
 
 // The text in a style, as a list of [text, ok] runs: each character becomes its form in the style, and

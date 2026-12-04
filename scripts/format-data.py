@@ -12,7 +12,7 @@ lookalike, or to a form of the other case):
 - small capitals: letters named SMALL CAPITAL X, for the small letter (or ligature) X (ᴀ for a)
 - mathematical styles (serifBold, sansBoldItalic, script, …): characters named MATHEMATICAL <style> …
   that decompose as <font> another, and the letterlike symbols that fill the gaps in them (ℎ, ℬ, ℭ, ℂ, …)
-- enclosed styles (circled, circledNegative, doubleCircled, parenthesized, squared, squaredNegative):
+- enclosed styles (circled, circledNegative, parenthesized, squared, squaredNegative):
   characters that decompose as <circle>, <square> or (parenthesized) <compat> ( … ) another (Hangul jamo
   sequences counting as their syllable, and Hangul jamo as the compatibility jamo people type too), or are
   named NEGATIVE CIRCLED … and so on for one; and the circled and squared operators (⊕ ⊞ …)
@@ -52,7 +52,7 @@ NOT_LETTERLIKE = {"\u2113", "\u2139", "\u2140", "\u210f"}
 
 # the enclosed styles named by a prefix (rather than a decomposition), and the number words in their names
 NAMED = {"NEGATIVE CIRCLED ": "circledNegative", "DINGBAT NEGATIVE CIRCLED ": "circledNegative",
-         "DOUBLE CIRCLED ": "doubleCircled", "NEGATIVE SQUARED ": "squaredNegative"}
+         "NEGATIVE SQUARED ": "squaredNegative"}
 NUMBER_WORDS = ["ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE",
                 "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN", "TWENTY"]
 # the circled and squared operators, which don't decompose
@@ -91,7 +91,7 @@ def main():
     by_name = {name: char for char, name, _, _ in rows}
     superscript, subscript, small_capitals = {}, {}, {}
     maths = {key: {} for key in MATHS.values()}
-    enclosed = {key: {} for key in ("circled", "circledNegative", "doubleCircled", "parenthesized", "squared", "squaredNegative")}
+    enclosed = {key: {} for key in ("circled", "circledNegative", "parenthesized", "squared", "squaredNegative")}
     numbers = {key: {} for key in enclosed}
     # the Hangul compatibility jamo (ㄱ), for the jamo they stand for (ᄀ)
     compatibility = {chr(int(d.split()[1], 16)): char for char, _, _, d in rows if "\u3131" <= char <= "\u318e" and d.startswith("<compat>")}
