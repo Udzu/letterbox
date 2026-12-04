@@ -26,7 +26,7 @@ const FILES = {
   "stage.html": "7bd188824ff6",
   "tidy.html": "e56ccf41f705",
   "unicode.html": "c222940ef2a2",
-  "women.html": "900e64f1e3f9",
+  "women.html": "975ba241cdeb",
   "wordlists.html": "7360c92ddf65",
   "words.html": "4417b00d1412",
   "manifest.json": "f68ccd90c859",
