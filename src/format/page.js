@@ -44,7 +44,7 @@ const [italicOption, italicBox] = checkbox("Italic", "Serif and Sans-serif come 
 const [negativeOption, negativeBox] = checkbox("Negative", "White on black: Circled and Squared come in negative");
 const [wholeOption, wholeBox] = checkbox("Whole numbers", "Numbers with a form of their own become that (12 → ⑫); otherwise numbers go digit by digit (①②)");
 wholeBox.checked = true;
-const [supportedOption, supportedBox] = checkbox("Better supported", "Characters that more fonts have (iPhones' among them), though some are less accurate: W for upside-down M");
+const [supportedOption, supportedBox] = checkbox("Better supported", "Characters that more fonts have, though some are less accurate: W for upside-down M");
 row("Letter forms", LETTER_FORMS);
 row("Maths", MATHS, variants(boldOption, italicOption));
 row("Enclosed", ENCLOSED, variants(negativeOption, wholeOption));

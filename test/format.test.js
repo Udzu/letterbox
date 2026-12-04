@@ -76,6 +76,14 @@ const flat = (lines) => lines.map((cells) => cells.map(([form]) => form).join(""
 test("the transformations", () => {
   assert.equal(flat(transform("Hello, world!\n(1 + 2)", "upsideDown")), "(↊ + ⇂)\n¡pꞁɹoʍ ‘oꞁꞁǝH");
   assert.equal(flat(transform("¡pꞁɹoʍ ‘oꞁꞁǝH", "upsideDown")), "Hello, world!");
+  assert.equal(flat(transform("ACEFGV", "upsideDown")), "Ʌ⅁ℲƎƆⱯ");
+  // (a left-to-right mark after a right-to-left form, where the next is right-to-left or a digit)
+  assert.equal(flat(transform("4 W", "upsideDown")), "𐤵\u200e ߈");
+  assert.equal(flat(transform("07", "mirrored")), "ߖ\u200e0");
+  assert.equal(flat(transform("r a", "mirrored")), "ɒ ר");
+  assert.equal(flat(transform("ra", "mirrored")), "ɒר");
+  assert.equal(flat(transform("ar.", "mirrored")), ".רɒ");
+  assert.equal(flat(transform("∽", "mirrored")), "~");
   assert.equal(flat(transform("Bad (x ≤ y)?", "mirrored")), "⸮(ჸ ≥ x) bɒꓭ");
   assert.equal(flat(transform("dog", "rotatedLeft")), "ᓀᴑთ");
   assert.equal(flat(transform("ᓀᴑთ", "rotatedRight")), "dog");

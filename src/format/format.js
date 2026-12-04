@@ -167,9 +167,24 @@ export function transform(text, key) {
     const form = forms[segment];
     return [form ?? segment, form !== undefined || !needs.test(segment)];
   }));
-  if (untransformed(key) === "upsideDown") return lines.reverse().map((cells) => cells.reverse());
-  if (untransformed(key) === "mirrored") return lines.map((cells) => cells.reverse());
+  if (untransformed(key) === "upsideDown") return lines.reverse().map((cells) => markRightToLeft(cells.reverse()));
+  if (untransformed(key) === "mirrored") return lines.map((cells) => markRightToLeft(cells.reverse()));
   return lines;
+}
+
+// A left-to-right mark after each right-to-left character (ߖ ר ح, which some forms are) that would
+// otherwise be shown in the wrong place: where the next character with a direction (skipping spaces and
+// punctuation) is right-to-left too, or a digit, as they'd be reordered as a right-to-left run.
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+const directional = (ch) => /[\p{L}\p{N}]/u.test(ch) || RIGHT_TO_LEFT.test(ch);
+function markRightToLeft(cells) {
+  const ends = cells.map(([form]) => [...form].filter(directional));
+  for (const [i, chars] of ends.entries()) {
+    if (!RIGHT_TO_LEFT.test(chars.at(-1) ?? "")) continue;
+    const next = ends.slice(i + 1).find((later) => later.length > 0)?.[0];
+    if (next && (RIGHT_TO_LEFT.test(next) || /\p{N}/u.test(next))) cells[i][0] += "\u200e";
+  }
+  return cells;
 }
 
 // Rotated text as plain text, one cell to a line, the way it reads (upwards when rotated left, so last
