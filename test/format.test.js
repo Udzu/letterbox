@@ -1,0 +1,109 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { convert, describeGaps, rotatedText, transform, TRANSFORMS, ENCLOSED, gaps, enclosedKey, hasNumbers, LETTER_FORMS, MATHS, mathsKey, STYLE } from "../src/format/format.js";
+import { FORMS } from "../src/format/format.js";
+
+test("convert keeps characters without a form as they are, in runs", () => {
+  assert.deepEqual(convert("x² + 1", "superscript"), [["ˣ", true], ["²", false], [" ⁺ ¹", true]]);
+  assert.deepEqual(convert("", "superscript"), []);
+  assert.deepEqual(convert("H2O\n", "subscript"), [["H", false], ["₂", true], ["O", false], ["\n", true]]);
+  assert.deepEqual(convert("Small caps", "smallCapitals"), [["Sᴍᴀʟʟ ᴄᴀᴘꜱ", true]]);
+  assert.deepEqual(convert("Max 2 é!", "smallCapitals"), [["Mᴀx 2 ", true], ["é", false], ["!", true]]);
+});
+
+test("the forms are true forms of the letters, across scripts", () => {
+  const all = (style, text) => [...text].map((ch) => FORMS[style][ch] ?? "?").join("");
+  assert.equal(all("superscript", "abcdefghijklmnopqrstuvwxyz"), "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖ𐞥ʳˢᵗᵘᵛʷˣʸᶻ");
+  assert.equal(all("superscript", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"), "ᴬᴮꟲᴰᴱꟳᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾꟴᴿ꟱ᵀᵁⱽᵂ???");
+  assert.equal(all("superscript", "0123456789+-=()!:"), "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ꜝ˸");
+  assert.equal(all("superscript", "ªº"), "??");
+  assert.equal(all("superscript", ",."), "??");
+  assert.equal(all("subscript", "*"), "⁎");
+  assert.equal(all("smallCapitals", "ƀ"), "ᴃ");
+  assert.equal(all("superscript", "ᴈɜ"), "?ᶟ");
+  assert.equal(all("subscript", "aehijklmnoprstuvwxyzə"), "ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥ₝ₓ₞₟ₔ");
+  assert.equal(all("subscript", "βγρφχабв"), "ᵦᵧᵨᵩᵪ𞁑𞁒𞁓");
+  assert.equal(all("smallCapitals", "abcdefghijklmnopqrstuvwxyz"), "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ");
+  assert.equal(all("smallCapitals", "œæγлA"), "ɶᴁᴦᴫ?");
+});
+
+test("the mathematical styles", () => {
+  for (const key of Object.keys(STYLE)) assert.ok(FORMS[key], key);
+  for (const { key } of [...LETTER_FORMS, ...MATHS]) assert.ok(STYLE[key] ?? STYLE[mathsKey(key, false, false)], key);
+  assert.equal(Object.keys(STYLE).length, 31);
+  assert.equal(mathsKey("serif", false, false), "serifBold");
+  assert.equal(mathsKey("serif", false, true), "serifItalic");
+  assert.equal(mathsKey("sans", true, true), "sansBoldItalic");
+  assert.equal(mathsKey("script", true, true), "scriptBold");
+  assert.equal(mathsKey("monospace", true, true), "monospace");
+  assert.equal(STYLE.sansBoldItalic.noun, "sans-serif bold italic");
+  assert.deepEqual(convert("Hi, h2!", "serifItalic"), [["𝐻𝑖, ℎ", true], ["2", false], ["!", true]]);
+  assert.deepEqual(convert("BEHLZ ego", "script"), [["ℬℰℋℒ𝒵 ℯℊℴ", true]]);
+  assert.deepEqual(convert("CHIRZ", "fraktur"), [["ℭℌℑℜℨ", true]]);
+  assert.deepEqual(convert("CHNPQRZ πΓ", "doubleStruck"), [["ℂℍℕℙℚℝℤ ℼℾ", true]]);
+  assert.deepEqual(convert("ℓ", "script"), [["ℓ", false]]);
+  assert.deepEqual(convert("αβ ∇∂ ϑ", "sansBoldItalic"), [["𝞪𝞫 𝞩𝟃 𝟅", true]]);
+  assert.deepEqual(convert("ıȷ", "serifItalic"), [["𝚤𝚥", true]]);
+});
+
+test("the enclosed styles", () => {
+  assert.deepEqual(convert("Step 12, 2027, 07, 50!", "circled"), [["Ⓢⓣⓔⓟ ⑫, ②⓪②⑦, ⓪⑦, ㊿!", true]]);
+  assert.deepEqual(convert("20", "circled", { wholeNumbers: false }), [["②⓪", true]]);
+  assert.deepEqual(convert("Ab 11", "circledNegative"), [["🅐", true], ["b", false], [" ⓫", true]]);
+  assert.deepEqual(convert("a+b×c", "circled"), [["ⓐ⊕ⓑ⊗ⓒ", true]]);
+  assert.deepEqual(convert("ㄱ가 一 ア", "circled"), [["㉠㉮ ㊀ ㋐", true]]);
+  assert.deepEqual(convert("aA 20 21", "parenthesized"), [["⒜🄐 ⒇ ⑵⑴", true]]);
+  assert.deepEqual(convert("OK 1", "squared"), [["🄾🄺 ", true], ["1", false]]);
+  assert.deepEqual(convert("Dd", "squared"), [["🄳🆥", true]]);
+  assert.deepEqual(convert("SOS?", "squaredNegative"), [["🆂🅾🆂🯄", true]]);
+  assert.equal(enclosedKey("parenthesized", true), "parenthesized");
+  assert.equal(STYLE.circledNegative.noun, "negative circled");
+  assert.deepEqual(ENCLOSED.filter(({ key }) => hasNumbers(key)).map(({ key }) => key), ["circled", "parenthesized"]);
+  assert.ok(hasNumbers("circledNegative") && !hasNumbers("squaredNegative"));
+});
+
+test("gaps: the basic letters and digits a style lacks, described", () => {
+  assert.equal(gaps("superscript"), "XYZ");
+  assert.equal(gaps("smallCapitals"), "");
+  assert.equal(gaps("circled"), "");
+  assert.equal(describeGaps(gaps("subscript")), "A–Z, b–d, f, g or q");
+  assert.equal(describeGaps(gaps("squared")), "a–z (apart from d) or 0–9");
+  assert.equal(describeGaps("x"), "x");
+  assert.equal(describeGaps("XY"), "X or Y");
+});
+
+const flat = (lines) => lines.map((cells) => cells.map(([form]) => form).join("")).join("\n");
+test("the transformations", () => {
+  assert.equal(flat(transform("Hello, world!\n(1 + 2)", "upsideDown")), "(↊ + ⇂)\n¡pꞁɹoʍ ‘oꞁꞁǝH");
+  assert.equal(flat(transform("¡pꞁɹoʍ ‘oꞁꞁǝH", "upsideDown")), "Hello, world!");
+  assert.equal(flat(transform("Bad (x ≤ y)?", "mirrored")), "⸮(ჸ ≥ x) bɒꓭ");
+  assert.equal(flat(transform("dog", "rotatedLeft")), "ᓀᴑთ");
+  assert.equal(flat(transform("ᓀᴑთ", "rotatedRight")), "dog");
+  assert.equal(flat(transform("⬭", "rotatedRight")), "O");
+  assert.deepEqual(transform("é1", "mirrored"), [[["⨡", true], ["é", false]]]);
+  assert.deepEqual(transform("a b", "rotatedLeft"), [[["σ", true], [" ", true], ["ᓄ", true]]]);
+  for (const { key } of TRANSFORMS) assert.equal(gaps(key), "", key);
+  assert.deepEqual(transform("a?", "rotatedRight"), [[["o̗", true], ["?", false]]]);
+  assert.equal(STYLE.rotatedLeft.unit, "character");
+  assert.equal(flat(transform("Mass", "rotatedLeft")), "ᓬσᔥᔥ");
+  assert.equal(flat(transform("M2", "upsideDownSupported")), "حW");
+  assert.equal(flat(transform("حƐ", "upsideDownSupported")), "32");
+  assert.equal(flat(transform("IVY", "rotatedLeftSupported")), "—ᐳ⤚");
+  assert.equal(flat(transform("—ᐳ⤚", "rotatedRightSupported")), "IVY");
+  assert.equal(STYLE.mirroredSupported.noun, "mirrored");
+});
+
+test("rotated text copies one character to a line", () => {
+  assert.equal(rotatedText(transform("ab c\nd", "rotatedRight"), "rotatedRight"), "o̗\nᓂ\n\nᴒ\n\nᓇ");
+  assert.equal(rotatedText(transform("ab\nd", "rotatedLeft"), "rotatedLeft"), "ᓀ\n\nᓄ\nσ");
+});
+
+test("full-width and plain", () => {
+  assert.deepEqual(convert("Hi, 2 ¥!", "fullWidth"), [["Ｈｉ，　２　￥！", true]]);
+  assert.deepEqual(convert("é", "fullWidth"), [["é", false]]);
+  const plain = (text) => convert(text, "plain").map(([t]) => t).join("");
+  assert.equal(plain("ᴛʜᴇ 𝐛𝐨𝐥𝐝 Ⓢⓣⓔⓟ ⑫ ㊿ x²⁻¹ ＡＢ　ｃ 🆥 ꜝ ㉠㉮"), "the bold Step 12 50 x2-1 AB c d ! ㄱ가");
+  assert.equal(plain("⊖⊛ ¹²"), "-* 12");
+  assert.equal(plain("ɐ ʇ ʞ"), "ɐ ʇ ʞ");
+  assert.ok(convert("anything ✓", "plain").every(([, ok]) => ok));
+});

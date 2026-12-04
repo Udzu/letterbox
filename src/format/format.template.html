@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Format Text</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+  }
+  button, input, textarea { font-size: 1rem; font-family: inherit; }
+  button { cursor: pointer; }
+  label { white-space: nowrap; }
+  /* the text and its formatted copy */
+  #text, #output {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 8px;
+    font-size: 1.1rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #text { height: 25vh; min-height: 6em; resize: vertical; }
+  #output {
+    min-height: 25vh;
+    border: 1px solid #ccc;
+    border-radius: 2px;
+    background: #fafafa;
+  }
+  #output .missing { background: #fcd6d6; color: #900; }
+  /* transformed text, unwrapped (wrapping would put the pieces of a line in the wrong order): upside down
+     and mirrored, right-aligned; rotated, a column for each line, a character to a row, with each line
+     starting at the bottom left (rotated left) or the top right (rotated right) */
+  #output.flipped { white-space: pre; overflow-x: auto; text-align: right; }
+  #output.rotatedLeft, #output.rotatedRight { display: flex; gap: 0.4em; overflow-x: auto; white-space: pre; }
+  #output.rotatedLeft { align-items: flex-end; }
+  #output.rotatedRight { flex-direction: row-reverse; align-items: flex-start; }
+  #output .column { display: flex; flex-direction: column; align-items: center; min-width: 0.6em; }
+  #output.rotatedLeft .column { flex-direction: column-reverse; }
+  #output .column > span { min-height: 1lh; }
+  /* the styles: a row for each group, with its name, then its styles */
+  #styles {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 16px;
+    align-items: baseline;
+    margin: 10px 0;
+    padding: 8px 10px;
+    background: #f4f6f9;
+    border: 1px solid #dde3ea;
+    border-radius: 6px;
+  }
+  #styles .name { color: #444; }
+  #styles .choices { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  #styles label { display: inline-flex; gap: 4px; align-items: baseline; }
+  #styles .variants { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; padding-left: 16px; border-left: 1px solid #ccd5df; }
+  #styles label:has(input:disabled) { color: #aaa; }
+  #below { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: 8px; }
+  #info { color: #444; }
+  .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #eef4fb; box-shadow: 0 0 0 100vmax #eef4fb, 0 1px 0 100vmax #cddcee; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <b>Format</b>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="tidy.html">Tidy</a>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;&nbsp;|&nbsp; <a href="ladders.html">Ladders</a>&nbsp;· <a href="words.html">Words</a></div></nav>
+<main>
+  <textarea id="text" spellcheck="false" autocomplete="off" autofocus placeholder="Type or paste text…"></textarea>
+  <div id="styles" role="radiogroup" aria-label="Style"></div>
+  <div id="output" role="textbox" aria-readonly="true" aria-label="Formatted text"></div>
+  <div id="below">
+    <div id="info"></div>
+    <button id="copy" title="Copy the formatted text">Copy</button>
+  </div>
+  <p class="note">Each character becomes its form in the style, where Unicode has one. Those without one stay as they are, highlighted if the style should have converted them: small capitals, as in print, leave capitals, digits and punctuation as they are, the maths and enclosed styles leave punctuation, and superscript, subscript and the transformations highlight anything without a form. The checkboxes apply to the styles that have them. The transformations change the layout too, and copy rotated text one character to a line. Many fonts lack the newer forms, so some may show as boxes.</p>
+</main>
+<!-- @inline page.js -->
+</body>
+</html>

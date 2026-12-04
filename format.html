@@ -1,0 +1,473 @@
+<!doctype html>
+<!-- Generated from src/format/format.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Format Text</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+  }
+  button, input, textarea { font-size: 1rem; font-family: inherit; }
+  button { cursor: pointer; }
+  label { white-space: nowrap; }
+  /* the text and its formatted copy */
+  #text, #output {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 8px;
+    font-size: 1.1rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #text { height: 25vh; min-height: 6em; resize: vertical; }
+  #output {
+    min-height: 25vh;
+    border: 1px solid #ccc;
+    border-radius: 2px;
+    background: #fafafa;
+  }
+  #output .missing { background: #fcd6d6; color: #900; }
+  /* transformed text, unwrapped (wrapping would put the pieces of a line in the wrong order): upside down
+     and mirrored, right-aligned; rotated, a column for each line, a character to a row, with each line
+     starting at the bottom left (rotated left) or the top right (rotated right) */
+  #output.flipped { white-space: pre; overflow-x: auto; text-align: right; }
+  #output.rotatedLeft, #output.rotatedRight { display: flex; gap: 0.4em; overflow-x: auto; white-space: pre; }
+  #output.rotatedLeft { align-items: flex-end; }
+  #output.rotatedRight { flex-direction: row-reverse; align-items: flex-start; }
+  #output .column { display: flex; flex-direction: column; align-items: center; min-width: 0.6em; }
+  #output.rotatedLeft .column { flex-direction: column-reverse; }
+  #output .column > span { min-height: 1lh; }
+  /* the styles: a row for each group, with its name, then its styles */
+  #styles {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 16px;
+    align-items: baseline;
+    margin: 10px 0;
+    padding: 8px 10px;
+    background: #f4f6f9;
+    border: 1px solid #dde3ea;
+    border-radius: 6px;
+  }
+  #styles .name { color: #444; }
+  #styles .choices { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  #styles label { display: inline-flex; gap: 4px; align-items: baseline; }
+  #styles .variants { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; padding-left: 16px; border-left: 1px solid #ccd5df; }
+  #styles label:has(input:disabled) { color: #aaa; }
+  #below { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: 8px; }
+  #info { color: #444; }
+  .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #eef4fb; box-shadow: 0 0 0 100vmax #eef4fb, 0 1px 0 100vmax #cddcee; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <b>Format</b>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="tidy.html">Tidy</a>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;&nbsp;|&nbsp; <a href="ladders.html">Ladders</a>&nbsp;· <a href="words.html">Words</a></div></nav>
+<main>
+  <textarea id="text" spellcheck="false" autocomplete="off" autofocus placeholder="Type or paste text…"></textarea>
+  <div id="styles" role="radiogroup" aria-label="Style"></div>
+  <div id="output" role="textbox" aria-readonly="true" aria-label="Formatted text"></div>
+  <div id="below">
+    <div id="info"></div>
+    <button id="copy" title="Copy the formatted text">Copy</button>
+  </div>
+  <p class="note">Each character becomes its form in the style, where Unicode has one. Those without one stay as they are, highlighted if the style should have converted them: small capitals, as in print, leave capitals, digits and punctuation as they are, the maths and enclosed styles leave punctuation, and superscript, subscript and the transformations highlight anything without a form. The checkboxes apply to the styles that have them. The transformations change the layout too, and copy rotated text one character to a line. Many fonts lack the newer forms, so some may show as boxes.</p>
+</main>
+<script>
+(() => {
+  // src/format/forms.js
+  var FORMS = {
+    superscript: { "!": "\uA71D", "(": "\u207D", ")": "\u207E", "+": "\u207A", "-": "\u207B", "0": "\u2070", "1": "\xB9", "2": "\xB2", "3": "\xB3", "4": "\u2074", "5": "\u2075", "6": "\u2076", "7": "\u2077", "8": "\u2078", "9": "\u2079", ":": "\u02F8", "=": "\u207C", "A": "\u1D2C", "B": "\u1D2E", "C": "\uA7F2", "D": "\u1D30", "E": "\u1D31", "F": "\uA7F3", "G": "\u1D33", "H": "\u1D34", "I": "\u1D35", "J": "\u1D36", "K": "\u1D37", "L": "\u1D38", "M": "\u1D39", "N": "\u1D3A", "O": "\u1D3C", "P": "\u1D3E", "Q": "\uA7F4", "R": "\u1D3F", "S": "\uA7F1", "T": "\u1D40", "U": "\u1D41", "V": "\u2C7D", "W": "\u1D42", "a": "\u1D43", "b": "\u1D47", "c": "\u1D9C", "d": "\u1D48", "e": "\u1D49", "f": "\u1DA0", "g": "\u1D4D", "h": "\u02B0", "i": "\u2071", "j": "\u02B2", "k": "\u1D4F", "l": "\u02E1", "m": "\u1D50", "n": "\u207F", "o": "\u1D52", "p": "\u1D56", "q": "\u{107A5}", "r": "\u02B3", "s": "\u02E2", "t": "\u1D57", "u": "\u1D58", "v": "\u1D5B", "w": "\u02B7", "x": "\u02E3", "y": "\u02B8", "z": "\u1DBB", "\xA1": "\uA71E", "\xC6": "\u1D2D", "\xE6": "\u{10783}", "\xF0": "\u1D9E", "\xF8": "\u{107A2}", "\u0111": "\u{1DFD3}", "\u0126": "\uA7F8", "\u0127": "\u{10795}", "\u0142": "\u{1DFD5}", "\u014B": "\u1D51", "\u0153": "\uA7F9", "\u0180": "\u{1DFD2}", "\u0188": "\u{1DFFA}", "\u018E": "\u1D32", "\u0199": "\u{1DFFB}", "\u019A": "\u{1DFD6}", "\u019E": "\u{1DFDC}", "\u01A5": "\u{1DFFC}", "\u01AB": "\u1DB5", "\u01AD": "\u{1DFFE}", "\u01C0": "\u{107B6}", "\u01C1": "\u{107B7}", "\u01C2": "\u{107B8}", "\u01E5": "\u{1DFD4}", "\u0221": "\u{1DFEF}", "\u0222": "\u1D3D", "\u0234": "\u{1DFF0}", "\u0235": "\u{1DFF1}", "\u0236": "\u{1DFF2}", "\u0238": "\u{1DFDE}", "\u0239": "\u{1DFDF}", "\u0249": "\u{1DFD9}", "\u0250": "\u1D44", "\u0251": "\u1D45", "\u0252": "\u1D9B", "\u0253": "\u{10785}", "\u0254": "\u1D53", "\u0255": "\u1D9D", "\u0256": "\u{1078B}", "\u0257": "\u{1078C}", "\u0258": "\u{1078E}", "\u0259": "\u1D4A", "\u025B": "\u1D4B", "\u025C": "\u1D9F", "\u025E": "\u{1078F}", "\u025F": "\u1DA1", "\u0260": "\u{10793}", "\u0261": "\u1DA2", "\u0262": "\u{10792}", "\u0263": "\u02E0", "\u0264": "\u{10791}", "\u0265": "\u1DA3", "\u0266": "\u02B1", "\u0267": "\u{10797}", "\u0268": "\u1DA4", "\u0269": "\u1DA5", "\u026A": "\u1DA6", "\u026B": "\uAB5E", "\u026C": "\u{1079B}", "\u026D": "\u1DA9", "\u026E": "\u{1079E}", "\u026F": "\u1D5A", "\u0270": "\u1DAD", "\u0271": "\u1DAC", "\u0272": "\u1DAE", "\u0273": "\u1DAF", "\u0274": "\u1DB0", "\u0275": "\u1DB1", "\u0276": "\u{107A3}", "\u0277": "\u{107A4}", "\u0278": "\u1DB2", "\u0279": "\u02B4", "\u027A": "\u{107A6}", "\u027B": "\u02B5", "\u027C": "\u{1DFDD}", "\u027D": "\u{107A8}", "\u027E": "\u{107A9}", "\u027F": "\u{1DFEB}", "\u0280": "\u{107AA}", "\u0281": "\u02B6", "\u0282": "\u1DB3", "\u0283": "\u1DB4", "\u0284": "\u{10798}", "\u0285": "\u{1DFEC}", "\u0286": "\u{1DFE2}", "\u0287": "\u{107BB}", "\u0288": "\u{107AF}", "\u0289": "\u1DB6", "\u028A": "\u1DB7", "\u028B": "\u1DB9", "\u028C": "\u1DBA", "\u028D": "\uAB69", "\u028E": "\u{107A0}", "\u028F": "\u{107B2}", "\u0290": "\u1DBC", "\u0291": "\u1DBD", "\u0292": "\u1DBE", "\u0293": "\u{1DFE6}", "\u0295": "\u02E4", "\u0296": "\u{107BC}", "\u0297": "\u{107BD}", "\u0298": "\u{107B5}", "\u0299": "\u{10784}", "\u029B": "\u{10794}", "\u029C": "\u{10796}", "\u029D": "\u1DA8", "\u029E": "\u{107BE}", "\u029F": "\u1DAB", "\u02A0": "\u{1DFFD}", "\u02A1": "\u{107B3}", "\u02A2": "\u{107B4}", "\u02A3": "\u{10787}", "\u02A4": "\u{1078A}", "\u02A5": "\u{10789}", "\u02A6": "\u{107AC}", "\u02A7": "\u{107AE}", "\u02A8": "\u{107AB}", "\u02A9": "\u{10790}", "\u02AA": "\u{10799}", "\u02AB": "\u{1079A}", "\u02AE": "\u{1DFED}", "\u02AF": "\u{1DFEE}", "\u02D0": "\u{10781}", "\u02D1": "\u{10782}", "\u03B2": "\u1D5D", "\u03B3": "\u1D5E", "\u03B4": "\u1D5F", "\u03B8": "\u1DBF", "\u03C6": "\u1D60", "\u03C7": "\u1D61", "\u03C8": "\u{1DFF3}", "\u03C9": "\u{1DFF4}", "\u0430": "\u{1E030}", "\u0431": "\u{1E031}", "\u0432": "\u{1E032}", "\u0433": "\u{1E033}", "\u0434": "\u{1E034}", "\u0435": "\u{1E035}", "\u0436": "\u{1E036}", "\u0437": "\u{1E037}", "\u0438": "\u{1E038}", "\u043A": "\u{1E039}", "\u043B": "\u{1E03A}", "\u043C": "\u{1E03B}", "\u043D": "\u1D78", "\u043E": "\u{1E03C}", "\u043F": "\u{1E03D}", "\u0440": "\u{1E03E}", "\u0441": "\u{1E03F}", "\u0442": "\u{1E040}", "\u0443": "\u{1E041}", "\u0444": "\u{1E042}", "\u0445": "\u{1E043}", "\u0446": "\u{1E044}", "\u0447": "\u{1E045}", "\u0448": "\u{1E046}", "\u044A": "\uA69C", "\u044B": "\u{1E047}", "\u044C": "\uA69D", "\u044D": "\u{1E048}", "\u044E": "\u{1E049}", "\u0456": "\u{1E04C}", "\u0458": "\u{1E04D}", "\u04AB": "\u{1E06B}", "\u04AF": "\u{1E04F}", "\u04B1": "\u{1E06D}", "\u04CF": "\u{1E050}", "\u04D9": "\u{1E04B}", "\u04E9": "\u{1E04E}", "\u0567": "\u0558", "\u056B": "\u058B", "\u0575": "\u058C", "\u10DC": "\u10FC", "\u1D00": "\u{1DFE9}", "\u1D02": "\u1D46", "\u1D05": "\u{1DFE8}", "\u1D07": "\u{1DFEA}", "\u1D09": "\u1D4E", "\u1D16": "\u1D54", "\u1D17": "\u1D55", "\u1D18": "\u{1DFD1}", "\u1D1C": "\u1DB8", "\u1D1D": "\u1D59", "\u1D25": "\u1D5C", "\u1D7B": "\u1DA7", "\u1D7F": "\u{1DFDA}", "\u1D81": "\u{1DFF5}", "\u1D85": "\u1DAA", "\u1D87": "\u{1DFF7}", "\u1D8A": "\u{1DFF8}", "\u1D8E": "\u{1DFF9}", "\u1D91": "\u{1078D}", "\u1D98": "\u{1DFE3}", "\u1D9A": "\u{1DFE7}", "\u2212": "\u207B", "\u2C71": "\u{107B0}", "\u2D61": "\u2D6F", "\u4E00": "\u3192", "\u4E01": "\u319C", "\u4E09": "\u3194", "\u4E0A": "\u3196", "\u4E0B": "\u3198", "\u4E19": "\u319B", "\u4E2D": "\u3197", "\u4E59": "\u319A", "\u4E8C": "\u3193", "\u4EBA": "\u319F", "\u56DB": "\u3195", "\u5730": "\u319E", "\u5929": "\u319D", "\u7532": "\u3199", "\uA651": "\u{1E06C}", "\uA689": "\u{1E04A}", "\uA727": "\uAB5C", "\uA76F": "\uA770", "\uA78E": "\u{1079D}", "\uA795": "\u{1DFF6}", "\uAB37": "\uAB5D", "\uAB52": "\uAB5F", "\uAB66": "\u{10788}", "\uAB67": "\u{107AD}", "\u{1DF04}": "\u{1079C}", "\u{1DF05}": "\u{1079F}", "\u{1DF06}": "\u{107A1}", "\u{1DF08}": "\u{107A7}", "\u{1DF09}": "\u{1DFFF}", "\u{1DF0A}": "\u{107B9}", "\u{1DF0B}": "\u{107BF}", "\u{1DF19}": "\u{1DFE1}", "\u{1DF1C}": "\u{1DFE5}", "\u{1DF1E}": "\u{107BA}", "\u{1DF2B}": "\u{1DFE0}", "\u{1DF2C}": "\u{1DFE4}", "\u{1DF3E}": "\u{1DFD8}", "\u{1DF3F}": "\u{1DFDB}", "\u{1DF50}": "\u{1DFD7}", "\u{1DF57}": "\u{1DFCD}", "\u{1DF58}": "\u{1DFCE}", "\u{1DF59}": "\u{1DFCF}" },
+    subscript: { "(": "\u208D", ")": "\u208E", "*": "\u204E", "+": "\u208A", "-": "\u208B", "0": "\u2080", "1": "\u2081", "2": "\u2082", "3": "\u2083", "4": "\u2084", "5": "\u2085", "6": "\u2086", "7": "\u2087", "8": "\u2088", "9": "\u2089", "=": "\u208C", "a": "\u2090", "e": "\u2091", "h": "\u2095", "i": "\u1D62", "j": "\u2C7C", "k": "\u2096", "l": "\u2097", "m": "\u2098", "n": "\u2099", "o": "\u2092", "p": "\u209A", "r": "\u1D63", "s": "\u209B", "t": "\u209C", "u": "\u1D64", "v": "\u1D65", "w": "\u209D", "x": "\u2093", "y": "\u209E", "z": "\u209F", "\u0259": "\u2094", "\u0263": "\u{1DFD0}", "\u03B2": "\u1D66", "\u03B3": "\u1D67", "\u03C1": "\u1D68", "\u03C6": "\u1D69", "\u03C7": "\u1D6A", "\u0430": "\u{1E051}", "\u0431": "\u{1E052}", "\u0432": "\u{1E053}", "\u0433": "\u{1E054}", "\u0434": "\u{1E055}", "\u0435": "\u{1E056}", "\u0436": "\u{1E057}", "\u0437": "\u{1E058}", "\u0438": "\u{1E059}", "\u043A": "\u{1E05A}", "\u043B": "\u{1E05B}", "\u043E": "\u{1E05C}", "\u043F": "\u{1E05D}", "\u0441": "\u{1E05E}", "\u0443": "\u{1E05F}", "\u0444": "\u{1E060}", "\u0445": "\u{1E061}", "\u0446": "\u{1E062}", "\u0447": "\u{1E063}", "\u0448": "\u{1E064}", "\u044A": "\u{1E065}", "\u044B": "\u{1E066}", "\u0455": "\u{1E069}", "\u0456": "\u{1E068}", "\u045F": "\u{1E06A}", "\u0491": "\u{1E067}", "\u2212": "\u208B" },
+    smallCapitals: { "a": "\u1D00", "b": "\u0299", "c": "\u1D04", "d": "\u1D05", "e": "\u1D07", "f": "\uA730", "g": "\u0262", "h": "\u029C", "i": "\u026A", "j": "\u1D0A", "k": "\u1D0B", "l": "\u029F", "m": "\u1D0D", "n": "\u0274", "o": "\u1D0F", "p": "\u1D18", "q": "\uA7AF", "r": "\u0280", "s": "\uA731", "t": "\u1D1B", "u": "\u1D1C", "v": "\u1D20", "w": "\u1D21", "x": "x", "y": "\u028F", "z": "\u1D22", "\xE6": "\u1D01", "\xF0": "\u1D06", "\u0142": "\u1D0C", "\u0153": "\u0276", "\u0180": "\u1D03", "\u01DD": "\u2C7B", "\u0223": "\u1D15", "\u0254": "\u1D10", "\u0260": "\u029B", "\u0268": "\u1D7B", "\u026C": "\u{1DF04}", "\u026F": "\uA7FA", "\u0279": "\u1D1A", "\u0292": "\u1D23", "\u029E": "\u{1DF10}", "\u03B3": "\u1D26", "\u03BB": "\u1D27", "\u03C0": "\u1D28", "\u03C1": "\u1D29", "\u03C8": "\u1D2A", "\u03C9": "\uAB65", "\u043B": "\u1D2B", "\u1D77": "\u{1DF02}", "\u1D83": "\u{1DF30}", "\u1D89": "\u{1DF35}", "\uA775": "\uA776", "\uA7B9": "\u1D7E", "\uAB33": "\u{1DF43}" },
+    fullWidth: { " ": "\u3000", "!": "\uFF01", '"': "\uFF02", "#": "\uFF03", "$": "\uFF04", "%": "\uFF05", "&": "\uFF06", "'": "\uFF07", "(": "\uFF08", ")": "\uFF09", "*": "\uFF0A", "+": "\uFF0B", ",": "\uFF0C", "-": "\uFF0D", ".": "\uFF0E", "/": "\uFF0F", "0": "\uFF10", "1": "\uFF11", "2": "\uFF12", "3": "\uFF13", "4": "\uFF14", "5": "\uFF15", "6": "\uFF16", "7": "\uFF17", "8": "\uFF18", "9": "\uFF19", ":": "\uFF1A", ";": "\uFF1B", "<": "\uFF1C", "=": "\uFF1D", ">": "\uFF1E", "?": "\uFF1F", "@": "\uFF20", "A": "\uFF21", "B": "\uFF22", "C": "\uFF23", "D": "\uFF24", "E": "\uFF25", "F": "\uFF26", "G": "\uFF27", "H": "\uFF28", "I": "\uFF29", "J": "\uFF2A", "K": "\uFF2B", "L": "\uFF2C", "M": "\uFF2D", "N": "\uFF2E", "O": "\uFF2F", "P": "\uFF30", "Q": "\uFF31", "R": "\uFF32", "S": "\uFF33", "T": "\uFF34", "U": "\uFF35", "V": "\uFF36", "W": "\uFF37", "X": "\uFF38", "Y": "\uFF39", "Z": "\uFF3A", "[": "\uFF3B", "\\": "\uFF3C", "]": "\uFF3D", "^": "\uFF3E", "_": "\uFF3F", "`": "\uFF40", "a": "\uFF41", "b": "\uFF42", "c": "\uFF43", "d": "\uFF44", "e": "\uFF45", "f": "\uFF46", "g": "\uFF47", "h": "\uFF48", "i": "\uFF49", "j": "\uFF4A", "k": "\uFF4B", "l": "\uFF4C", "m": "\uFF4D", "n": "\uFF4E", "o": "\uFF4F", "p": "\uFF50", "q": "\uFF51", "r": "\uFF52", "s": "\uFF53", "t": "\uFF54", "u": "\uFF55", "v": "\uFF56", "w": "\uFF57", "x": "\uFF58", "y": "\uFF59", "z": "\uFF5A", "{": "\uFF5B", "|": "\uFF5C", "}": "\uFF5D", "~": "\uFF5E", "\xA2": "\uFFE0", "\xA3": "\uFFE1", "\xA5": "\uFFE5", "\xA6": "\uFFE4", "\xAC": "\uFFE2", "\xAF": "\uFFE3", "\u20A9": "\uFFE6", "\u2985": "\uFF5F", "\u2986": "\uFF60" },
+    sansBoldItalic: { "A": "\u{1D63C}", "B": "\u{1D63D}", "C": "\u{1D63E}", "D": "\u{1D63F}", "E": "\u{1D640}", "F": "\u{1D641}", "G": "\u{1D642}", "H": "\u{1D643}", "I": "\u{1D644}", "J": "\u{1D645}", "K": "\u{1D646}", "L": "\u{1D647}", "M": "\u{1D648}", "N": "\u{1D649}", "O": "\u{1D64A}", "P": "\u{1D64B}", "Q": "\u{1D64C}", "R": "\u{1D64D}", "S": "\u{1D64E}", "T": "\u{1D64F}", "U": "\u{1D650}", "V": "\u{1D651}", "W": "\u{1D652}", "X": "\u{1D653}", "Y": "\u{1D654}", "Z": "\u{1D655}", "a": "\u{1D656}", "b": "\u{1D657}", "c": "\u{1D658}", "d": "\u{1D659}", "e": "\u{1D65A}", "f": "\u{1D65B}", "g": "\u{1D65C}", "h": "\u{1D65D}", "i": "\u{1D65E}", "j": "\u{1D65F}", "k": "\u{1D660}", "l": "\u{1D661}", "m": "\u{1D662}", "n": "\u{1D663}", "o": "\u{1D664}", "p": "\u{1D665}", "q": "\u{1D666}", "r": "\u{1D667}", "s": "\u{1D668}", "t": "\u{1D669}", "u": "\u{1D66A}", "v": "\u{1D66B}", "w": "\u{1D66C}", "x": "\u{1D66D}", "y": "\u{1D66E}", "z": "\u{1D66F}", "\u0391": "\u{1D790}", "\u0392": "\u{1D791}", "\u0393": "\u{1D792}", "\u0394": "\u{1D793}", "\u0395": "\u{1D794}", "\u0396": "\u{1D795}", "\u0397": "\u{1D796}", "\u0398": "\u{1D797}", "\u0399": "\u{1D798}", "\u039A": "\u{1D799}", "\u039B": "\u{1D79A}", "\u039C": "\u{1D79B}", "\u039D": "\u{1D79C}", "\u039E": "\u{1D79D}", "\u039F": "\u{1D79E}", "\u03A0": "\u{1D79F}", "\u03A1": "\u{1D7A0}", "\u03A3": "\u{1D7A2}", "\u03A4": "\u{1D7A3}", "\u03A5": "\u{1D7A4}", "\u03A6": "\u{1D7A5}", "\u03A7": "\u{1D7A6}", "\u03A8": "\u{1D7A7}", "\u03A9": "\u{1D7A8}", "\u03B1": "\u{1D7AA}", "\u03B2": "\u{1D7AB}", "\u03B3": "\u{1D7AC}", "\u03B4": "\u{1D7AD}", "\u03B5": "\u{1D7AE}", "\u03B6": "\u{1D7AF}", "\u03B7": "\u{1D7B0}", "\u03B8": "\u{1D7B1}", "\u03B9": "\u{1D7B2}", "\u03BA": "\u{1D7B3}", "\u03BB": "\u{1D7B4}", "\u03BC": "\u{1D7B5}", "\u03BD": "\u{1D7B6}", "\u03BE": "\u{1D7B7}", "\u03BF": "\u{1D7B8}", "\u03C0": "\u{1D7B9}", "\u03C1": "\u{1D7BA}", "\u03C2": "\u{1D7BB}", "\u03C3": "\u{1D7BC}", "\u03C4": "\u{1D7BD}", "\u03C5": "\u{1D7BE}", "\u03C6": "\u{1D7BF}", "\u03C7": "\u{1D7C0}", "\u03C8": "\u{1D7C1}", "\u03C9": "\u{1D7C2}", "\u03D1": "\u{1D7C5}", "\u03D5": "\u{1D7C7}", "\u03D6": "\u{1D7C9}", "\u03F0": "\u{1D7C6}", "\u03F1": "\u{1D7C8}", "\u03F4": "\u{1D7A1}", "\u03F5": "\u{1D7C4}", "\u2202": "\u{1D7C3}", "\u2207": "\u{1D7A9}" },
+    sansBold: { "0": "\u{1D7EC}", "1": "\u{1D7ED}", "2": "\u{1D7EE}", "3": "\u{1D7EF}", "4": "\u{1D7F0}", "5": "\u{1D7F1}", "6": "\u{1D7F2}", "7": "\u{1D7F3}", "8": "\u{1D7F4}", "9": "\u{1D7F5}", "A": "\u{1D5D4}", "B": "\u{1D5D5}", "C": "\u{1D5D6}", "D": "\u{1D5D7}", "E": "\u{1D5D8}", "F": "\u{1D5D9}", "G": "\u{1D5DA}", "H": "\u{1D5DB}", "I": "\u{1D5DC}", "J": "\u{1D5DD}", "K": "\u{1D5DE}", "L": "\u{1D5DF}", "M": "\u{1D5E0}", "N": "\u{1D5E1}", "O": "\u{1D5E2}", "P": "\u{1D5E3}", "Q": "\u{1D5E4}", "R": "\u{1D5E5}", "S": "\u{1D5E6}", "T": "\u{1D5E7}", "U": "\u{1D5E8}", "V": "\u{1D5E9}", "W": "\u{1D5EA}", "X": "\u{1D5EB}", "Y": "\u{1D5EC}", "Z": "\u{1D5ED}", "a": "\u{1D5EE}", "b": "\u{1D5EF}", "c": "\u{1D5F0}", "d": "\u{1D5F1}", "e": "\u{1D5F2}", "f": "\u{1D5F3}", "g": "\u{1D5F4}", "h": "\u{1D5F5}", "i": "\u{1D5F6}", "j": "\u{1D5F7}", "k": "\u{1D5F8}", "l": "\u{1D5F9}", "m": "\u{1D5FA}", "n": "\u{1D5FB}", "o": "\u{1D5FC}", "p": "\u{1D5FD}", "q": "\u{1D5FE}", "r": "\u{1D5FF}", "s": "\u{1D600}", "t": "\u{1D601}", "u": "\u{1D602}", "v": "\u{1D603}", "w": "\u{1D604}", "x": "\u{1D605}", "y": "\u{1D606}", "z": "\u{1D607}", "\u0391": "\u{1D756}", "\u0392": "\u{1D757}", "\u0393": "\u{1D758}", "\u0394": "\u{1D759}", "\u0395": "\u{1D75A}", "\u0396": "\u{1D75B}", "\u0397": "\u{1D75C}", "\u0398": "\u{1D75D}", "\u0399": "\u{1D75E}", "\u039A": "\u{1D75F}", "\u039B": "\u{1D760}", "\u039C": "\u{1D761}", "\u039D": "\u{1D762}", "\u039E": "\u{1D763}", "\u039F": "\u{1D764}", "\u03A0": "\u{1D765}", "\u03A1": "\u{1D766}", "\u03A3": "\u{1D768}", "\u03A4": "\u{1D769}", "\u03A5": "\u{1D76A}", "\u03A6": "\u{1D76B}", "\u03A7": "\u{1D76C}", "\u03A8": "\u{1D76D}", "\u03A9": "\u{1D76E}", "\u03B1": "\u{1D770}", "\u03B2": "\u{1D771}", "\u03B3": "\u{1D772}", "\u03B4": "\u{1D773}", "\u03B5": "\u{1D774}", "\u03B6": "\u{1D775}", "\u03B7": "\u{1D776}", "\u03B8": "\u{1D777}", "\u03B9": "\u{1D778}", "\u03BA": "\u{1D779}", "\u03BB": "\u{1D77A}", "\u03BC": "\u{1D77B}", "\u03BD": "\u{1D77C}", "\u03BE": "\u{1D77D}", "\u03BF": "\u{1D77E}", "\u03C0": "\u{1D77F}", "\u03C1": "\u{1D780}", "\u03C2": "\u{1D781}", "\u03C3": "\u{1D782}", "\u03C4": "\u{1D783}", "\u03C5": "\u{1D784}", "\u03C6": "\u{1D785}", "\u03C7": "\u{1D786}", "\u03C8": "\u{1D787}", "\u03C9": "\u{1D788}", "\u03D1": "\u{1D78B}", "\u03D5": "\u{1D78D}", "\u03D6": "\u{1D78F}", "\u03F0": "\u{1D78C}", "\u03F1": "\u{1D78E}", "\u03F4": "\u{1D767}", "\u03F5": "\u{1D78A}", "\u2202": "\u{1D789}", "\u2207": "\u{1D76F}" },
+    sansItalic: { "A": "\u{1D608}", "B": "\u{1D609}", "C": "\u{1D60A}", "D": "\u{1D60B}", "E": "\u{1D60C}", "F": "\u{1D60D}", "G": "\u{1D60E}", "H": "\u{1D60F}", "I": "\u{1D610}", "J": "\u{1D611}", "K": "\u{1D612}", "L": "\u{1D613}", "M": "\u{1D614}", "N": "\u{1D615}", "O": "\u{1D616}", "P": "\u{1D617}", "Q": "\u{1D618}", "R": "\u{1D619}", "S": "\u{1D61A}", "T": "\u{1D61B}", "U": "\u{1D61C}", "V": "\u{1D61D}", "W": "\u{1D61E}", "X": "\u{1D61F}", "Y": "\u{1D620}", "Z": "\u{1D621}", "a": "\u{1D622}", "b": "\u{1D623}", "c": "\u{1D624}", "d": "\u{1D625}", "e": "\u{1D626}", "f": "\u{1D627}", "g": "\u{1D628}", "h": "\u{1D629}", "i": "\u{1D62A}", "j": "\u{1D62B}", "k": "\u{1D62C}", "l": "\u{1D62D}", "m": "\u{1D62E}", "n": "\u{1D62F}", "o": "\u{1D630}", "p": "\u{1D631}", "q": "\u{1D632}", "r": "\u{1D633}", "s": "\u{1D634}", "t": "\u{1D635}", "u": "\u{1D636}", "v": "\u{1D637}", "w": "\u{1D638}", "x": "\u{1D639}", "y": "\u{1D63A}", "z": "\u{1D63B}" },
+    sans: { "0": "\u{1D7E2}", "1": "\u{1D7E3}", "2": "\u{1D7E4}", "3": "\u{1D7E5}", "4": "\u{1D7E6}", "5": "\u{1D7E7}", "6": "\u{1D7E8}", "7": "\u{1D7E9}", "8": "\u{1D7EA}", "9": "\u{1D7EB}", "A": "\u{1D5A0}", "B": "\u{1D5A1}", "C": "\u{1D5A2}", "D": "\u{1D5A3}", "E": "\u{1D5A4}", "F": "\u{1D5A5}", "G": "\u{1D5A6}", "H": "\u{1D5A7}", "I": "\u{1D5A8}", "J": "\u{1D5A9}", "K": "\u{1D5AA}", "L": "\u{1D5AB}", "M": "\u{1D5AC}", "N": "\u{1D5AD}", "O": "\u{1D5AE}", "P": "\u{1D5AF}", "Q": "\u{1D5B0}", "R": "\u{1D5B1}", "S": "\u{1D5B2}", "T": "\u{1D5B3}", "U": "\u{1D5B4}", "V": "\u{1D5B5}", "W": "\u{1D5B6}", "X": "\u{1D5B7}", "Y": "\u{1D5B8}", "Z": "\u{1D5B9}", "a": "\u{1D5BA}", "b": "\u{1D5BB}", "c": "\u{1D5BC}", "d": "\u{1D5BD}", "e": "\u{1D5BE}", "f": "\u{1D5BF}", "g": "\u{1D5C0}", "h": "\u{1D5C1}", "i": "\u{1D5C2}", "j": "\u{1D5C3}", "k": "\u{1D5C4}", "l": "\u{1D5C5}", "m": "\u{1D5C6}", "n": "\u{1D5C7}", "o": "\u{1D5C8}", "p": "\u{1D5C9}", "q": "\u{1D5CA}", "r": "\u{1D5CB}", "s": "\u{1D5CC}", "t": "\u{1D5CD}", "u": "\u{1D5CE}", "v": "\u{1D5CF}", "w": "\u{1D5D0}", "x": "\u{1D5D1}", "y": "\u{1D5D2}", "z": "\u{1D5D3}" },
+    serifBoldItalic: { "A": "\u{1D468}", "B": "\u{1D469}", "C": "\u{1D46A}", "D": "\u{1D46B}", "E": "\u{1D46C}", "F": "\u{1D46D}", "G": "\u{1D46E}", "H": "\u{1D46F}", "I": "\u{1D470}", "J": "\u{1D471}", "K": "\u{1D472}", "L": "\u{1D473}", "M": "\u{1D474}", "N": "\u{1D475}", "O": "\u{1D476}", "P": "\u{1D477}", "Q": "\u{1D478}", "R": "\u{1D479}", "S": "\u{1D47A}", "T": "\u{1D47B}", "U": "\u{1D47C}", "V": "\u{1D47D}", "W": "\u{1D47E}", "X": "\u{1D47F}", "Y": "\u{1D480}", "Z": "\u{1D481}", "a": "\u{1D482}", "b": "\u{1D483}", "c": "\u{1D484}", "d": "\u{1D485}", "e": "\u{1D486}", "f": "\u{1D487}", "g": "\u{1D488}", "h": "\u{1D489}", "i": "\u{1D48A}", "j": "\u{1D48B}", "k": "\u{1D48C}", "l": "\u{1D48D}", "m": "\u{1D48E}", "n": "\u{1D48F}", "o": "\u{1D490}", "p": "\u{1D491}", "q": "\u{1D492}", "r": "\u{1D493}", "s": "\u{1D494}", "t": "\u{1D495}", "u": "\u{1D496}", "v": "\u{1D497}", "w": "\u{1D498}", "x": "\u{1D499}", "y": "\u{1D49A}", "z": "\u{1D49B}", "\u0391": "\u{1D71C}", "\u0392": "\u{1D71D}", "\u0393": "\u{1D71E}", "\u0394": "\u{1D71F}", "\u0395": "\u{1D720}", "\u0396": "\u{1D721}", "\u0397": "\u{1D722}", "\u0398": "\u{1D723}", "\u0399": "\u{1D724}", "\u039A": "\u{1D725}", "\u039B": "\u{1D726}", "\u039C": "\u{1D727}", "\u039D": "\u{1D728}", "\u039E": "\u{1D729}", "\u039F": "\u{1D72A}", "\u03A0": "\u{1D72B}", "\u03A1": "\u{1D72C}", "\u03A3": "\u{1D72E}", "\u03A4": "\u{1D72F}", "\u03A5": "\u{1D730}", "\u03A6": "\u{1D731}", "\u03A7": "\u{1D732}", "\u03A8": "\u{1D733}", "\u03A9": "\u{1D734}", "\u03B1": "\u{1D736}", "\u03B2": "\u{1D737}", "\u03B3": "\u{1D738}", "\u03B4": "\u{1D739}", "\u03B5": "\u{1D73A}", "\u03B6": "\u{1D73B}", "\u03B7": "\u{1D73C}", "\u03B8": "\u{1D73D}", "\u03B9": "\u{1D73E}", "\u03BA": "\u{1D73F}", "\u03BB": "\u{1D740}", "\u03BC": "\u{1D741}", "\u03BD": "\u{1D742}", "\u03BE": "\u{1D743}", "\u03BF": "\u{1D744}", "\u03C0": "\u{1D745}", "\u03C1": "\u{1D746}", "\u03C2": "\u{1D747}", "\u03C3": "\u{1D748}", "\u03C4": "\u{1D749}", "\u03C5": "\u{1D74A}", "\u03C6": "\u{1D74B}", "\u03C7": "\u{1D74C}", "\u03C8": "\u{1D74D}", "\u03C9": "\u{1D74E}", "\u03D1": "\u{1D751}", "\u03D5": "\u{1D753}", "\u03D6": "\u{1D755}", "\u03F0": "\u{1D752}", "\u03F1": "\u{1D754}", "\u03F4": "\u{1D72D}", "\u03F5": "\u{1D750}", "\u2202": "\u{1D74F}", "\u2207": "\u{1D735}" },
+    scriptBold: { "A": "\u{1D4D0}", "B": "\u{1D4D1}", "C": "\u{1D4D2}", "D": "\u{1D4D3}", "E": "\u{1D4D4}", "F": "\u{1D4D5}", "G": "\u{1D4D6}", "H": "\u{1D4D7}", "I": "\u{1D4D8}", "J": "\u{1D4D9}", "K": "\u{1D4DA}", "L": "\u{1D4DB}", "M": "\u{1D4DC}", "N": "\u{1D4DD}", "O": "\u{1D4DE}", "P": "\u{1D4DF}", "Q": "\u{1D4E0}", "R": "\u{1D4E1}", "S": "\u{1D4E2}", "T": "\u{1D4E3}", "U": "\u{1D4E4}", "V": "\u{1D4E5}", "W": "\u{1D4E6}", "X": "\u{1D4E7}", "Y": "\u{1D4E8}", "Z": "\u{1D4E9}", "a": "\u{1D4EA}", "b": "\u{1D4EB}", "c": "\u{1D4EC}", "d": "\u{1D4ED}", "e": "\u{1D4EE}", "f": "\u{1D4EF}", "g": "\u{1D4F0}", "h": "\u{1D4F1}", "i": "\u{1D4F2}", "j": "\u{1D4F3}", "k": "\u{1D4F4}", "l": "\u{1D4F5}", "m": "\u{1D4F6}", "n": "\u{1D4F7}", "o": "\u{1D4F8}", "p": "\u{1D4F9}", "q": "\u{1D4FA}", "r": "\u{1D4FB}", "s": "\u{1D4FC}", "t": "\u{1D4FD}", "u": "\u{1D4FE}", "v": "\u{1D4FF}", "w": "\u{1D500}", "x": "\u{1D501}", "y": "\u{1D502}", "z": "\u{1D503}" },
+    frakturBold: { "A": "\u{1D56C}", "B": "\u{1D56D}", "C": "\u{1D56E}", "D": "\u{1D56F}", "E": "\u{1D570}", "F": "\u{1D571}", "G": "\u{1D572}", "H": "\u{1D573}", "I": "\u{1D574}", "J": "\u{1D575}", "K": "\u{1D576}", "L": "\u{1D577}", "M": "\u{1D578}", "N": "\u{1D579}", "O": "\u{1D57A}", "P": "\u{1D57B}", "Q": "\u{1D57C}", "R": "\u{1D57D}", "S": "\u{1D57E}", "T": "\u{1D57F}", "U": "\u{1D580}", "V": "\u{1D581}", "W": "\u{1D582}", "X": "\u{1D583}", "Y": "\u{1D584}", "Z": "\u{1D585}", "a": "\u{1D586}", "b": "\u{1D587}", "c": "\u{1D588}", "d": "\u{1D589}", "e": "\u{1D58A}", "f": "\u{1D58B}", "g": "\u{1D58C}", "h": "\u{1D58D}", "i": "\u{1D58E}", "j": "\u{1D58F}", "k": "\u{1D590}", "l": "\u{1D591}", "m": "\u{1D592}", "n": "\u{1D593}", "o": "\u{1D594}", "p": "\u{1D595}", "q": "\u{1D596}", "r": "\u{1D597}", "s": "\u{1D598}", "t": "\u{1D599}", "u": "\u{1D59A}", "v": "\u{1D59B}", "w": "\u{1D59C}", "x": "\u{1D59D}", "y": "\u{1D59E}", "z": "\u{1D59F}" },
+    serifBold: { "0": "\u{1D7CE}", "1": "\u{1D7CF}", "2": "\u{1D7D0}", "3": "\u{1D7D1}", "4": "\u{1D7D2}", "5": "\u{1D7D3}", "6": "\u{1D7D4}", "7": "\u{1D7D5}", "8": "\u{1D7D6}", "9": "\u{1D7D7}", "A": "\u{1D400}", "B": "\u{1D401}", "C": "\u{1D402}", "D": "\u{1D403}", "E": "\u{1D404}", "F": "\u{1D405}", "G": "\u{1D406}", "H": "\u{1D407}", "I": "\u{1D408}", "J": "\u{1D409}", "K": "\u{1D40A}", "L": "\u{1D40B}", "M": "\u{1D40C}", "N": "\u{1D40D}", "O": "\u{1D40E}", "P": "\u{1D40F}", "Q": "\u{1D410}", "R": "\u{1D411}", "S": "\u{1D412}", "T": "\u{1D413}", "U": "\u{1D414}", "V": "\u{1D415}", "W": "\u{1D416}", "X": "\u{1D417}", "Y": "\u{1D418}", "Z": "\u{1D419}", "a": "\u{1D41A}", "b": "\u{1D41B}", "c": "\u{1D41C}", "d": "\u{1D41D}", "e": "\u{1D41E}", "f": "\u{1D41F}", "g": "\u{1D420}", "h": "\u{1D421}", "i": "\u{1D422}", "j": "\u{1D423}", "k": "\u{1D424}", "l": "\u{1D425}", "m": "\u{1D426}", "n": "\u{1D427}", "o": "\u{1D428}", "p": "\u{1D429}", "q": "\u{1D42A}", "r": "\u{1D42B}", "s": "\u{1D42C}", "t": "\u{1D42D}", "u": "\u{1D42E}", "v": "\u{1D42F}", "w": "\u{1D430}", "x": "\u{1D431}", "y": "\u{1D432}", "z": "\u{1D433}", "\u0391": "\u{1D6A8}", "\u0392": "\u{1D6A9}", "\u0393": "\u{1D6AA}", "\u0394": "\u{1D6AB}", "\u0395": "\u{1D6AC}", "\u0396": "\u{1D6AD}", "\u0397": "\u{1D6AE}", "\u0398": "\u{1D6AF}", "\u0399": "\u{1D6B0}", "\u039A": "\u{1D6B1}", "\u039B": "\u{1D6B2}", "\u039C": "\u{1D6B3}", "\u039D": "\u{1D6B4}", "\u039E": "\u{1D6B5}", "\u039F": "\u{1D6B6}", "\u03A0": "\u{1D6B7}", "\u03A1": "\u{1D6B8}", "\u03A3": "\u{1D6BA}", "\u03A4": "\u{1D6BB}", "\u03A5": "\u{1D6BC}", "\u03A6": "\u{1D6BD}", "\u03A7": "\u{1D6BE}", "\u03A8": "\u{1D6BF}", "\u03A9": "\u{1D6C0}", "\u03B1": "\u{1D6C2}", "\u03B2": "\u{1D6C3}", "\u03B3": "\u{1D6C4}", "\u03B4": "\u{1D6C5}", "\u03B5": "\u{1D6C6}", "\u03B6": "\u{1D6C7}", "\u03B7": "\u{1D6C8}", "\u03B8": "\u{1D6C9}", "\u03B9": "\u{1D6CA}", "\u03BA": "\u{1D6CB}", "\u03BB": "\u{1D6CC}", "\u03BC": "\u{1D6CD}", "\u03BD": "\u{1D6CE}", "\u03BE": "\u{1D6CF}", "\u03BF": "\u{1D6D0}", "\u03C0": "\u{1D6D1}", "\u03C1": "\u{1D6D2}", "\u03C2": "\u{1D6D3}", "\u03C3": "\u{1D6D4}", "\u03C4": "\u{1D6D5}", "\u03C5": "\u{1D6D6}", "\u03C6": "\u{1D6D7}", "\u03C7": "\u{1D6D8}", "\u03C8": "\u{1D6D9}", "\u03C9": "\u{1D6DA}", "\u03D1": "\u{1D6DD}", "\u03D5": "\u{1D6DF}", "\u03D6": "\u{1D6E1}", "\u03DC": "\u{1D7CA}", "\u03DD": "\u{1D7CB}", "\u03F0": "\u{1D6DE}", "\u03F1": "\u{1D6E0}", "\u03F4": "\u{1D6B9}", "\u03F5": "\u{1D6DC}", "\u2202": "\u{1D6DB}", "\u2207": "\u{1D6C1}" },
+    serifItalic: { "A": "\u{1D434}", "B": "\u{1D435}", "C": "\u{1D436}", "D": "\u{1D437}", "E": "\u{1D438}", "F": "\u{1D439}", "G": "\u{1D43A}", "H": "\u{1D43B}", "I": "\u{1D43C}", "J": "\u{1D43D}", "K": "\u{1D43E}", "L": "\u{1D43F}", "M": "\u{1D440}", "N": "\u{1D441}", "O": "\u{1D442}", "P": "\u{1D443}", "Q": "\u{1D444}", "R": "\u{1D445}", "S": "\u{1D446}", "T": "\u{1D447}", "U": "\u{1D448}", "V": "\u{1D449}", "W": "\u{1D44A}", "X": "\u{1D44B}", "Y": "\u{1D44C}", "Z": "\u{1D44D}", "a": "\u{1D44E}", "b": "\u{1D44F}", "c": "\u{1D450}", "d": "\u{1D451}", "e": "\u{1D452}", "f": "\u{1D453}", "g": "\u{1D454}", "h": "\u210E", "i": "\u{1D456}", "j": "\u{1D457}", "k": "\u{1D458}", "l": "\u{1D459}", "m": "\u{1D45A}", "n": "\u{1D45B}", "o": "\u{1D45C}", "p": "\u{1D45D}", "q": "\u{1D45E}", "r": "\u{1D45F}", "s": "\u{1D460}", "t": "\u{1D461}", "u": "\u{1D462}", "v": "\u{1D463}", "w": "\u{1D464}", "x": "\u{1D465}", "y": "\u{1D466}", "z": "\u{1D467}", "\u0131": "\u{1D6A4}", "\u0237": "\u{1D6A5}", "\u0391": "\u{1D6E2}", "\u0392": "\u{1D6E3}", "\u0393": "\u{1D6E4}", "\u0394": "\u{1D6E5}", "\u0395": "\u{1D6E6}", "\u0396": "\u{1D6E7}", "\u0397": "\u{1D6E8}", "\u0398": "\u{1D6E9}", "\u0399": "\u{1D6EA}", "\u039A": "\u{1D6EB}", "\u039B": "\u{1D6EC}", "\u039C": "\u{1D6ED}", "\u039D": "\u{1D6EE}", "\u039E": "\u{1D6EF}", "\u039F": "\u{1D6F0}", "\u03A0": "\u{1D6F1}", "\u03A1": "\u{1D6F2}", "\u03A3": "\u{1D6F4}", "\u03A4": "\u{1D6F5}", "\u03A5": "\u{1D6F6}", "\u03A6": "\u{1D6F7}", "\u03A7": "\u{1D6F8}", "\u03A8": "\u{1D6F9}", "\u03A9": "\u{1D6FA}", "\u03B1": "\u{1D6FC}", "\u03B2": "\u{1D6FD}", "\u03B3": "\u{1D6FE}", "\u03B4": "\u{1D6FF}", "\u03B5": "\u{1D700}", "\u03B6": "\u{1D701}", "\u03B7": "\u{1D702}", "\u03B8": "\u{1D703}", "\u03B9": "\u{1D704}", "\u03BA": "\u{1D705}", "\u03BB": "\u{1D706}", "\u03BC": "\u{1D707}", "\u03BD": "\u{1D708}", "\u03BE": "\u{1D709}", "\u03BF": "\u{1D70A}", "\u03C0": "\u{1D70B}", "\u03C1": "\u{1D70C}", "\u03C2": "\u{1D70D}", "\u03C3": "\u{1D70E}", "\u03C4": "\u{1D70F}", "\u03C5": "\u{1D710}", "\u03C6": "\u{1D711}", "\u03C7": "\u{1D712}", "\u03C8": "\u{1D713}", "\u03C9": "\u{1D714}", "\u03D1": "\u{1D717}", "\u03D5": "\u{1D719}", "\u03D6": "\u{1D71B}", "\u03F0": "\u{1D718}", "\u03F1": "\u{1D71A}", "\u03F4": "\u{1D6F3}", "\u03F5": "\u{1D716}", "\u2202": "\u{1D715}", "\u2207": "\u{1D6FB}", "\u{1DF95}": "\u{1D6A6}" },
+    script: { "A": "\u{1D49C}", "B": "\u212C", "C": "\u{1D49E}", "D": "\u{1D49F}", "E": "\u2130", "F": "\u2131", "G": "\u{1D4A2}", "H": "\u210B", "I": "\u2110", "J": "\u{1D4A5}", "K": "\u{1D4A6}", "L": "\u2112", "M": "\u2133", "N": "\u{1D4A9}", "O": "\u{1D4AA}", "P": "\u{1D4AB}", "Q": "\u{1D4AC}", "R": "\u211B", "S": "\u{1D4AE}", "T": "\u{1D4AF}", "U": "\u{1D4B0}", "V": "\u{1D4B1}", "W": "\u{1D4B2}", "X": "\u{1D4B3}", "Y": "\u{1D4B4}", "Z": "\u{1D4B5}", "a": "\u{1D4B6}", "b": "\u{1D4B7}", "c": "\u{1D4B8}", "d": "\u{1D4B9}", "e": "\u212F", "f": "\u{1D4BB}", "g": "\u210A", "h": "\u{1D4BD}", "i": "\u{1D4BE}", "j": "\u{1D4BF}", "k": "\u{1D4C0}", "l": "\u{1D4C1}", "m": "\u{1D4C2}", "n": "\u{1D4C3}", "o": "\u2134", "p": "\u{1D4C5}", "q": "\u{1D4C6}", "r": "\u{1D4C7}", "s": "\u{1D4C8}", "t": "\u{1D4C9}", "u": "\u{1D4CA}", "v": "\u{1D4CB}", "w": "\u{1D4CC}", "x": "\u{1D4CD}", "y": "\u{1D4CE}", "z": "\u{1D4CF}" },
+    fraktur: { "A": "\u{1D504}", "B": "\u{1D505}", "C": "\u212D", "D": "\u{1D507}", "E": "\u{1D508}", "F": "\u{1D509}", "G": "\u{1D50A}", "H": "\u210C", "I": "\u2111", "J": "\u{1D50D}", "K": "\u{1D50E}", "L": "\u{1D50F}", "M": "\u{1D510}", "N": "\u{1D511}", "O": "\u{1D512}", "P": "\u{1D513}", "Q": "\u{1D514}", "R": "\u211C", "S": "\u{1D516}", "T": "\u{1D517}", "U": "\u{1D518}", "V": "\u{1D519}", "W": "\u{1D51A}", "X": "\u{1D51B}", "Y": "\u{1D51C}", "Z": "\u2128", "a": "\u{1D51E}", "b": "\u{1D51F}", "c": "\u{1D520}", "d": "\u{1D521}", "e": "\u{1D522}", "f": "\u{1D523}", "g": "\u{1D524}", "h": "\u{1D525}", "i": "\u{1D526}", "j": "\u{1D527}", "k": "\u{1D528}", "l": "\u{1D529}", "m": "\u{1D52A}", "n": "\u{1D52B}", "o": "\u{1D52C}", "p": "\u{1D52D}", "q": "\u{1D52E}", "r": "\u{1D52F}", "s": "\u{1D530}", "t": "\u{1D531}", "u": "\u{1D532}", "v": "\u{1D533}", "w": "\u{1D534}", "x": "\u{1D535}", "y": "\u{1D536}", "z": "\u{1D537}" },
+    doubleStruck: { "0": "\u{1D7D8}", "1": "\u{1D7D9}", "2": "\u{1D7DA}", "3": "\u{1D7DB}", "4": "\u{1D7DC}", "5": "\u{1D7DD}", "6": "\u{1D7DE}", "7": "\u{1D7DF}", "8": "\u{1D7E0}", "9": "\u{1D7E1}", "A": "\u{1D538}", "B": "\u{1D539}", "C": "\u2102", "D": "\u{1D53B}", "E": "\u{1D53C}", "F": "\u{1D53D}", "G": "\u{1D53E}", "H": "\u210D", "I": "\u{1D540}", "J": "\u{1D541}", "K": "\u{1D542}", "L": "\u{1D543}", "M": "\u{1D544}", "N": "\u2115", "O": "\u{1D546}", "P": "\u2119", "Q": "\u211A", "R": "\u211D", "S": "\u{1D54A}", "T": "\u{1D54B}", "U": "\u{1D54C}", "V": "\u{1D54D}", "W": "\u{1D54E}", "X": "\u{1D54F}", "Y": "\u{1D550}", "Z": "\u2124", "a": "\u{1D552}", "b": "\u{1D553}", "c": "\u{1D554}", "d": "\u{1D555}", "e": "\u{1D556}", "f": "\u{1D557}", "g": "\u{1D558}", "h": "\u{1D559}", "i": "\u{1D55A}", "j": "\u{1D55B}", "k": "\u{1D55C}", "l": "\u{1D55D}", "m": "\u{1D55E}", "n": "\u{1D55F}", "o": "\u{1D560}", "p": "\u{1D561}", "q": "\u{1D562}", "r": "\u{1D563}", "s": "\u{1D564}", "t": "\u{1D565}", "u": "\u{1D566}", "v": "\u{1D567}", "w": "\u{1D568}", "x": "\u{1D569}", "y": "\u{1D56A}", "z": "\u{1D56B}", "\u0393": "\u213E", "\u03A0": "\u213F", "\u03B3": "\u213D", "\u03C0": "\u213C" },
+    monospace: { "0": "\u{1D7F6}", "1": "\u{1D7F7}", "2": "\u{1D7F8}", "3": "\u{1D7F9}", "4": "\u{1D7FA}", "5": "\u{1D7FB}", "6": "\u{1D7FC}", "7": "\u{1D7FD}", "8": "\u{1D7FE}", "9": "\u{1D7FF}", "A": "\u{1D670}", "B": "\u{1D671}", "C": "\u{1D672}", "D": "\u{1D673}", "E": "\u{1D674}", "F": "\u{1D675}", "G": "\u{1D676}", "H": "\u{1D677}", "I": "\u{1D678}", "J": "\u{1D679}", "K": "\u{1D67A}", "L": "\u{1D67B}", "M": "\u{1D67C}", "N": "\u{1D67D}", "O": "\u{1D67E}", "P": "\u{1D67F}", "Q": "\u{1D680}", "R": "\u{1D681}", "S": "\u{1D682}", "T": "\u{1D683}", "U": "\u{1D684}", "V": "\u{1D685}", "W": "\u{1D686}", "X": "\u{1D687}", "Y": "\u{1D688}", "Z": "\u{1D689}", "a": "\u{1D68A}", "b": "\u{1D68B}", "c": "\u{1D68C}", "d": "\u{1D68D}", "e": "\u{1D68E}", "f": "\u{1D68F}", "g": "\u{1D690}", "h": "\u{1D691}", "i": "\u{1D692}", "j": "\u{1D693}", "k": "\u{1D694}", "l": "\u{1D695}", "m": "\u{1D696}", "n": "\u{1D697}", "o": "\u{1D698}", "p": "\u{1D699}", "q": "\u{1D69A}", "r": "\u{1D69B}", "s": "\u{1D69C}", "t": "\u{1D69D}", "u": "\u{1D69E}", "v": "\u{1D69F}", "w": "\u{1D6A0}", "x": "\u{1D6A1}", "y": "\u{1D6A2}", "z": "\u{1D6A3}" },
+    circled: { "*": "\u229B", "+": "\u2295", "-": "\u2296", "/": "\u2298", "0": "\u24EA", "1": "\u2460", "2": "\u2461", "3": "\u2462", "4": "\u2463", "5": "\u2464", "6": "\u2465", "7": "\u2466", "8": "\u2467", "9": "\u2468", "<": "\u29C0", "=": "\u229C", ">": "\u29C1", "A": "\u24B6", "B": "\u24B7", "C": "\u24B8", "D": "\u24B9", "E": "\u24BA", "F": "\u24BB", "G": "\u24BC", "H": "\u24BD", "I": "\u24BE", "J": "\u24BF", "K": "\u24C0", "L": "\u24C1", "M": "\u24C2", "N": "\u24C3", "O": "\u24C4", "P": "\u24C5", "Q": "\u24C6", "R": "\u24C7", "S": "\u24C8", "T": "\u24C9", "U": "\u24CA", "V": "\u24CB", "W": "\u24CC", "X": "\u24CD", "Y": "\u24CE", "Z": "\u24CF", "\\": "\u29B8", "a": "\u24D0", "b": "\u24D1", "c": "\u24D2", "d": "\u24D3", "e": "\u24D4", "f": "\u24D5", "g": "\u24D6", "h": "\u24D7", "i": "\u24D8", "j": "\u24D9", "k": "\u24DA", "l": "\u24DB", "m": "\u24DC", "n": "\u24DD", "o": "\u24DE", "p": "\u24DF", "q": "\u24E0", "r": "\u24E1", "s": "\u24E2", "t": "\u24E3", "u": "\u24E4", "v": "\u24E5", "w": "\u24E6", "x": "\u24E7", "y": "\u24E8", "z": "\u24E9", "|": "\u29B6", "\xD7": "\u2297", "\xF7": "\u2A38", "\u1100": "\u3260", "\u1102": "\u3261", "\u1103": "\u3262", "\u1105": "\u3263", "\u1106": "\u3264", "\u1107": "\u3265", "\u1109": "\u3266", "\u110B": "\u3267", "\u110C": "\u3268", "\u110E": "\u3269", "\u110F": "\u326A", "\u1110": "\u326B", "\u1111": "\u326C", "\u1112": "\u326D", "\u2022": "\u29BF", "\u2212": "\u2296", "\u2215": "\u2298", "\u2217": "\u229B", "\u2218": "\u229A", "\u2225": "\u29B7", "\u22A5": "\u29B9", "\u22C5": "\u2299", "\u25E6": "\u29BE", "\u30A2": "\u32D0", "\u30A4": "\u32D1", "\u30A6": "\u32D2", "\u30A8": "\u32D3", "\u30AA": "\u32D4", "\u30AB": "\u32D5", "\u30AD": "\u32D6", "\u30AF": "\u32D7", "\u30B1": "\u32D8", "\u30B3": "\u32D9", "\u30B5": "\u32DA", "\u30B7": "\u32DB", "\u30B9": "\u32DC", "\u30BB": "\u32DD", "\u30BD": "\u32DE", "\u30BF": "\u32DF", "\u30C1": "\u32E0", "\u30C4": "\u32E1", "\u30C6": "\u32E2", "\u30C8": "\u32E3", "\u30CA": "\u32E4", "\u30CB": "\u32E5", "\u30CC": "\u32E6", "\u30CD": "\u32E7", "\u30CE": "\u32E8", "\u30CF": "\u32E9", "\u30D2": "\u32EA", "\u30D5": "\u32EB", "\u30D8": "\u32EC", "\u30DB": "\u32ED", "\u30DE": "\u32EE", "\u30DF": "\u32EF", "\u30E0": "\u32F0", "\u30E1": "\u32F1", "\u30E2": "\u32F2", "\u30E4": "\u32F3", "\u30E6": "\u32F4", "\u30E8": "\u32F5", "\u30E9": "\u32F6", "\u30EA": "\u32F7", "\u30EB": "\u32F8", "\u30EC": "\u32F9", "\u30ED": "\u32FA", "\u30EF": "\u32FB", "\u30F0": "\u32FC", "\u30F1": "\u32FD", "\u30F2": "\u32FE", "\u3131": "\u3260", "\u3134": "\u3261", "\u3137": "\u3262", "\u3139": "\u3263", "\u3141": "\u3264", "\u3142": "\u3265", "\u3145": "\u3266", "\u3147": "\u3267", "\u3148": "\u3268", "\u314A": "\u3269", "\u314B": "\u326A", "\u314C": "\u326B", "\u314D": "\u326C", "\u314E": "\u326D", "\u4E00": "\u3280", "\u4E03": "\u3286", "\u4E09": "\u3282", "\u4E0A": "\u32A4", "\u4E0B": "\u32A6", "\u4E2D": "\u32A5", "\u4E5D": "\u3288", "\u4E8C": "\u3281", "\u4E94": "\u3284", "\u4F01": "\u32AD", "\u4F11": "\u32A1", "\u512A": "\u329D", "\u516B": "\u3287", "\u516D": "\u3285", "\u5199": "\u32A2", "\u52B4": "\u3298", "\u533B": "\u32A9", "\u5341": "\u3289", "\u5354": "\u32AF", "\u5370": "\u329E", "\u53EF": "\u{1F251}", "\u53F3": "\u32A8", "\u540D": "\u3294", "\u554F": "\u3244", "\u56DB": "\u3283", "\u571F": "\u328F", "\u591C": "\u32B0", "\u5973": "\u329B", "\u5B66": "\u32AB", "\u5B97": "\u32AA", "\u5DE6": "\u32A7", "\u5E7C": "\u3245", "\u5F97": "\u{1F250}", "\u6587": "\u3246", "\u65E5": "\u3290", "\u6708": "\u328A", "\u6709": "\u3292", "\u6728": "\u328D", "\u682A": "\u3291", "\u6B63": "\u32A3", "\u6C34": "\u328C", "\u6CE8": "\u329F", "\u706B": "\u328B", "\u7279": "\u3295", "\u7537": "\u329A", "\u76E3": "\u32AC", "\u793E": "\u3293", "\u795D": "\u3297", "\u79D8": "\u3299", "\u7B8F": "\u3247", "\u8CA1": "\u3296", "\u8CC7": "\u32AE", "\u9069": "\u329C", "\u91D1": "\u328E", "\u9805": "\u32A0", "\uAC00": "\u326E", "\uB098": "\u326F", "\uB2E4": "\u3270", "\uB77C": "\u3271", "\uB9C8": "\u3272", "\uBC14": "\u3273", "\uC0AC": "\u3274", "\uC544": "\u3275", "\uC6B0": "\u327E", "\uC790": "\u3276", "\uCC28": "\u3277", "\uCE74": "\u3278", "\uD0C0": "\u3279", "\uD30C": "\u327A", "\uD558": "\u327B" },
+    circledNegative: { "0": "\u24FF", "1": "\u2776", "2": "\u2777", "3": "\u2778", "4": "\u2779", "5": "\u277A", "6": "\u277B", "7": "\u277C", "8": "\u277D", "9": "\u277E", "A": "\u{1F150}", "B": "\u{1F151}", "C": "\u{1F152}", "D": "\u{1F153}", "E": "\u{1F154}", "F": "\u{1F155}", "G": "\u{1F156}", "H": "\u{1F157}", "I": "\u{1F158}", "J": "\u{1F159}", "K": "\u{1F15A}", "L": "\u{1F15B}", "M": "\u{1F15C}", "N": "\u{1F15D}", "O": "\u{1F15E}", "P": "\u{1F15F}", "Q": "\u{1F160}", "R": "\u{1F161}", "S": "\u{1F162}", "T": "\u{1F163}", "U": "\u{1F164}", "V": "\u{1F165}", "W": "\u{1F166}", "X": "\u{1F167}", "Y": "\u{1F168}", "Z": "\u{1F169}" },
+    parenthesized: { "1": "\u2474", "2": "\u2475", "3": "\u2476", "4": "\u2477", "5": "\u2478", "6": "\u2479", "7": "\u247A", "8": "\u247B", "9": "\u247C", "A": "\u{1F110}", "B": "\u{1F111}", "C": "\u{1F112}", "D": "\u{1F113}", "E": "\u{1F114}", "F": "\u{1F115}", "G": "\u{1F116}", "H": "\u{1F117}", "I": "\u{1F118}", "J": "\u{1F119}", "K": "\u{1F11A}", "L": "\u{1F11B}", "M": "\u{1F11C}", "N": "\u{1F11D}", "O": "\u{1F11E}", "P": "\u{1F11F}", "Q": "\u{1F120}", "R": "\u{1F121}", "S": "\u{1F122}", "T": "\u{1F123}", "U": "\u{1F124}", "V": "\u{1F125}", "W": "\u{1F126}", "X": "\u{1F127}", "Y": "\u{1F128}", "Z": "\u{1F129}", "a": "\u249C", "b": "\u249D", "c": "\u249E", "d": "\u249F", "e": "\u24A0", "f": "\u24A1", "g": "\u24A2", "h": "\u24A3", "i": "\u24A4", "j": "\u24A5", "k": "\u24A6", "l": "\u24A7", "m": "\u24A8", "n": "\u24A9", "o": "\u24AA", "p": "\u24AB", "q": "\u24AC", "r": "\u24AD", "s": "\u24AE", "t": "\u24AF", "u": "\u24B0", "v": "\u24B1", "w": "\u24B2", "x": "\u24B3", "y": "\u24B4", "z": "\u24B5", "\u1100": "\u3200", "\u1102": "\u3201", "\u1103": "\u3202", "\u1105": "\u3203", "\u1106": "\u3204", "\u1107": "\u3205", "\u1109": "\u3206", "\u110B": "\u3207", "\u110C": "\u3208", "\u110E": "\u3209", "\u110F": "\u320A", "\u1110": "\u320B", "\u1111": "\u320C", "\u1112": "\u320D", "\u3131": "\u3200", "\u3134": "\u3201", "\u3137": "\u3202", "\u3139": "\u3203", "\u3141": "\u3204", "\u3142": "\u3205", "\u3145": "\u3206", "\u3147": "\u3207", "\u3148": "\u3208", "\u314A": "\u3209", "\u314B": "\u320A", "\u314C": "\u320B", "\u314D": "\u320C", "\u314E": "\u320D", "\u4E00": "\u3220", "\u4E03": "\u3226", "\u4E09": "\u3222", "\u4E5D": "\u3228", "\u4E8C": "\u3221", "\u4E94": "\u3224", "\u4EE3": "\u3239", "\u4F01": "\u323D", "\u4F11": "\u3241", "\u516B": "\u3227", "\u516D": "\u3225", "\u52B4": "\u3238", "\u5341": "\u3229", "\u5354": "\u323F", "\u540D": "\u3234", "\u547C": "\u323A", "\u56DB": "\u3223", "\u571F": "\u322F", "\u5B66": "\u323B", "\u65E5": "\u3230", "\u6708": "\u322A", "\u6709": "\u3232", "\u6728": "\u322D", "\u682A": "\u3231", "\u6C34": "\u322C", "\u706B": "\u322B", "\u7279": "\u3235", "\u76E3": "\u323C", "\u793E": "\u3233", "\u795D": "\u3237", "\u796D": "\u3240", "\u81EA": "\u3242", "\u81F3": "\u3243", "\u8CA1": "\u3236", "\u8CC7": "\u323E", "\u91D1": "\u322E", "\uAC00": "\u320E", "\uB098": "\u320F", "\uB2E4": "\u3210", "\uB77C": "\u3211", "\uB9C8": "\u3212", "\uBC14": "\u3213", "\uC0AC": "\u3214", "\uC544": "\u3215", "\uC790": "\u3216", "\uC8FC": "\u321C", "\uCC28": "\u3217", "\uCE74": "\u3218", "\uD0C0": "\u3219", "\uD30C": "\u321A", "\uD558": "\u321B" },
+    squared: { "*": "\u29C6", "+": "\u229E", "-": "\u229F", "/": "\u29C4", "A": "\u{1F130}", "B": "\u{1F131}", "C": "\u{1F132}", "D": "\u{1F133}", "E": "\u{1F134}", "F": "\u{1F135}", "G": "\u{1F136}", "H": "\u{1F137}", "I": "\u{1F138}", "J": "\u{1F139}", "K": "\u{1F13A}", "L": "\u{1F13B}", "M": "\u{1F13C}", "N": "\u{1F13D}", "O": "\u{1F13E}", "P": "\u{1F13F}", "Q": "\u{1F140}", "R": "\u{1F141}", "S": "\u{1F142}", "T": "\u{1F143}", "U": "\u{1F144}", "V": "\u{1F145}", "W": "\u{1F146}", "X": "\u{1F147}", "Y": "\u{1F148}", "Z": "\u{1F149}", "\\": "\u29C5", "d": "\u{1F1A5}", "\xD7": "\u22A0", "\u2212": "\u229F", "\u2227": "\u27CE", "\u2228": "\u27CF", "\u22C5": "\u22A1", "\u30B5": "\u{1F202}", "\u30C7": "\u{1F213}", "\u4E00": "\u{1F229}", "\u4E09": "\u{1F22A}", "\u4E2D": "\u{1F22D}", "\u4E8C": "\u{1F214}", "\u4EA4": "\u{1F218}", "\u518D": "\u{1F21E}", "\u521D": "\u{1F220}", "\u524D": "\u{1F21C}", "\u5272": "\u{1F239}", "\u53CC": "\u{1F212}", "\u53F3": "\u{1F22E}", "\u5408": "\u{1F234}", "\u5439": "\u{1F225}", "\u55B6": "\u{1F23A}", "\u58F0": "\u{1F224}", "\u591A": "\u{1F215}", "\u5929": "\u{1F217}", "\u5B57": "\u{1F211}", "\u5DE6": "\u{1F22C}", "\u5F8C": "\u{1F21D}", "\u624B": "\u{1F210}", "\u6253": "\u{1F231}", "\u6295": "\u{1F227}", "\u6307": "\u{1F22F}", "\u6355": "\u{1F228}", "\u6599": "\u{1F21B}", "\u65B0": "\u{1F21F}", "\u6620": "\u{1F219}", "\u6708": "\u{1F237}", "\u6709": "\u{1F236}", "\u6E80": "\u{1F235}", "\u6F14": "\u{1F226}", "\u7121": "\u{1F21A}", "\u751F": "\u{1F222}", "\u7533": "\u{1F238}", "\u7981": "\u{1F232}", "\u7A7A": "\u{1F233}", "\u7D42": "\u{1F221}", "\u89E3": "\u{1F216}", "\u8CA9": "\u{1F223}", "\u8D70": "\u{1F230}", "\u904A": "\u{1F22B}", "\u914D": "\u{1F23B}" },
+    squaredNegative: { "?": "\u{1FBC4}", "A": "\u{1F170}", "B": "\u{1F171}", "C": "\u{1F172}", "D": "\u{1F173}", "E": "\u{1F174}", "F": "\u{1F175}", "G": "\u{1F176}", "H": "\u{1F177}", "I": "\u{1F178}", "J": "\u{1F179}", "K": "\u{1F17A}", "L": "\u{1F17B}", "M": "\u{1F17C}", "N": "\u{1F17D}", "O": "\u{1F17E}", "P": "\u{1F17F}", "Q": "\u{1F180}", "R": "\u{1F181}", "S": "\u{1F182}", "T": "\u{1F183}", "U": "\u{1F184}", "V": "\u{1F185}", "W": "\u{1F186}", "X": "\u{1F187}", "Y": "\u{1F188}", "Z": "\u{1F189}", "\u2190": "\u{1F8B4}", "\u2191": "\u{1F8B5}", "\u2192": "\u{1F8B6}", "\u2193": "\u{1F8B7}", "\u274C": "\u274E" }
+  };
+  var NUMBERS = {
+    circled: { "10": "\u2469", "11": "\u246A", "12": "\u246B", "13": "\u246C", "14": "\u246D", "15": "\u246E", "16": "\u246F", "17": "\u2470", "18": "\u2471", "19": "\u2472", "20": "\u2473", "21": "\u3251", "22": "\u3252", "23": "\u3253", "24": "\u3254", "25": "\u3255", "26": "\u3256", "27": "\u3257", "28": "\u3258", "29": "\u3259", "30": "\u325A", "31": "\u325B", "32": "\u325C", "33": "\u325D", "34": "\u325E", "35": "\u325F", "36": "\u32B1", "37": "\u32B2", "38": "\u32B3", "39": "\u32B4", "40": "\u32B5", "41": "\u32B6", "42": "\u32B7", "43": "\u32B8", "44": "\u32B9", "45": "\u32BA", "46": "\u32BB", "47": "\u32BC", "48": "\u32BD", "49": "\u32BE", "50": "\u32BF" },
+    circledNegative: { "10": "\u277F", "11": "\u24EB", "12": "\u24EC", "13": "\u24ED", "14": "\u24EE", "15": "\u24EF", "16": "\u24F0", "17": "\u24F1", "18": "\u24F2", "19": "\u24F3", "20": "\u24F4" },
+    parenthesized: { "10": "\u247D", "11": "\u247E", "12": "\u247F", "13": "\u2480", "14": "\u2481", "15": "\u2482", "16": "\u2483", "17": "\u2484", "18": "\u2485", "19": "\u2486", "20": "\u2487" },
+    squared: {},
+    squaredNegative: {}
+  };
+  var MIRRORS = { "(": ")", ")": "(", "<": ">", ">": "<", "[": "]", "]": "[", "{": "}", "}": "{", "\xAB": "\xBB", "\xBB": "\xAB", "\u0F3A": "\u0F3B", "\u0F3B": "\u0F3A", "\u0F3C": "\u0F3D", "\u0F3D": "\u0F3C", "\u169B": "\u169C", "\u169C": "\u169B", "\u2039": "\u203A", "\u203A": "\u2039", "\u2045": "\u2046", "\u2046": "\u2045", "\u207D": "\u207E", "\u207E": "\u207D", "\u208D": "\u208E", "\u208E": "\u208D", "\u2208": "\u220B", "\u220A": "\u220D", "\u220B": "\u2208", "\u220D": "\u220A", "\u2215": "\u29F5", "\u221D": "\u{1DB10}", "\u221F": "\u2BFE", "\u2220": "\u29A3", "\u2221": "\u299B", "\u2222": "\u29A0", "\u2224": "\u2AEE", "\u223C": "\u223D", "\u223D": "\u223C", "\u2243": "\u22CD", "\u2245": "\u224C", "\u224C": "\u2245", "\u2252": "\u2253", "\u2253": "\u2252", "\u2254": "\u2255", "\u2255": "\u2254", "\u2264": "\u2265", "\u2265": "\u2264", "\u2266": "\u2267", "\u2267": "\u2266", "\u226A": "\u226B", "\u226B": "\u226A", "\u2276": "\u2277", "\u2277": "\u2276", "\u227A": "\u227B", "\u227B": "\u227A", "\u227C": "\u227D", "\u227D": "\u227C", "\u2282": "\u2283", "\u2283": "\u2282", "\u2286": "\u2287", "\u2287": "\u2286", "\u228F": "\u2290", "\u2290": "\u228F", "\u2291": "\u2292", "\u2292": "\u2291", "\u2298": "\u29B8", "\u22A2": "\u22A3", "\u22A3": "\u22A2", "\u22A6": "\u2ADE", "\u22A8": "\u2AE4", "\u22A9": "\u2AE3", "\u22AB": "\u2AE5", "\u22B0": "\u22B1", "\u22B1": "\u22B0", "\u22B2": "\u22B3", "\u22B3": "\u22B2", "\u22B4": "\u22B5", "\u22B5": "\u22B4", "\u22B6": "\u22B7", "\u22B7": "\u22B6", "\u22B8": "\u27DC", "\u22C9": "\u22CA", "\u22CA": "\u22C9", "\u22CB": "\u22CC", "\u22CC": "\u22CB", "\u22CD": "\u2243", "\u22D0": "\u22D1", "\u22D1": "\u22D0", "\u22D6": "\u22D7", "\u22D7": "\u22D6", "\u22D8": "\u22D9", "\u22D9": "\u22D8", "\u22DA": "\u22DB", "\u22DB": "\u22DA", "\u22DC": "\u22DD", "\u22DD": "\u22DC", "\u22DE": "\u22DF", "\u22DF": "\u22DE", "\u22F0": "\u22F1", "\u22F1": "\u22F0", "\u22F2": "\u22FA", "\u22F3": "\u22FB", "\u22F4": "\u22FC", "\u22F6": "\u22FD", "\u22F7": "\u22FE", "\u22FA": "\u22F2", "\u22FB": "\u22F3", "\u22FC": "\u22F4", "\u22FD": "\u22F6", "\u22FE": "\u22F7", "\u2308": "\u2309", "\u2309": "\u2308", "\u230A": "\u230B", "\u230B": "\u230A", "\u2329": "\u232A", "\u232A": "\u2329", "\u2768": "\u2769", "\u2769": "\u2768", "\u276A": "\u276B", "\u276B": "\u276A", "\u276C": "\u276D", "\u276D": "\u276C", "\u276E": "\u276F", "\u276F": "\u276E", "\u2770": "\u2771", "\u2771": "\u2770", "\u2772": "\u2773", "\u2773": "\u2772", "\u2774": "\u2775", "\u2775": "\u2774", "\u27C3": "\u27C4", "\u27C4": "\u27C3", "\u27C5": "\u27C6", "\u27C6": "\u27C5", "\u27C8": "\u27C9", "\u27C9": "\u27C8", "\u27CB": "\u27CD", "\u27CD": "\u27CB", "\u27D5": "\u27D6", "\u27D6": "\u27D5", "\u27DC": "\u22B8", "\u27DD": "\u27DE", "\u27DE": "\u27DD", "\u27E2": "\u27E3", "\u27E3": "\u27E2", "\u27E4": "\u27E5", "\u27E5": "\u27E4", "\u27E6": "\u27E7", "\u27E7": "\u27E6", "\u27E8": "\u27E9", "\u27E9": "\u27E8", "\u27EA": "\u27EB", "\u27EB": "\u27EA", "\u27EC": "\u27ED", "\u27ED": "\u27EC", "\u27EE": "\u27EF", "\u27EF": "\u27EE", "\u2983": "\u2984", "\u2984": "\u2983", "\u2985": "\u2986", "\u2986": "\u2985", "\u2987": "\u2988", "\u2988": "\u2987", "\u2989": "\u298A", "\u298A": "\u2989", "\u298B": "\u298C", "\u298C": "\u298B", "\u298D": "\u2990", "\u298E": "\u298F", "\u298F": "\u298E", "\u2990": "\u298D", "\u2991": "\u2992", "\u2992": "\u2991", "\u2993": "\u2994", "\u2994": "\u2993", "\u2995": "\u2996", "\u2996": "\u2995", "\u2997": "\u2998", "\u2998": "\u2997", "\u299B": "\u2221", "\u29A0": "\u2222", "\u29A3": "\u2220", "\u29A4": "\u29A5", "\u29A5": "\u29A4", "\u29A8": "\u29A9", "\u29A9": "\u29A8", "\u29AA": "\u29AB", "\u29AB": "\u29AA", "\u29AC": "\u29AD", "\u29AD": "\u29AC", "\u29AE": "\u29AF", "\u29AF": "\u29AE", "\u29B8": "\u2298", "\u29C0": "\u29C1", "\u29C1": "\u29C0", "\u29C4": "\u29C5", "\u29C5": "\u29C4", "\u29CF": "\u29D0", "\u29D0": "\u29CF", "\u29D1": "\u29D2", "\u29D2": "\u29D1", "\u29D4": "\u29D5", "\u29D5": "\u29D4", "\u29D8": "\u29D9", "\u29D9": "\u29D8", "\u29DA": "\u29DB", "\u29DB": "\u29DA", "\u29E8": "\u29E9", "\u29E9": "\u29E8", "\u29F5": "\u2215", "\u29F8": "\u29F9", "\u29F9": "\u29F8", "\u29FC": "\u29FD", "\u29FD": "\u29FC", "\u2A2B": "\u2A2C", "\u2A2C": "\u2A2B", "\u2A2D": "\u2A2E", "\u2A2E": "\u2A2D", "\u2A34": "\u2A35", "\u2A35": "\u2A34", "\u2A3C": "\u2A3D", "\u2A3D": "\u2A3C", "\u2A64": "\u2A65", "\u2A65": "\u2A64", "\u2A79": "\u2A7A", "\u2A7A": "\u2A79", "\u2A7D": "\u2A7E", "\u2A7E": "\u2A7D", "\u2A7F": "\u2A80", "\u2A80": "\u2A7F", "\u2A81": "\u2A82", "\u2A82": "\u2A81", "\u2A83": "\u2A84", "\u2A84": "\u2A83", "\u2A8B": "\u2A8C", "\u2A8C": "\u2A8B", "\u2A91": "\u2A92", "\u2A92": "\u2A91", "\u2A93": "\u2A94", "\u2A94": "\u2A93", "\u2A95": "\u2A96", "\u2A96": "\u2A95", "\u2A97": "\u2A98", "\u2A98": "\u2A97", "\u2A99": "\u2A9A", "\u2A9A": "\u2A99", "\u2A9B": "\u2A9C", "\u2A9C": "\u2A9B", "\u2AA1": "\u2AA2", "\u2AA2": "\u2AA1", "\u2AA6": "\u2AA7", "\u2AA7": "\u2AA6", "\u2AA8": "\u2AA9", "\u2AA9": "\u2AA8", "\u2AAA": "\u2AAB", "\u2AAB": "\u2AAA", "\u2AAC": "\u2AAD", "\u2AAD": "\u2AAC", "\u2AAF": "\u2AB0", "\u2AB0": "\u2AAF", "\u2AB3": "\u2AB4", "\u2AB4": "\u2AB3", "\u2ABB": "\u2ABC", "\u2ABC": "\u2ABB", "\u2ABD": "\u2ABE", "\u2ABE": "\u2ABD", "\u2ABF": "\u2AC0", "\u2AC0": "\u2ABF", "\u2AC1": "\u2AC2", "\u2AC2": "\u2AC1", "\u2AC3": "\u2AC4", "\u2AC4": "\u2AC3", "\u2AC5": "\u2AC6", "\u2AC6": "\u2AC5", "\u2ACD": "\u2ACE", "\u2ACE": "\u2ACD", "\u2ACF": "\u2AD0", "\u2AD0": "\u2ACF", "\u2AD1": "\u2AD2", "\u2AD2": "\u2AD1", "\u2AD3": "\u2AD4", "\u2AD4": "\u2AD3", "\u2AD5": "\u2AD6", "\u2AD6": "\u2AD5", "\u2ADE": "\u22A6", "\u2AE3": "\u22A9", "\u2AE4": "\u22A8", "\u2AE5": "\u22AB", "\u2AEC": "\u2AED", "\u2AED": "\u2AEC", "\u2AEE": "\u2224", "\u2AF7": "\u2AF8", "\u2AF8": "\u2AF7", "\u2AF9": "\u2AFA", "\u2AFA": "\u2AF9", "\u2BFE": "\u221F", "\u2E02": "\u2E03", "\u2E03": "\u2E02", "\u2E04": "\u2E05", "\u2E05": "\u2E04", "\u2E09": "\u2E0A", "\u2E0A": "\u2E09", "\u2E0C": "\u2E0D", "\u2E0D": "\u2E0C", "\u2E1C": "\u2E1D", "\u2E1D": "\u2E1C", "\u2E20": "\u2E21", "\u2E21": "\u2E20", "\u2E22": "\u2E23", "\u2E23": "\u2E22", "\u2E24": "\u2E25", "\u2E25": "\u2E24", "\u2E26": "\u2E27", "\u2E27": "\u2E26", "\u2E28": "\u2E29", "\u2E29": "\u2E28", "\u2E55": "\u2E56", "\u2E56": "\u2E55", "\u2E57": "\u2E58", "\u2E58": "\u2E57", "\u2E59": "\u2E5A", "\u2E5A": "\u2E59", "\u2E5B": "\u2E5C", "\u2E5C": "\u2E5B", "\u2E62": "\u2E63", "\u2E63": "\u2E62", "\u3008": "\u3009", "\u3009": "\u3008", "\u300A": "\u300B", "\u300B": "\u300A", "\u3010": "\u3011", "\u3011": "\u3010", "\u3014": "\u3015", "\u3015": "\u3014", "\u3016": "\u3017", "\u3017": "\u3016", "\u3018": "\u3019", "\u3019": "\u3018", "\u301A": "\u301B", "\u301B": "\u301A", "\uFE59": "\uFE5A", "\uFE5A": "\uFE59", "\uFE5B": "\uFE5C", "\uFE5C": "\uFE5B", "\uFE5D": "\uFE5E", "\uFE5E": "\uFE5D", "\uFE64": "\uFE65", "\uFE65": "\uFE64", "\uFF08": "\uFF09", "\uFF09": "\uFF08", "\uFF1C": "\uFF1E", "\uFF1E": "\uFF1C", "\uFF3B": "\uFF3D", "\uFF3D": "\uFF3B", "\uFF5B": "\uFF5D", "\uFF5D": "\uFF5B", "\uFF5F": "\uFF60", "\uFF60": "\uFF5F", "\u{1DB03}": "\u{1DB04}", "\u{1DB04}": "\u{1DB03}", "\u{1DB05}": "\u{1DB06}", "\u{1DB06}": "\u{1DB05}", "\u{1DB08}": "\u{1DB09}", "\u{1DB09}": "\u{1DB08}", "\u{1DB10}": "\u221D" };
+
+  // src/format/transforms.js
+  var BASE = {
+    upsideDown: { "A": "\uA4EF", "B": "\uA4ED", "C": "\uA4DB", "D": "\uA4F7", "E": "\uA4F1", "F": "\uA4DE", "G": "\uA4E8", "H": "H", "I": "I", "J": "\uA4E9", "K": "\uA4D8", "L": "\uA4F6", "M": "\uA7FD", "N": "N", "O": "O", "P": "\u0500", "Q": "\uA779", "R": "\uA4E4", "S": "S", "T": "\uA4D5", "U": "\uA4F5", "V": "\uA4E5", "W": "\u{10935}", "X": "X", "Y": "\u2144", "Z": "Z", "a": "\u0250", "b": "q", "c": "\u0254", "d": "p", "e": "\u01DD", "f": "\u025F", "g": "\u1D77", "h": "\u0265", "i": "\u1D09", "j": "\u017F\u0323", "k": "\u029E", "l": "\uA781", "m": "\u026F", "n": "u", "o": "o", "p": "d", "q": "b", "r": "\u0279", "s": "s", "t": "\u0287", "u": "n", "v": "\u028C", "w": "\u028D", "x": "x", "y": "\u028E", "z": "z", "\xE6": "\u1D02", "\u0153": "\u1D14", "0": "0", "1": "\u21C2", "2": "\u218A", "3": "\u218B", "4": "\u07C8", "5": "\u100C", "6": "9", "7": "\u{1D613}", "8": "8", "9": "6", ".": "\u02D9", ",": "\u2018", "!": "\xA1", "?": "\xBF", "'": ",", '"': "\u201E", "&": "\u214B", "_": "\u203E", ";": "\u2E35", "\u2020": "\u2E38" },
+    mirrored: { "A": "A", "B": "\uA4ED", "C": "\uA4DB", "D": "\uA4F7", "E": "\u018E", "F": "\u15B7", "G": "\u1610", "H": "H", "I": "I", "J": "\u1490", "K": "\uA4D8", "L": "\u2143", "M": "M", "N": "\u0418", "O": "O", "P": "\uA7FC", "Q": "\u2315", "R": "\u042F", "S": "\u01A7", "T": "T", "U": "U", "V": "V", "W": "W", "X": "X", "Y": "Y", "Z": "S", "a": "\u0252", "b": "d", "c": "\u2184", "d": "b", "e": "\u0258", "f": "\u0287", "g": "\u03F1", "h": "\u15B9", "i": "i", "j": "\u0269\u0307", "k": "\u029E", "l": "l", "m": "m", "n": "n", "o": "o", "p": "q", "q": "p", "r": "\u05E8", "s": "\u01A8", "t": "\u025F", "u": "u", "v": "v", "w": "w", "x": "x", "y": "\u10F8", "z": "s", "0": "0", "1": "\u2A21", "2": "\u03DA\u0332", "3": "\u0190", "4": "\u{16E83}", "5": "\u091F", "6": "\u2202", "7": "\u07D6", "8": "8", "9": "\u12E8", ",": "\u2E41", ";": "\u204F", "~": "\u223D", "?": "\u2E2E", "%": "\u2092\\\u1D52" },
+    rotatedLeft: { "A": "\u15C9", "B": "\u07D8", "C": "\u{1D231}", "D": "\u15DD", "E": "\u29E2", "F": "\u{1D22F}", "G": "\u160E", "H": "\u30A7", "I": "\uA7F7", "J": "\u14D3", "K": "\u{1D20E}", "L": "\u14A7", "M": "\u14EC", "N": "Z", "O": "\u2B2D", "P": "\u{1D21F}", "Q": "\u213A", "R": "\u221D", "S": "\u0D17", "T": "\u22A2", "U": "\u2283", "V": "\u{1D237}", "W": "\u1552", "X": "\u22CA", "Y": "\u{1D220}", "Z": "N", "a": "\u03C3", "b": "\u14C4", "c": "\u07CE", "d": "\u14C0", "e": "\u03C9", "f": "\u2319\u2319", "g": "\u10D7", "h": "\u{1D226}", "i": "\xB7\u2013", "j": "\xB7\xAC", "k": "\xA0\u035F\u2335\u035F", "l": "\u14D7", "m": "\u03B5", "n": "c", "o": "\u1D11", "p": "\u060E", "q": "\u14C2", "r": "\u0B9F", "s": "\u1525", "t": "\u27DD", "u": "\u1D1D", "v": ">", "w": "\u1D1F", "x": "\xD7", "y": "\u22CB", "z": "\u0274", "\xF8": "\u1D13", "\xFC": "\u1D1E", "0": "\u2B2D", "1": "\u295E", "2": "\u0D35", "3": "\u0D28", "4": "\u21C3\u0336", "5": "\u0964\u1544", "6": "\u14C4", "7": "\u2310", "8": "\u221E", "9": "\u14C2", "-": "\u0964", "=": "\u0965", "~": "\u2240", ":": "\u2025", '"': "\uA78A", "'": "\u02D7", "]": "\uFE47", "[": "\uFE48", ")": "\uFE35", "(": "\uFE36", "}": "\uFE37", "{": "\uFE38", "^": "\u2039", "<": "\u2228", ">": "\u2227" },
+    rotatedRight: { "A": "\u15C6", "B": "\u03D6", "C": "\u0CE7", "D": "\u15DC", "E": "\u{102BF}", "F": "\u2556", "G": "\u160F", "H": "\u30A7", "I": "\uA7F7", "J": "\u14DA", "K": "\u26BB", "L": "\u2310", "M": "\u1552", "N": "Z", "O": "\u2B2D", "P": "\u14C0", "Q": "\u042E", "R": "\u30D5\u15DC", "S": "\u0D17", "T": "\u22A3", "U": "\u2282", "V": "\u{1D236}", "W": "\u14EC", "X": "\u22C9", "Y": "\u{1D204}", "Z": "N", "a": "o\u0317", "b": "\u14C2", "c": "\u1D12", "d": "\u14C7", "e": "\u0D28", "f": "\xAC\xAC", "g": "\u06A1", "h": "\u1353", "i": "\u2013\xB7", "j": "\u2319\xB7", "k": "\u2324", "l": "\u14D5", "m": "\u1D1F", "n": "\u1D1D", "o": "\u1D11", "p": "\u14C0", "q": "\u14C4", "r": "\uFB27", "s": "\u1525", "t": "\u27DE", "u": "c", "v": "<", "w": "\u025B", "x": "\xD7", "y": "\uFECB\u0640", "z": "\u0274", "0": "\u2B2D", "1": "\u295B", "2": "\u161A", "3": "\u03C9", "4": "\u{1D226}", "5": "\u10B0", "6": "\u10D7", "7": "\u2A3C", "8": "\u221E", "9": "\u0BAE", "-": "\u0964", "=": "\u0965", "~": "\u2240", ":": "\u2025", '"': "\uA78A", "'": "\u02D7", "[": "\uFE47", "]": "\uFE48", "(": "\uFE35", ")": "\uFE36", "{": "\uFE37", "}": "\uFE38", "^": "\u203A", ">": "\u2228", "<": "\u2227" }
+  };
+  var SAME = {
+    upsideDown: " +-=\xD7\xF7#%~|/\\*:$\xB7\u2022",
+    mirrored: ` +-=\xD7\xF7*#^_|:.!'"\xB7\u2022`,
+    rotatedLeft: " +\xD7*#\xB7\u2022",
+    rotatedRight: " +\xD7*#\xB7\u2022"
+  };
+  var BRACKETS = "()[]{}<>\xAB\xBB\u2039\u203A\u27E8\u27E9\u2045\u2046";
+  var SWAPS = {
+    upsideDown: BRACKETS,
+    mirrored: BRACKETS + "/\\",
+    rotatedLeft: "/\\",
+    rotatedRight: "/\\"
+  };
+  var SUPPORTED = {
+    upsideDown: { M: "W", l: "|", 2: "\u062D", 3: "\u0190", Q: "\u038C", ";": "\u061B" },
+    mirrored: { P: "\u146B", 4: "\u2D64\u0336" },
+    rotatedLeft: { C: "\u25E1", I: "\u2014", K: "\u26BA", P: "\u14C7", V: "\u1433", Y: "\u291A", h: "\u06A9" },
+    rotatedRight: { I: "\u2014", V: "\u1438", Y: "\u{1F751}", 4: "\u2D64\u0336" }
+  };
+  var graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+  var single = (text) => [...graphemes.segment(text)].length === 1;
+  var INVERSE = { upsideDown: "upsideDown", mirrored: "mirrored", rotatedLeft: "rotatedRight", rotatedRight: "rotatedLeft" };
+  function build(base) {
+    const all = Object.fromEntries(Object.entries(base).map(([key, forms]) => [key, { ...forms }]));
+    for (const [key, forms] of Object.entries(all)) {
+      for (const ch of SAME[key]) forms[ch] ??= ch;
+      for (let i = 0; i < SWAPS[key].length; i += 2) {
+        forms[SWAPS[key][i]] ??= SWAPS[key][i + 1];
+        forms[SWAPS[key][i + 1]] ??= SWAPS[key][i];
+      }
+      if (key === "mirrored") for (const [ch, mirror] of Object.entries(MIRRORS)) forms[ch] ??= mirror;
+    }
+    for (const [key, inverse] of Object.entries(INVERSE)) {
+      const entries = Object.entries(base[key]).sort(([a], [b]) => /[0-9]/.test(a) - /[0-9]/.test(b));
+      for (const [ch, form] of entries) {
+        if (single(form)) all[inverse][form] ??= ch;
+      }
+    }
+    return all;
+  }
+  var supported = build(Object.fromEntries(Object.entries(BASE).map(([key, forms]) => [key, { ...forms, ...SUPPORTED[key] }])));
+  var TRANSFORM_FORMS = {
+    ...build(BASE),
+    ...Object.fromEntries(Object.entries(supported).map(([key, forms]) => [`${key}Supported`, forms]))
+  };
+
+  // src/format/format.js
+  var typed = (ch) => ch < "\x80" ? 0 : ch >= "\u3131" && ch <= "\u318E" ? 1 : 2;
+  var PLAIN = {};
+  for (const forms of [...Object.values(FORMS), ...Object.values(NUMBERS)]) {
+    for (const [ch, form] of Object.entries(forms)) {
+      if (form !== ch && (PLAIN[form] === void 0 || typed(ch) < typed(PLAIN[form]))) PLAIN[form] = ch;
+    }
+  }
+  var FORMS2 = { ...FORMS, ...TRANSFORM_FORMS, plain: PLAIN };
+  var ALL = { needs: /\S/u, unit: "character" };
+  var ALPHANUMERIC = { needs: /[\p{L}\p{Nd}]/u, unit: "letter or digit" };
+  var LETTER_FORMS = [
+    { key: "superscript", name: "Superscript", noun: "superscript", ...ALL },
+    { key: "subscript", name: "Subscript", noun: "subscript", ...ALL },
+    // (as in typeset small capitals, capitals, digits and punctuation stay as they are)
+    { key: "smallCapitals", name: "Small capitals", noun: "small capital", needs: /\p{Ll}/u, unit: "lower-case letter" }
+  ];
+  var OTHER = [
+    { key: "fullWidth", name: "Full-width", noun: "full-width", ...ALL },
+    { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character" }
+  ];
+  var MATHS = [
+    { key: "serif", name: "Serif", bold: true, italic: true, plain: false },
+    { key: "sans", name: "Sans-serif", bold: true, italic: true },
+    { key: "script", name: "Script", bold: true },
+    { key: "fraktur", name: "Fraktur", bold: true },
+    { key: "doubleStruck", name: "Double-struck" },
+    { key: "monospace", name: "Monospace" }
+  ];
+  var FONT = Object.fromEntries(MATHS.map((font) => [font.key, font]));
+  function mathsKey(font, bold, italic) {
+    const { bold: hasBold = false, italic: hasItalic = false, plain = true } = FONT[font];
+    bold &&= hasBold;
+    italic &&= hasItalic;
+    if (!plain && !bold && !italic) bold = true;
+    return `${font}${bold ? "Bold" : ""}${italic ? "Italic" : ""}`;
+  }
+  var ENCLOSED = [
+    { key: "circled", name: "Circled", negative: true },
+    { key: "squared", name: "Squared", negative: true },
+    { key: "parenthesized", name: "Parenthesized" }
+  ];
+  var SHAPE = Object.fromEntries(ENCLOSED.map((shape) => [shape.key, shape]));
+  var enclosedKey = (shape, negative) => `${shape}${negative && SHAPE[shape].negative ? "Negative" : ""}`;
+  var hasNumbers = (key) => Object.keys(NUMBERS[key] ?? {}).length > 0;
+  var TRANSFORMS = [
+    { key: "upsideDown", name: "Upside down", noun: "upside-down" },
+    { key: "mirrored", name: "Mirrored", noun: "mirrored" },
+    { key: "rotatedLeft", name: "Rotated left", noun: "rotated" },
+    { key: "rotatedRight", name: "Rotated right", noun: "rotated" }
+  ];
+  var transformKey = (key, supported2) => `${key}${supported2 ? "Supported" : ""}`;
+  var untransformed = (key) => key.replace(/Supported$/, "");
+  var STYLE = Object.fromEntries([...LETTER_FORMS, ...OTHER].map((style2) => [style2.key, style2]));
+  for (const style2 of TRANSFORMS) {
+    for (const key of [style2.key, transformKey(style2.key, true)]) STYLE[key] = { ...style2, key, ...ALL };
+  }
+  for (const { key: shape, name, negative } of ENCLOSED) {
+    for (const key of negative ? [shape, enclosedKey(shape, true)] : [shape]) {
+      STYLE[key] = { key, noun: `${key.endsWith("Negative") ? "negative " : ""}${name.toLowerCase()}`, ...ALPHANUMERIC };
+    }
+  }
+  for (const { key: font, name, bold: hasBold, italic: hasItalic } of MATHS) {
+    for (const bold of hasBold ? [false, true] : [false]) {
+      for (const italic of hasItalic ? [false, true] : [false]) {
+        const key = mathsKey(font, bold, italic);
+        STYLE[key] ??= { key, noun: `${name.toLowerCase()}${key.includes("Bold") ? " bold" : ""}${italic ? " italic" : ""}`, ...ALPHANUMERIC };
+      }
+    }
+  }
+  var BLOCKS = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789"];
+  var gaps = (key) => [...BLOCKS.join("")].filter((ch) => STYLE[key].needs.test(ch) && FORMS2[key][ch] === void 0).join("");
+  function describeGaps(chars) {
+    const list = [];
+    for (const block of BLOCKS) {
+      const missing = [...block].filter((ch) => chars.includes(ch)).join("");
+      const kept = [...block].filter((ch) => !chars.includes(ch));
+      if (missing.length > 2 && kept.length <= 2) {
+        list.push(`${block[0]}\u2013${block.at(-1)}${kept.length ? ` (apart from ${kept.join(" and ")})` : ""}`);
+        continue;
+      }
+      for (let i = 0; i < missing.length; ) {
+        let j = i + 1;
+        while (j < missing.length && missing.charCodeAt(j) === missing.charCodeAt(j - 1) + 1) j++;
+        if (j - i >= 3) list.push(`${missing[i]}\u2013${missing[j - 1]}`);
+        else list.push(...missing.slice(i, j));
+        i = j;
+      }
+    }
+    return list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
+  }
+  function convert(text, key, { wholeNumbers = true } = {}) {
+    const forms = FORMS2[key];
+    const numbers = wholeNumbers && NUMBERS[key] || {};
+    const { needs } = STYLE[key];
+    const runs = [];
+    const push = (out, ok) => {
+      if (runs.length > 0 && runs.at(-1)[1] === ok) runs.at(-1)[0] += out;
+      else runs.push([out, ok]);
+    };
+    for (const [part] of text.matchAll(/[0-9]+|[\s\S]/gu)) {
+      if (numbers[part] !== void 0) {
+        push(numbers[part], true);
+        continue;
+      }
+      for (const ch of part) {
+        const form = forms[ch];
+        push(form ?? ch, form !== void 0 || !needs.test(ch));
+      }
+    }
+    return runs;
+  }
+  var graphemes2 = new Intl.Segmenter("en", { granularity: "grapheme" });
+  function transform(text, key) {
+    const forms = FORMS2[key];
+    const { needs } = STYLE[key];
+    const lines = text.split("\n").map((line) => [...graphemes2.segment(line)].map(({ segment }) => {
+      const form = forms[segment];
+      return [form ?? segment, form !== void 0 || !needs.test(segment)];
+    }));
+    if (untransformed(key) === "upsideDown") return lines.reverse().map((cells) => cells.reverse());
+    if (untransformed(key) === "mirrored") return lines.map((cells) => cells.reverse());
+    return lines;
+  }
+  function rotatedText(lines, key) {
+    const cells = lines.flatMap((line, i) => [...i > 0 ? [[""]] : [], ...line]).map(([form]) => /^\s*$/u.test(form) ? "" : form);
+    return (untransformed(key) === "rotatedLeft" ? cells.reverse() : cells).join("\n");
+  }
+
+  // src/format/page.js
+  var TEXT_KEY = "format-text";
+  var STYLE_KEY = "format-style";
+  var MATHS_KEY = "format-maths";
+  var ENCLOSED_KEY = "format-enclosed";
+  var TRANSFORM_KEY = "format-transform";
+  var box = document.getElementById("text");
+  var stylesBox = document.getElementById("styles");
+  var output = document.getElementById("output");
+  var info = document.getElementById("info");
+  function row(group, styles, ...extras) {
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = group;
+    const choices = document.createElement("span");
+    choices.className = "choices";
+    for (const { key, name: label } of styles) {
+      const option = document.createElement("label");
+      option.append(Object.assign(document.createElement("input"), { type: "radio", name: "style", value: key }), ` ${label}`);
+      choices.append(option);
+    }
+    choices.append(...extras);
+    stylesBox.append(name, choices);
+  }
+  var checkbox = (label, title) => {
+    const option = Object.assign(document.createElement("label"), { title });
+    const input = Object.assign(document.createElement("input"), { type: "checkbox" });
+    option.append(input, ` ${label}`);
+    return [option, input];
+  };
+  var variants = (...options) => {
+    const span = document.createElement("span");
+    span.className = "variants";
+    span.append(...options);
+    return span;
+  };
+  var [boldOption, boldBox] = checkbox("Bold", "Serif, Sans-serif, Script and Fraktur come in bold");
+  var [italicOption, italicBox] = checkbox("Italic", "Serif and Sans-serif come in italic");
+  var [negativeOption, negativeBox] = checkbox("Negative", "White on black: Circled and Squared come in negative");
+  var [wholeOption, wholeBox] = checkbox("Whole numbers", "Numbers with a form of their own become that (12 \u2192 \u246B); otherwise numbers go digit by digit (\u2460\u2461)");
+  wholeBox.checked = true;
+  var [supportedOption, supportedBox] = checkbox("Better supported", "Characters that more fonts have (iPhones' among them), though some are less accurate: W for upside-down M");
+  row("Letter forms", LETTER_FORMS);
+  row("Maths", MATHS, variants(boldOption, italicOption));
+  row("Enclosed", ENCLOSED, variants(negativeOption, wholeOption));
+  row("Transform", TRANSFORMS, variants(supportedOption));
+  row("Other", OTHER);
+  var FONTS = new Map(MATHS.map((font) => [font.key, font]));
+  var SHAPES = new Map(ENCLOSED.map((shape) => [shape.key, shape]));
+  var TRANSFORMED = new Set(TRANSFORMS.map(({ key }) => key));
+  var ROTATED = /* @__PURE__ */ new Set(["rotatedLeft", "rotatedRight"]);
+  var chosen = () => stylesBox.querySelector("input[type=radio]:checked")?.value ?? LETTER_FORMS[0].key;
+  function style() {
+    const key = chosen();
+    if (FONTS.has(key)) return mathsKey(key, boldBox.checked, italicBox.checked);
+    if (SHAPES.has(key)) return enclosedKey(key, negativeBox.checked);
+    if (TRANSFORMED.has(key)) return transformKey(key, supportedBox.checked);
+    return key;
+  }
+  function updateVariants() {
+    const font = FONTS.get(chosen());
+    boldBox.disabled = !font?.bold;
+    italicBox.disabled = !font?.italic;
+    if (font?.plain === false && !boldBox.checked && !italicBox.checked) boldBox.checked = true;
+    const shape = SHAPES.get(chosen());
+    negativeBox.disabled = !shape?.negative;
+    wholeBox.disabled = !shape || !hasNumbers(style());
+    supportedBox.disabled = !TRANSFORMED.has(chosen());
+  }
+  var plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+  var missingSpan = (text) => Object.assign(document.createElement("span"), { className: "missing", textContent: text });
+  var copyText = "";
+  function show() {
+    const key = style();
+    let missing = 0;
+    if (ROTATED.has(chosen())) {
+      const lines = transform(box.value, key);
+      output.className = chosen();
+      output.replaceChildren(...lines.map((cells) => {
+        const column = Object.assign(document.createElement("div"), { className: "column" });
+        column.append(...cells.map(([form, ok]) => ok ? Object.assign(document.createElement("span"), { textContent: form }) : missingSpan(form)));
+        return column;
+      }));
+      missing = lines.flat().filter(([, ok]) => !ok).length;
+      copyText = rotatedText(lines, key);
+    } else {
+      let runs;
+      if (TRANSFORMED.has(chosen())) {
+        runs = transform(box.value, key).flatMap((cells, i) => [...i > 0 ? [["\n", true]] : [], ...cells]);
+        missing = runs.filter(([, ok]) => !ok).length;
+      } else {
+        runs = convert(box.value, key, { wholeNumbers: wholeBox.checked });
+        missing = runs.filter(([, ok]) => !ok).reduce((n, [text]) => n + [...text].length, 0);
+      }
+      output.className = TRANSFORMED.has(chosen()) ? "flipped" : "";
+      output.replaceChildren(...runs.map(([text, ok]) => ok ? text : missingSpan(text)));
+      output.normalize();
+      copyText = output.textContent;
+    }
+    const { unit, noun } = STYLE[key];
+    const lacking = gaps(key);
+    const lacks = [...box.value].some((ch) => lacking.includes(ch)) ? ` ${noun[0].toUpperCase()}${noun.slice(1)} has no ${describeGaps(lacking)}.` : "";
+    info.textContent = missing === 0 ? "" : `${plural(missing, unit)} with no ${noun} form (highlighted).${lacks}`;
+  }
+  var saveTimer = null;
+  box.addEventListener("input", () => {
+    show();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(TEXT_KEY, box.value);
+      } catch {
+      }
+    }, 300);
+  });
+  stylesBox.addEventListener("change", () => {
+    updateVariants();
+    show();
+    try {
+      localStorage.setItem(STYLE_KEY, chosen());
+      localStorage.setItem(MATHS_KEY, JSON.stringify({ bold: boldBox.checked, italic: italicBox.checked }));
+      localStorage.setItem(ENCLOSED_KEY, JSON.stringify({ negative: negativeBox.checked, wholeNumbers: wholeBox.checked }));
+      localStorage.setItem(TRANSFORM_KEY, JSON.stringify({ supported: supportedBox.checked }));
+    } catch {
+    }
+  });
+  var copyButton = document.getElementById("copy");
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(copyText);
+      copyButton.textContent = "Copied";
+    } catch {
+      copyButton.textContent = "Couldn't copy";
+    }
+    setTimeout(() => copyButton.textContent = "Copy", 1500);
+  });
+  var saved = null;
+  try {
+    box.value = localStorage.getItem(TEXT_KEY) ?? "";
+    saved = localStorage.getItem(STYLE_KEY);
+    const { bold = false, italic = false } = JSON.parse(localStorage.getItem(MATHS_KEY) ?? "{}");
+    boldBox.checked = bold === true;
+    italicBox.checked = italic === true;
+    const { negative = false, wholeNumbers = true } = JSON.parse(localStorage.getItem(ENCLOSED_KEY) ?? "{}");
+    negativeBox.checked = negative === true;
+    wholeBox.checked = wholeNumbers !== false;
+    supportedBox.checked = JSON.parse(localStorage.getItem(TRANSFORM_KEY) ?? "{}").supported === true;
+  } catch {
+  }
+  (stylesBox.querySelector(`input[type=radio][value="${CSS.escape(saved ?? "")}"]`) ?? stylesBox.querySelector("input")).checked = true;
+  updateVariants();
+  show();
+})();
+</script>
+</body>
+</html>
