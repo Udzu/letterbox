@@ -13,6 +13,7 @@ lookalike, or to a form of the other case):
   itself (it has none, looking the same)
 - mathematical styles (serifBold, sansBoldItalic, script, …): characters named MATHEMATICAL <style> …
   that decompose as <font> another, and the letterlike symbols that fill the gaps in them (ℎ, ℬ, ℭ, ℂ, …)
+- full-width: characters that decompose as <wide> another (Ａ, and the ideographic space for the space)
 - enclosed styles (circled, circledNegative, parenthesized, squared, squaredNegative):
   characters that decompose as <circle>, <square> or (parenthesized) <compat> ( … ) another (Hangul jamo
   sequences counting as their syllable, and Hangul jamo as the compatibility jamo people type too), or are
@@ -106,7 +107,7 @@ def add(mapping, base, form, what):
 def main():
     rows = load(Path(sys.argv[1]) / "UnicodeData.txt")
     by_name = {name: char for char, name, _, _ in rows}
-    superscript, subscript, small_capitals = {}, {}, {}
+    superscript, subscript, small_capitals, full_width = {}, {}, {}, {}
     maths = {key: {} for key in MATHS.values()}
     enclosed = {key: {} for key in ("circled", "circledNegative", "parenthesized", "squared", "squaredNegative")}
     numbers = {key: {} for key in enclosed}
@@ -135,6 +136,8 @@ def main():
             for case in ("SMALL", "CAPITAL"):
                 if rest.startswith(case + " ") and f"LATIN {case} LETTER {rest[len(case) + 1:]}" in by_name:
                     add(superscript, by_name[f"LATIN {case} LETTER {rest[len(case) + 1:]}"], char, "superscript")
+        if tag == "<wide>" and len(parts) == 1:
+            add(full_width, chr(int(parts[0], 16)), char, "full-width")
         if tag == "<font>" and len(parts) == 1:
             base = chr(int(parts[0], 16))
             if name.startswith("MATHEMATICAL "):
@@ -173,7 +176,7 @@ def main():
     for style, letters in LETTERS.items():
         for base, char in letters.items():
             add(enclosed[style], base, char, style)
-    forms = {"superscript": superscript, "subscript": subscript, "smallCapitals": small_capitals, **maths, **enclosed}
+    forms = {"superscript": superscript, "subscript": subscript, "smallCapitals": small_capitals, "fullWidth": full_width, **maths, **enclosed}
     for mapping in forms.values():
         for ascii, char in EQUIVALENTS.items():
             if char in mapping and ascii not in mapping:

@@ -3,7 +3,18 @@
 import { FORMS as STYLE_FORMS, NUMBERS } from "./forms.js";
 import { TRANSFORM_FORMS } from "./transforms.js";
 
-export const FORMS = { ...STYLE_FORMS, ...TRANSFORM_FORMS };
+// Plain: each form in the styles (not the transformations) back to its character, and the numbers back to
+// their digits; where a form stands for more than one character (⁻ for - and −, ㉠ for ᄀ and ㄱ), the one
+// people type (ASCII first, then the Hangul compatibility jamo).
+const typed = (ch) => (ch < "\x80" ? 0 : ch >= "\u3131" && ch <= "\u318e" ? 1 : 2);
+const PLAIN = {};
+for (const forms of [...Object.values(STYLE_FORMS), ...Object.values(NUMBERS)]) {
+  for (const [ch, form] of Object.entries(forms)) {
+    if (form !== ch && (PLAIN[form] === undefined || typed(ch) < typed(PLAIN[form]))) PLAIN[form] = ch;
+  }
+}
+
+export const FORMS = { ...STYLE_FORMS, ...TRANSFORM_FORMS, plain: PLAIN };
 
 // what each style converts (the rest stay as they are without counting as missing), and what those are called
 const ALL = { needs: /\S/u, unit: "character" };
@@ -15,6 +26,13 @@ export const LETTER_FORMS = [
   { key: "subscript", name: "Subscript", noun: "subscript", ...ALL },
   // (as in typeset small capitals, capitals, digits and punctuation stay as they are)
   { key: "smallCapitals", name: "Small capitals", noun: "small capital", needs: /\p{Ll}/u, unit: "lower-case letter" },
+];
+
+// the other styles: full-width, and plain, which turns the other styles' forms back into ordinary characters
+// (so nothing is missing in it)
+export const OTHER = [
+  { key: "fullWidth", name: "Full-width", noun: "full-width", ...ALL },
+  { key: "plain", name: "Plain", noun: "plain", needs: /(?!)/u, unit: "character" },
 ];
 
 // the mathematical fonts, and whether each comes in bold and italic (and plain: serif doesn't, being
@@ -67,7 +85,7 @@ export const TRANSFORMS = [
 export const transformKey = (key, supported) => `${key}${supported ? "Supported" : ""}`;
 const untransformed = (key) => key.replace(/Supported$/, "");
 
-export const STYLE = Object.fromEntries(LETTER_FORMS.map((style) => [style.key, style]));
+export const STYLE = Object.fromEntries([...LETTER_FORMS, ...OTHER].map((style) => [style.key, style]));
 for (const style of TRANSFORMS) {
   for (const key of [style.key, transformKey(style.key, true)]) STYLE[key] = { ...style, key, ...ALL };
 }

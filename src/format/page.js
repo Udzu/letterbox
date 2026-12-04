@@ -1,6 +1,6 @@
 // The Format page: a text box, a choice of style, and the text in that style (see format.js).
 
-import { ENCLOSED, LETTER_FORMS, MATHS, STYLE, TRANSFORMS, convert, describeGaps, enclosedKey, gaps, hasNumbers, mathsKey, rotatedText, transform, transformKey } from "./format.js";
+import { ENCLOSED, LETTER_FORMS, MATHS, OTHER, STYLE, TRANSFORMS, convert, describeGaps, enclosedKey, gaps, hasNumbers, mathsKey, rotatedText, transform, transformKey } from "./format.js";
 
 const TEXT_KEY = "format-text";
 const STYLE_KEY = "format-style";
@@ -49,6 +49,7 @@ row("Letter forms", LETTER_FORMS);
 row("Maths", MATHS, variants(boldOption, italicOption));
 row("Enclosed", ENCLOSED, variants(negativeOption, wholeOption));
 row("Transform", TRANSFORMS, variants(supportedOption));
+row("Other", OTHER);
 
 const FONTS = new Map(MATHS.map((font) => [font.key, font]));
 const SHAPES = new Map(ENCLOSED.map((shape) => [shape.key, shape]));

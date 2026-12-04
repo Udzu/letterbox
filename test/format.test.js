@@ -27,7 +27,7 @@ test("the forms are true forms of the letters, across scripts", () => {
 test("the mathematical styles", () => {
   for (const key of Object.keys(STYLE)) assert.ok(FORMS[key], key);
   for (const { key } of [...LETTER_FORMS, ...MATHS]) assert.ok(STYLE[key] ?? STYLE[mathsKey(key, false, false)], key);
-  assert.equal(Object.keys(STYLE).length, 29);
+  assert.equal(Object.keys(STYLE).length, 31);
   assert.equal(mathsKey("serif", false, false), "serifBold");
   assert.equal(mathsKey("serif", false, true), "serifItalic");
   assert.equal(mathsKey("sans", true, true), "sansBoldItalic");
@@ -93,4 +93,14 @@ test("the transformations", () => {
 test("rotated text copies one character to a line", () => {
   assert.equal(rotatedText(transform("ab c\nd", "rotatedRight"), "rotatedRight"), "o̗\nᓂ\n\nᴒ\n\nᓇ");
   assert.equal(rotatedText(transform("ab\nd", "rotatedLeft"), "rotatedLeft"), "ᓀ\n\nᓄ\nσ");
+});
+
+test("full-width and plain", () => {
+  assert.deepEqual(convert("Hi, 2 ¥!", "fullWidth"), [["Ｈｉ，　２　￥！", true]]);
+  assert.deepEqual(convert("é", "fullWidth"), [["é", false]]);
+  const plain = (text) => convert(text, "plain").map(([t]) => t).join("");
+  assert.equal(plain("ᴛʜᴇ 𝐛𝐨𝐥𝐝 Ⓢⓣⓔⓟ ⑫ ㊿ x²⁻¹ ＡＢ　ｃ 🆥 ꜝ ㉠㉮"), "the bold Step 12 50 x2-1 AB c d ! ㄱ가");
+  assert.equal(plain("⊖⊛ ¹²"), "-* 12");
+  assert.equal(plain("ɐ ʇ ʞ"), "ɐ ʇ ʞ");
+  assert.ok(convert("anything ✓", "plain").every(([, ok]) => ok));
 });
