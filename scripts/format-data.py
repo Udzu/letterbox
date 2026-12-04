@@ -7,8 +7,8 @@ Each mapping takes a character to its form in a style, and only to a true form o
 lookalike, or to a form of the other case):
 - superscript: characters that decompose as <super> another (ᵃ is a superscript a), and modifier letters
   named for a letter without decomposing (ᵎ, MODIFIER LETTER SMALL TURNED I, for ᴉ), and a few raised
-  punctuation marks
-- subscript: characters that decompose as <sub> another
+  punctuation marks (ꜝ ˸)
+- subscript: characters that decompose as <sub> another, and the low asterisk ⁎
 - small capitals: letters named SMALL CAPITAL X, for the small letter (or ligature) X (ᴀ for a), and x as
   itself (it has none, looking the same)
 - mathematical styles (serifBold, sansBoldItalic, script, …): characters named MATHEMATICAL <style> …
@@ -38,8 +38,13 @@ OUT = Path(__file__).parent.parent / "src" / "format" / "forms.js"
 NOT_SUPERSCRIPTS = {"ª", "º", "ᵌ"}
 # small capitals that Unicode doesn't encode, as they look the same as the small letter
 SAME_SMALL_CAPITALS = {"x"}
-# raised punctuation marks that don't decompose
+# small capitals named otherwise than their small letter (BARRED rather than WITH STROKE)
+OTHER_SMALL_CAPITALS = {"ƀ": "ᴃ"}
+# raised punctuation marks that don't decompose (but not the raised comma and dot ⸴ ⸳, too low to pass as
+# superscripts)
 RAISED = {"!": "ꜝ", "¡": "ꜞ", ":": "˸"}
+# and a lowered one
+LOWERED = {"*": "⁎"}
 
 
 # the mathematical styles, by their names in Unicode (longest first, so that BOLD ITALIC isn't taken as BOLD)
@@ -168,8 +173,12 @@ def main():
                             add(small_capitals, by_name[f"{script} SMALL {kind} {name[len(prefix):]}"], char, "small capital")
     for letter in SAME_SMALL_CAPITALS:
         add(small_capitals, letter, letter, "small capital")
+    for base, form in OTHER_SMALL_CAPITALS.items():
+        add(small_capitals, base, form, "small capital")
     for base, form in RAISED.items():
         add(superscript, base, form, "superscript")
+    for base, form in LOWERED.items():
+        add(subscript, base, form, "subscript")
     for style, pairs in OPERATORS.items():
         for pair in pairs.split():
             add(enclosed[style], pair[0], pair[1], style)

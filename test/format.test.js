@@ -17,6 +17,9 @@ test("the forms are true forms of the letters, across scripts", () => {
   assert.equal(all("superscript", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"), "ᴬᴮꟲᴰᴱꟳᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾꟴᴿ꟱ᵀᵁⱽᵂ???");
   assert.equal(all("superscript", "0123456789+-=()!:"), "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ꜝ˸");
   assert.equal(all("superscript", "ªº"), "??");
+  assert.equal(all("superscript", ",."), "??");
+  assert.equal(all("subscript", "*"), "⁎");
+  assert.equal(all("smallCapitals", "ƀ"), "ᴃ");
   assert.equal(all("superscript", "ᴈɜ"), "?ᶟ");
   assert.equal(all("subscript", "aehijklmnoprstuvwxyzə"), "ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥ₝ₓ₞₟ₔ");
   assert.equal(all("subscript", "βγρφχабв"), "ᵦᵧᵨᵩᵪ𞁑𞁒𞁓");
