@@ -5,9 +5,10 @@ import { MIRRORS } from "./forms.js";
 // characters, for those with no single one (sideways f as ⌙⌙).
 
 // the forms, from the Letter games section of the Compose key collection at https://github.com/Udzu/xcompose
+// (but the turned and reversed capitals Ɐ Ɔ Ǝ Ⅎ ⅁ Ʌ rather than their Lisu lookalikes)
 const BASE = {
-  upsideDown: {"A": "ꓯ", "B": "ꓭ", "C": "ꓛ", "D": "ꓷ", "E": "ꓱ", "F": "ꓞ", "G": "ꓨ", "H": "H", "I": "I", "J": "ꓩ", "K": "ꓘ", "L": "ꓶ", "M": "ꟽ", "N": "N", "O": "O", "P": "Ԁ", "Q": "Ꝺ", "R": "ꓤ", "S": "S", "T": "ꓕ", "U": "ꓵ", "V": "ꓥ", "W": "𐤵", "X": "X", "Y": "⅄", "Z": "Z", "a": "ɐ", "b": "q", "c": "ɔ", "d": "p", "e": "ǝ", "f": "ɟ", "g": "ᵷ", "h": "ɥ", "i": "ᴉ", "j": "ſ̣", "k": "ʞ", "l": "ꞁ", "m": "ɯ", "n": "u", "o": "o", "p": "d", "q": "b", "r": "ɹ", "s": "s", "t": "ʇ", "u": "n", "v": "ʌ", "w": "ʍ", "x": "x", "y": "ʎ", "z": "z", "æ": "ᴂ", "œ": "ᴔ", "0": "0", "1": "⇂", "2": "↊", "3": "↋", "4": "߈", "5": "ဌ", "6": "9", "7": "𝘓", "8": "8", "9": "6", ".": "˙", ",": "‘", "!": "¡", "?": "¿", "'": ",", "\"": "„", "&": "⅋", "_": "‾", ";": "⸵", "†": "⸸"},
-  mirrored: {"A": "A", "B": "ꓭ", "C": "ꓛ", "D": "ꓷ", "E": "Ǝ", "F": "ᖷ", "G": "ᘐ", "H": "H", "I": "I", "J": "ᒐ", "K": "ꓘ", "L": "⅃", "M": "M", "N": "И", "O": "O", "P": "ꟼ", "Q": "⌕", "R": "Я", "S": "Ƨ", "T": "T", "U": "U", "V": "V", "W": "W", "X": "X", "Y": "Y", "Z": "S", "a": "ɒ", "b": "d", "c": "ↄ", "d": "b", "e": "ɘ", "f": "ʇ", "g": "ϱ", "h": "ᖹ", "i": "i", "j": "ɩ̇", "k": "ʞ", "l": "l", "m": "m", "n": "n", "o": "o", "p": "q", "q": "p", "r": "ר", "s": "ƨ", "t": "ɟ", "u": "u", "v": "v", "w": "w", "x": "x", "y": "ჸ", "z": "s", "0": "0", "1": "⨡", "2": "Ϛ̲", "3": "Ɛ", "4": "𖺃", "5": "ट", "6": "∂", "7": "ߖ", "8": "8", "9": "የ", ",": "⹁", ";": "⁏", "~": "∽", "?": "⸮", "%": "ₒ\\ᵒ"},
+  upsideDown: {"A": "Ɐ", "B": "ꓭ", "C": "Ɔ", "D": "ꓷ", "E": "Ǝ", "F": "Ⅎ", "G": "⅁", "H": "H", "I": "I", "J": "ꓩ", "K": "ꓘ", "L": "ꓶ", "M": "ꟽ", "N": "N", "O": "O", "P": "Ԁ", "Q": "Ꝺ", "R": "ꓤ", "S": "S", "T": "ꓕ", "U": "ꓵ", "V": "Ʌ", "W": "𐤵", "X": "X", "Y": "⅄", "Z": "Z", "a": "ɐ", "b": "q", "c": "ɔ", "d": "p", "e": "ǝ", "f": "ɟ", "g": "ᵷ", "h": "ɥ", "i": "ᴉ", "j": "ſ̣", "k": "ʞ", "l": "ꞁ", "m": "ɯ", "n": "u", "o": "o", "p": "d", "q": "b", "r": "ɹ", "s": "s", "t": "ʇ", "u": "n", "v": "ʌ", "w": "ʍ", "x": "x", "y": "ʎ", "z": "z", "æ": "ᴂ", "œ": "ᴔ", "0": "0", "1": "⇂", "2": "↊", "3": "↋", "4": "߈", "5": "ဌ", "6": "9", "7": "𝘓", "8": "8", "9": "6", ".": "˙", ",": "‘", "!": "¡", "?": "¿", "'": ",", "\"": "„", "&": "⅋", "_": "‾", ";": "⸵", "†": "⸸"},
+  mirrored: {"A": "A", "B": "ꓭ", "C": "Ɔ", "D": "ꓷ", "E": "Ǝ", "F": "ᖷ", "G": "ᘐ", "H": "H", "I": "I", "J": "ᒐ", "K": "ꓘ", "L": "⅃", "M": "M", "N": "И", "O": "O", "P": "ꟼ", "Q": "⌕", "R": "Я", "S": "Ƨ", "T": "T", "U": "U", "V": "V", "W": "W", "X": "X", "Y": "Y", "Z": "S", "a": "ɒ", "b": "d", "c": "ↄ", "d": "b", "e": "ɘ", "f": "ʇ", "g": "ϱ", "h": "ᖹ", "i": "i", "j": "ɩ̇", "k": "ʞ", "l": "l", "m": "m", "n": "n", "o": "o", "p": "q", "q": "p", "r": "ר", "s": "ƨ", "t": "ɟ", "u": "u", "v": "v", "w": "w", "x": "x", "y": "ჸ", "z": "s", "0": "0", "1": "⨡", "2": "Ϛ̲", "3": "Ɛ", "4": "𖺃", "5": "ट", "6": "∂", "7": "ߖ", "8": "8", "9": "የ", ",": "⹁", ";": "⁏", "~": "∽", "?": "⸮", "%": "ₒ\\ᵒ"},
   rotatedLeft: {"A": "ᗉ", "B": "ߘ", "C": "𝈱", "D": "ᗝ", "E": "⧢", "F": "𝈯", "G": "ᘎ", "H": "ェ", "I": "ꟷ", "J": "ᓓ", "K": "𝈎", "L": "ᒧ", "M": "ᓬ", "N": "Z", "O": "⬭", "P": "𝈟", "Q": "℺", "R": "∝", "S": "ഗ", "T": "⊢", "U": "⊃", "V": "𝈷", "W": "ᕒ", "X": "⋊", "Y": "𝈠", "Z": "N", "a": "σ", "b": "ᓄ", "c": "ߎ", "d": "ᓀ", "e": "ω", "f": "⌙⌙", "g": "თ", "h": "𝈦", "i": "·–", "j": "·¬", "k": " ͟⌵͟", "l": "ᓗ", "m": "ε", "n": "c", "o": "ᴑ", "p": "؎", "q": "ᓂ", "r": "ட", "s": "ᔥ", "t": "⟝", "u": "ᴝ", "v": ">", "w": "ᴟ", "x": "×", "y": "⋋", "z": "ɴ", "ø": "ᴓ", "ü": "ᴞ", "0": "⬭", "1": "⥞", "2": "വ", "3": "ന", "4": "⇃̶", "5": "।ᕄ", "6": "ᓄ", "7": "⌐", "8": "∞", "9": "ᓂ", "-": "।", "=": "॥", "~": "≀", ":": "‥", "\"": "꞊", "'": "˗", "]": "﹇", "[": "﹈", ")": "︵", "(": "︶", "}": "︷", "{": "︸", "^": "‹", "<": "∨", ">": "∧"},
   rotatedRight: {"A": "ᗆ", "B": "ϖ", "C": "೧", "D": "ᗜ", "E": "𐊿", "F": "╖", "G": "ᘏ", "H": "ェ", "I": "ꟷ", "J": "ᓚ", "K": "⚻", "L": "⌐", "M": "ᕒ", "N": "Z", "O": "⬭", "P": "ᓀ", "Q": "Ю", "R": "フᗜ", "S": "ഗ", "T": "⊣", "U": "⊂", "V": "𝈶", "W": "ᓬ", "X": "⋉", "Y": "𝈄", "Z": "N", "a": "o̗", "b": "ᓂ", "c": "ᴒ", "d": "ᓇ", "e": "ന", "f": "¬¬", "g": "ڡ", "h": "ፓ", "i": "–·", "j": "⌙·", "k": "⌤", "l": "ᓕ", "m": "ᴟ", "n": "ᴝ", "o": "ᴑ", "p": "ᓀ", "q": "ᓄ", "r": "ﬧ", "s": "ᔥ", "t": "⟞", "u": "c", "v": "<", "w": "ɛ", "x": "×", "y": "ﻋـ", "z": "ɴ", "0": "⬭", "1": "⥛", "2": "ᘚ", "3": "ω", "4": "𝈦", "5": "Ⴐ", "6": "თ", "7": "⨼", "8": "∞", "9": "ம", "-": "।", "=": "॥", "~": "≀", ":": "‥", "\"": "꞊", "'": "˗", "[": "﹇", "]": "﹈", "(": "︵", ")": "︶", "{": "︷", "}": "︸", "^": "›", ">": "∨", "<": "∧"},
 };
@@ -37,9 +38,9 @@ const SUPPORTED = {
 };
 
 // For each transformation, each character (or grapheme) and its form: the forms above; then, where there
-// isn't one already, the characters that look the same, the swaps (and for mirrored, every character with
-// a mirror image of its own); then each form turned back, so that transforming twice gives the original
-// where it can (¡ → ! upside down, and ᗉ → A rotated right, as A → ᗉ rotated left).
+// isn't one already, the characters that look the same and the swaps; then each form turned back, so that
+// transforming twice gives the original where it can (¡ → ! upside down, and ᗉ → A rotated right, as A → ᗉ
+// rotated left); and for mirrored, every other character with a mirror image of its own.
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 const single = (text) => [...graphemes.segment(text)].length === 1;
 const INVERSE = { upsideDown: "upsideDown", mirrored: "mirrored", rotatedLeft: "rotatedRight", rotatedRight: "rotatedLeft" };
@@ -51,7 +52,6 @@ function build(base) {
       forms[SWAPS[key][i]] ??= SWAPS[key][i + 1];
       forms[SWAPS[key][i + 1]] ??= SWAPS[key][i];
     }
-    if (key === "mirrored") for (const [ch, mirror] of Object.entries(MIRRORS)) forms[ch] ??= mirror;
   }
   for (const [key, inverse] of Object.entries(INVERSE)) {
     // (letters first, as integer-like keys like "0" come first in an object: ⬭ turns back to O, not 0)
@@ -60,6 +60,8 @@ function build(base) {
       if (single(form)) all[inverse][form] ??= ch;
     }
   }
+  // (Unicode's mirror images last, so that the forms above turn back as they came: ∽ → ~, not ∼)
+  for (const [ch, mirror] of Object.entries(MIRRORS)) all.mirrored[ch] ??= mirror;
   return all;
 }
 const supported = build(Object.fromEntries(Object.entries(BASE).map(([key, forms]) => [key, { ...forms, ...SUPPORTED[key] }])));
