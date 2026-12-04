@@ -6,7 +6,10 @@ const STORAGE_KEY = "life-attempts";
 const CURRENT_KEY = "life-current"; // the board as last edited or stopped, to show again next time
 const MIN_SCALE = 1 / 64; // CSS pixels per cell
 const MAX_SCALE = 64;
-const GRID_SCALE = 6; // grid lines from this many pixels per cell
+const GRID_SCALE = 6; // from this many pixels per cell, cells are drawn inside the grid lines (below, over them)
+const GRID_FADE = [3, 8]; // the grid lines fade in between these many pixels per cell
+const TENS_SCALE = 1; // a line every 10 cells from this many pixels per cell, up to GRID_SCALE
+const HUNDREDS_SCALE = 0.1; // a line every 100 cells from this many pixels per cell, up to TENS_SCALE
 const RANDOM_MAX = 256; // the most cells across that Random fills
 // the speeds on the slider, in generations a second (0: as fast as possible), each about 1.5 times the last
 const SPEEDS = [1, 1.5, 2, 3, 5, 7, 10, 15, 20, 30, 50, 70, 100, 150, 200, 300, 500, 700, 1000, 0];
@@ -308,16 +311,23 @@ function render() {
     ctx.fillRect(area.left, area.top, Math.max(0, area.right - area.left), Math.max(0, area.bottom - area.top));
   }
 
-  // grid lines, when the cells are big enough to draw on
-  if (view.scale >= GRID_SCALE) {
-    ctx.fillStyle = "#e6e6e6";
-    const first = (o, edge) => Math.ceil((edge - o) / s);
-    for (let x = first(ox, area.left); ox + x * s <= area.right; x++) ctx.fillRect(Math.round(ox + x * s), area.top, 1, area.bottom - area.top);
-    for (let y = first(oy, area.top); oy + y * s <= area.bottom; y++) ctx.fillRect(area.left, Math.round(oy + y * s), area.right - area.left, 1);
-  }
+  // grid lines (one device pixel wide), every `every` cells, in a grey `strength` of the way from white to #d0d0d0
+  const lines = (every, strength) => {
+    const grey = Math.round(255 - 47 * strength);
+    ctx.fillStyle = `rgb(${grey}, ${grey}, ${grey})`;
+    const gap = every * s;
+    for (let x = Math.ceil((area.left - ox) / gap) * every; ox + x * s <= area.right; x += every) ctx.fillRect(Math.round(ox + x * s), area.top, 1, area.bottom - area.top);
+    for (let y = Math.ceil((area.top - oy) / gap) * every; oy + y * s <= area.bottom; y += every) ctx.fillRect(area.left, Math.round(oy + y * s), area.right - area.left, 1);
+  };
+  const fade = Math.min(1, Math.max(0, (view.scale - GRID_FADE[0]) / (GRID_FADE[1] - GRID_FADE[0])));
+  if (fade > 0) lines(1, 0.6 * fade); // every cell, fading in as the cells get bigger
+  // every 10 cells, a little darker, while the cells are drawn over the lines (too small to draw on)
+  if (view.scale >= TENS_SCALE && view.scale < GRID_SCALE) lines(10, 0.6 + 0.4 * fade);
+  // and every 100 cells when even those would be too close together
+  if (view.scale >= HUNDREDS_SCALE && view.scale < TENS_SCALE) lines(100, 0.6);
 
   if (s >= 1) {
-    // each cell a square (inside the grid lines, if shown)
+    // each cell a square (inside the grid lines when the cells are big enough to draw on, otherwise over them)
     ctx.fillStyle = "#000";
     const inset = view.scale >= GRID_SCALE ? 1 : 0;
     for (const k of cells) {
@@ -625,7 +635,7 @@ $("l-clear").addEventListener("click", () => {
   say("");
 });
 
-// fill the view (or the part of the bounded board in view), up to RANDOM_MAX cells across
+// fill a bounded board, or the view of an unbounded one (up to RANDOM_MAX cells across)
 $("l-random").addEventListener("click", () => {
   if (running) stop();
   const { width, height } = canvasSize();
@@ -633,7 +643,10 @@ $("l-random").addEventListener("click", () => {
   let [right, bottom] = cellPosition(width, height).map(Math.ceil);
   if (board) {
     const [x0, y0] = boardOrigin(board);
-    [left, top, right, bottom] = [Math.max(left, x0), Math.max(top, y0), Math.min(right, x0 + board.width), Math.min(bottom, y0 + board.height)];
+    cells = randomCells(x0, y0, board.width, board.height);
+    edited();
+    say(`Filled the board at random.`);
+    return;
   }
   const cap = (a, b) => {
     const middle = Math.floor((a + b) / 2);
