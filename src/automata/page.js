@@ -1,4 +1,5 @@
 import { EXAMPLES, MAX_CELLS, MAX_GENERATIONS, NEIGHBOURHOODS, complement, isRule, mirror, pathData, rowText, run, startRow } from "./elementary.js";
+import { THUMB, seeded, thumbnail } from "./thumbs.js";
 
 const STORAGE_KEY = "automata-attempts";
 const CURRENT_KEY = "automata-current"; // what was last drawn, to show again next time
@@ -167,6 +168,7 @@ function render() {
   const columns = rows[0].length;
   const ratio = window.devicePixelRatio || 1;
   const room = canvas.parentElement.clientWidth - 2; // inside the border
+  if (room <= 0) return; // (on the hidden tab)
   const height = Math.max(200, window.innerHeight - 34 - (rowEditor.hidden ? 0 : rowEditor.offsetHeight + 10));
   const cssCell = Math.min(room / columns, height / rows.length);
   const cell = cssCell * ratio >= 1 ? Math.floor(cssCell * ratio) : null; // device pixels per cell
@@ -325,10 +327,27 @@ function highlightCurrent() {
   [...attemptsList.children].forEach((li, i) => li.classList.toggle("current", attempts[i]?.name === name));
 }
 
+// the top middle of an attempt's picture, a cell to a pixel (a random start row is the same each time)
+function attemptThumb(a) {
+  const width = Number.isInteger(a.width) && a.width >= 1 && a.width <= MAX_CELLS ? a.width : 201;
+  const generations = Math.min(THUMB - 1, Number.isInteger(a.generations) && a.generations >= 0 ? a.generations : 100);
+  if (!isRule(a.rule)) return thumbnail([]);
+  const rows = run(startRow(a.start, width, { cells: a.cells ?? "", random: seeded(`${a.name} ${a.rule}`) }), a.rule, generations, a.wrap !== false);
+  const left = Math.floor(width / 2) - THUMB / 2;
+  const points = [];
+  rows.forEach((row, y) => row.forEach((on, x) => on && x >= left && x < left + THUMB && points.push([x - left, y])));
+  return thumbnail(points, { box: { minX: 0, maxX: THUMB - 1, minY: 0, maxY: THUMB - 1 }, maxCell: 1 });
+}
+
 function renderAttempts() {
   attemptsList.innerHTML = "";
   attempts.forEach((attempt, i) => {
     const li = document.createElement("li");
+    const thumb = attemptThumb(attempt);
+    thumb.addEventListener("click", () => {
+      fillForm(attempt);
+      draw();
+    });
     const text = document.createElement("span");
     text.className = "text";
     text.textContent = attempt.name;
@@ -351,7 +370,7 @@ function renderAttempts() {
       storage.set(STORAGE_KEY, attempts);
       renderAttempts();
     });
-    li.append(text, remove);
+    li.append(thumb, text, remove);
     attemptsList.appendChild(li);
   });
   highlightCurrent();
@@ -414,6 +433,15 @@ $("controls").addEventListener("keydown", (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) $("save").click();
   else draw();
+});
+
+// on showing this tab, size the drawing and the start row editor (which can't be measured while hidden)
+window.addEventListener("automata-tab", (event) => {
+  if (event.detail !== "1d") return;
+  lastSize = `${canvas.parentElement.clientWidth}×${window.innerHeight}`;
+  showStrip();
+  render();
+  rowScroll.scrollLeft = (rowStrip.scrollWidth - rowScroll.clientWidth) / 2;
 });
 
 renderAttempts();
