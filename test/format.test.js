@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convert, describeGaps, ENCLOSED, gaps, enclosedKey, hasNumbers, LETTER_FORMS, MATHS, mathsKey, STYLE } from "../src/format/format.js";
-import { FORMS } from "../src/format/forms.js";
+import { convert, describeGaps, rotatedText, transform, TRANSFORMS, ENCLOSED, gaps, enclosedKey, hasNumbers, LETTER_FORMS, MATHS, mathsKey, STYLE } from "../src/format/format.js";
+import { FORMS } from "../src/format/format.js";
 
 test("convert keeps characters without a form as they are, in runs", () => {
   assert.deepEqual(convert("x² + 1", "superscript"), [["ˣ", true], ["²", false], [" ⁺ ¹", true]]);
@@ -27,7 +27,7 @@ test("the forms are true forms of the letters, across scripts", () => {
 test("the mathematical styles", () => {
   for (const key of Object.keys(STYLE)) assert.ok(FORMS[key], key);
   for (const { key } of [...LETTER_FORMS, ...MATHS]) assert.ok(STYLE[key] ?? STYLE[mathsKey(key, false, false)], key);
-  assert.equal(Object.keys(STYLE).length, 21);
+  assert.equal(Object.keys(STYLE).length, 29);
   assert.equal(mathsKey("serif", false, false), "serifBold");
   assert.equal(mathsKey("serif", false, true), "serifItalic");
   assert.equal(mathsKey("sans", true, true), "sansBoldItalic");
@@ -67,4 +67,30 @@ test("gaps: the basic letters and digits a style lacks, described", () => {
   assert.equal(describeGaps(gaps("squared")), "a–z (apart from d) or 0–9");
   assert.equal(describeGaps("x"), "x");
   assert.equal(describeGaps("XY"), "X or Y");
+});
+
+const flat = (lines) => lines.map((cells) => cells.map(([form]) => form).join("")).join("\n");
+test("the transformations", () => {
+  assert.equal(flat(transform("Hello, world!\n(1 + 2)", "upsideDown")), "(↊ + ⇂)\n¡pꞁɹoʍ ‘oꞁꞁǝH");
+  assert.equal(flat(transform("¡pꞁɹoʍ ‘oꞁꞁǝH", "upsideDown")), "Hello, world!");
+  assert.equal(flat(transform("Bad (x ≤ y)?", "mirrored")), "⸮(ჸ ≥ x) bɒꓭ");
+  assert.equal(flat(transform("dog", "rotatedLeft")), "ᓀᴑთ");
+  assert.equal(flat(transform("ᓀᴑთ", "rotatedRight")), "dog");
+  assert.equal(flat(transform("⬭", "rotatedRight")), "O");
+  assert.deepEqual(transform("é1", "mirrored"), [[["⨡", true], ["é", false]]]);
+  assert.deepEqual(transform("a b", "rotatedLeft"), [[["σ", true], [" ", true], ["ᓄ", true]]]);
+  for (const { key } of TRANSFORMS) assert.equal(gaps(key), "", key);
+  assert.deepEqual(transform("a?", "rotatedRight"), [[["o̗", true], ["?", false]]]);
+  assert.equal(STYLE.rotatedLeft.unit, "character");
+  assert.equal(flat(transform("Mass", "rotatedLeft")), "ᓬσᔥᔥ");
+  assert.equal(flat(transform("M2", "upsideDownSupported")), "حW");
+  assert.equal(flat(transform("حƐ", "upsideDownSupported")), "32");
+  assert.equal(flat(transform("IVY", "rotatedLeftSupported")), "—ᐳ⤚");
+  assert.equal(flat(transform("—ᐳ⤚", "rotatedRightSupported")), "IVY");
+  assert.equal(STYLE.mirroredSupported.noun, "mirrored");
+});
+
+test("rotated text copies one character to a line", () => {
+  assert.equal(rotatedText(transform("ab c\nd", "rotatedRight"), "rotatedRight"), "o̗\nᓂ\n\nᴒ\n\nᓇ");
+  assert.equal(rotatedText(transform("ab\nd", "rotatedLeft"), "rotatedLeft"), "ᓀ\n\nᓄ\nσ");
 });

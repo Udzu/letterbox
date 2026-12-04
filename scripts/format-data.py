@@ -1,7 +1,7 @@
 """Write src/format/forms.js: the Format page's character mappings, from the Unicode data.
 
 usage: python3 scripts/format-data.py DIR
-DIR is where UnicodeData.txt is (it's downloaded there if it isn't).
+DIR is where UnicodeData.txt and BidiMirroring.txt are (they're downloaded there if they aren't).
 
 Each mapping takes a character to its form in a style, and only to a true form of it (never to a
 lookalike, or to a form of the other case):
@@ -16,7 +16,8 @@ lookalike, or to a form of the other case):
   characters that decompose as <circle>, <square> or (parenthesized) <compat> ( … ) another (Hangul jamo
   sequences counting as their syllable, and Hangul jamo as the compatibility jamo people type too), or are
   named NEGATIVE CIRCLED … and so on for one; and the circled and squared operators (⊕ ⊞ …)
-Numbers with a form of their own (⑫, ㊿) go in NUMBERS, by style.
+Numbers with a form of their own (⑫, ㊿) go in NUMBERS, by style. And MIRRORS has each character with a
+mirror image of its own (( and ), ≤ and ≥), from BidiMirroring.txt (but not the "best fit" ones).
 The hyphen-minus counts as a minus sign (⁻, ₋, ⊖), and * and / as the asterisk and division operators (⊛, ⊘).
 """
 
@@ -27,7 +28,7 @@ import urllib.request
 from pathlib import Path
 
 VERSION = "18.0.0"
-URL = f"https://www.unicode.org/Public/{VERSION}/ucd/UnicodeData.txt"
+URL = f"https://www.unicode.org/Public/{VERSION}/ucd/"
 OUT = Path(__file__).parent.parent / "src" / "format" / "forms.js"
 
 # superscripts that decompose to a character they aren't the form of: the ordinal indicators (ª º, which
@@ -66,14 +67,27 @@ LETTERS = {"squared": {"d": "\U0001f1a5"}}
 EQUIVALENTS = {"-": "\u2212", "*": "\u2217", "/": "\u2215"}
 
 
-def load(path):
+def fetch(path):
     if not path.exists():
-        print(f"downloading {URL}", file=sys.stderr)
+        print(f"downloading {URL}{path.name}", file=sys.stderr)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(URL) as response:
+        with urllib.request.urlopen(URL + path.name) as response:
             path.write_bytes(response.read())
+    return path.read_text()
+
+
+def mirrors(path):
+    pairs = {}
+    for line in fetch(path).splitlines():
+        if line and not line.startswith("#") and "[BEST FIT]" not in line:
+            a, b = line.split("#")[0].split(";")
+            pairs[chr(int(a, 16))] = chr(int(b, 16))
+    return pairs
+
+
+def load(path):
     rows = []
-    for line in path.read_text().splitlines():
+    for line in fetch(path).splitlines():
         cp, name, category, _, _, decomposition, *_ = line.split(";")
         if not name.startswith("<"):
             rows.append((chr(int(cp, 16)), name, category, decomposition))
@@ -164,7 +178,9 @@ def main():
     OUT.write_text(f"// Written by scripts/format-data.py from Unicode {VERSION}: for each style, each character and its form.\n"
                    f"export const FORMS = {{\n{entries(forms)},\n}};\n\n"
                    "// for each enclosed style, the numbers (of more than one digit) with a form of their own\n"
-                   f"export const NUMBERS = {{\n{entries(numbers)},\n}};\n")
+                   f"export const NUMBERS = {{\n{entries(numbers)},\n}};\n\n"
+                   "// each character with a mirror image of its own\n"
+                   f"export const MIRRORS = {json.dumps(dict(sorted(mirrors(Path(sys.argv[1]) / 'BidiMirroring.txt').items())), ensure_ascii=False, separators=(',', ':'))};\n")
     print(f"Wrote {OUT} ({', '.join(f'{k} {len(m)}' for k, m in forms.items())})", file=sys.stderr)
 
 

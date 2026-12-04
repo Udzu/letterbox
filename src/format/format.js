@@ -1,6 +1,9 @@
 // The Format page's conversions: text in a Unicode style (superscript, small capitals and so on).
 
-import { FORMS, NUMBERS } from "./forms.js";
+import { FORMS as STYLE_FORMS, NUMBERS } from "./forms.js";
+import { TRANSFORM_FORMS } from "./transforms.js";
+
+export const FORMS = { ...STYLE_FORMS, ...TRANSFORM_FORMS };
 
 // what each style converts (the rest stay as they are without counting as missing), and what those are called
 const ALL = { needs: /\S/u, unit: "character" };
@@ -50,7 +53,24 @@ export const enclosedKey = (shape, negative) => `${shape}${negative && SHAPE[sha
 // whether an enclosed style has numbers of more than one digit
 export const hasNumbers = (key) => Object.keys(NUMBERS[key] ?? {}).length > 0;
 
+// the transformations, which change the layout as well as the characters: upside down (the lines and the
+// characters in them in reverse order), mirrored (the characters in reverse order), and rotated (each line
+// a column)
+export const TRANSFORMS = [
+  { key: "upsideDown", name: "Upside down", noun: "upside-down" },
+  { key: "mirrored", name: "Mirrored", noun: "mirrored" },
+  { key: "rotatedLeft", name: "Rotated left", noun: "rotated" },
+  { key: "rotatedRight", name: "Rotated right", noun: "rotated" },
+];
+
+// The key of a transformation: with Supported added for its better-supported characters (upsideDownSupported).
+export const transformKey = (key, supported) => `${key}${supported ? "Supported" : ""}`;
+const untransformed = (key) => key.replace(/Supported$/, "");
+
 export const STYLE = Object.fromEntries(LETTER_FORMS.map((style) => [style.key, style]));
+for (const style of TRANSFORMS) {
+  for (const key of [style.key, transformKey(style.key, true)]) STYLE[key] = { ...style, key, ...ALL };
+}
 for (const { key: shape, name, negative } of ENCLOSED) {
   for (const key of negative ? [shape, enclosedKey(shape, true)] : [shape]) {
     STYLE[key] = { key, noun: `${key.endsWith("Negative") ? "negative " : ""}${name.toLowerCase()}`, ...ALPHANUMERIC };
@@ -114,4 +134,29 @@ export function convert(text, key, { wholeNumbers = true } = {}) {
     }
   }
   return runs;
+}
+
+// A transformation of the text, as a list of lines, each a list of [form, ok] cells, one for each
+// character (grapheme) of the line, with ok false for letters and digits that have no form: upside down,
+// the lines and their cells in reverse order; mirrored, the cells in reverse order; rotated, as they are
+// (each line a column, from the left reading upwards when rotated left, from the right reading downwards
+// when rotated right).
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+export function transform(text, key) {
+  const forms = FORMS[key];
+  const { needs } = STYLE[key];
+  const lines = text.split("\n").map((line) => [...graphemes.segment(line)].map(({ segment }) => {
+    const form = forms[segment];
+    return [form ?? segment, form !== undefined || !needs.test(segment)];
+  }));
+  if (untransformed(key) === "upsideDown") return lines.reverse().map((cells) => cells.reverse());
+  if (untransformed(key) === "mirrored") return lines.map((cells) => cells.reverse());
+  return lines;
+}
+
+// Rotated text as plain text, one cell to a line, the way it reads (upwards when rotated left, so last
+// first), with an empty line between the text's lines.
+export function rotatedText(lines, key) {
+  const cells = lines.flatMap((line, i) => [...(i > 0 ? [[""]] : []), ...line]).map(([form]) => (/^\s*$/u.test(form) ? "" : form));
+  return (untransformed(key) === "rotatedLeft" ? cells.reverse() : cells).join("\n");
 }

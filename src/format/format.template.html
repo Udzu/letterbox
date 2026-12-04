@@ -47,6 +47,16 @@
     background: #fafafa;
   }
   #output .missing { background: #fcd6d6; color: #900; }
+  /* transformed text, unwrapped (wrapping would put the pieces of a line in the wrong order): upside down
+     and mirrored, right-aligned; rotated, a column for each line, a character to a row, with each line
+     starting at the bottom left (rotated left) or the top right (rotated right) */
+  #output.flipped { white-space: pre; overflow-x: auto; text-align: right; }
+  #output.rotatedLeft, #output.rotatedRight { display: flex; gap: 0.4em; overflow-x: auto; white-space: pre; }
+  #output.rotatedLeft { align-items: flex-end; }
+  #output.rotatedRight { flex-direction: row-reverse; align-items: flex-start; }
+  #output .column { display: flex; flex-direction: column; align-items: center; min-width: 0.6em; }
+  #output.rotatedLeft .column { flex-direction: column-reverse; }
+  #output .column > span { min-height: 1lh; }
   /* the styles: a row for each group, with its name, then its styles */
   #styles {
     display: grid;
@@ -84,7 +94,7 @@
     <div id="info"></div>
     <button id="copy" title="Copy the formatted text">Copy</button>
   </div>
-  <p class="note">Each character becomes its form in the style, where Unicode has one. Those without one stay as they are, highlighted if the style should have converted them: small capitals, as in print, leave capitals, digits and punctuation as they are, and the maths and enclosed styles leave punctuation. The checkboxes apply to the styles that have them. Many fonts lack the newer forms, so some may show as boxes.</p>
+  <p class="note">Each character becomes its form in the style, where Unicode has one. Those without one stay as they are, highlighted if the style should have converted them: small capitals, as in print, leave capitals, digits and punctuation as they are, the maths and enclosed styles leave punctuation, and superscript, subscript and the transformations highlight anything without a form. The checkboxes apply to the styles that have them. The transformations change the layout too, and copy rotated text one character to a line. Many fonts lack the newer forms, so some may show as boxes.</p>
 </main>
 <!-- @inline page.js -->
 </body>
