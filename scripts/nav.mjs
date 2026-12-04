@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-// Write the title bar (the <nav>) of every page from the list of pages below.
+// Write the title bar (the <nav>) and the footer of every page from the list of pages below.
 //
 // Usage: node scripts/nav.mjs (run by npm run build, before the pages are built)
 //
@@ -43,6 +43,10 @@ export function nav(page) {
   return `<nav><div>${first}</div><div class="pages" style="margin-top: 3px">${pages}</div></nav>`;
 }
 
+// The footer at the end of every page (styled here rather than in each page's own styles).
+export const FOOTER = '<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">'
+  + "Unless otherwise stated, the content of this site is in the <a href=\"https://github.com/Udzu/letterbox/blob/main/LICENSE\">public domain</a>. The site was implemented with the help of AI.</footer>";
+
 // the files holding each page's nav: the page templates (written to <name>.html) and the pages kept as is
 export async function navFiles(root) {
   const files = [];
@@ -61,6 +65,14 @@ export async function navFiles(root) {
 }
 
 const NAV = /<nav>.*?<\/nav>/s;
+const FOOTER_TAG = /<footer\b.*?<\/footer>/s;
+
+// A page with its footer written (replacing the old one, or added at the end of the body).
+export function withFooter(text) {
+  if (FOOTER_TAG.test(text)) return text.replace(FOOTER_TAG, FOOTER);
+  if (text.split("</body>").length !== 2) throw new Error("expected one </body>");
+  return text.replace("</body>", `${FOOTER}\n</body>`);
+}
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -68,8 +80,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const [file, page] of await navFiles(root)) {
     const text = await readFile(path.join(root, file), "utf8");
     if (!NAV.test(text)) throw new Error(`${file} has no <nav>`);
-    const updated = text.replace(NAV, nav(page));
+    const updated = withFooter(text.replace(NAV, nav(page)));
     if (updated !== text) { await writeFile(path.join(root, file), updated); changed++; }
   }
-  console.log(`Updated the nav in ${changed} file${changed === 1 ? "" : "s"}`);
+  console.log(`Updated the nav and footer in ${changed} file${changed === 1 ? "" : "s"}`);
 }
