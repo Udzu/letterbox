@@ -75,6 +75,9 @@
   .board .lines path, .board .lines rect { fill: none; vector-effect: non-scaling-stroke; }
   .board .lines .thin { stroke: #aaa; stroke-width: 1; }
   .board .lines .thick { stroke: #000; stroke-width: 2.5; }
+  .board .lines .sign, .board .lines .sign-halo { stroke-linecap: round; stroke-linejoin: round; }
+  .board .lines .sign { stroke: #000; stroke-width: 2.2; }
+  .board .lines .sign-halo { stroke: #fff; stroke-width: 6; }
   .cell { position: relative; overflow: hidden; }
   .cell.related::before, .cell.same::before { content: ""; position: absolute; inset: 0; }
   .cell.related::before { background: rgba(0, 0, 0, 0.06); }
@@ -126,7 +129,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -158,7 +161,7 @@
     </div>
     <div class="row">
       <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
-      <label title="Show in red any number that's twice in a row, column or box, and any full cage that misses its number"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Show in red any number that's twice in a row, column or box, any full cage that misses its number, and any two numbers that break the sign between them"><input type="checkbox" id="show-clashes"> Show clashes</label>
       <label title="Shade the row and column (and box) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
@@ -204,7 +207,7 @@
   };
   var isSingle = (x) => x !== 0 && (x & x - 1) === 0;
   var digitOf = (bit) => 31 - Math.clz32(bit) + 1;
-  function solver(n, groups, cages = []) {
+  function solver(n, groups, cages = [], less = []) {
     const cells = n * n;
     const all = (1 << n) - 1;
     const peers = peersOf(n, groups);
@@ -269,6 +272,19 @@
             }
             checked[cell] = cands[cell];
           }
+        }
+        for (const [a, b] of less) {
+          const below = (1 << 31 - Math.clz32(cands[b])) - 1;
+          const above = ~((cands[a] & -cands[a]) * 2 - 1);
+          if ((cands[a] & below) !== cands[a]) {
+            cands[a] &= below;
+            changed = true;
+          }
+          if ((cands[b] & above) !== cands[b]) {
+            cands[b] &= above;
+            changed = true;
+          }
+          if (!cands[a] || !cands[b]) return false;
         }
       }
       return true;
@@ -544,6 +560,48 @@
     return fallback;
   }
 
+  // src/squares/futoshiki.js
+  var FUTOSHIKI_SIZES = [4, 5, 6, 7, 8, 9];
+  var EASY_CLUES = 0.6;
+  function generateFutoshiki(n, difficulty = "medium", { random = Math.random, time = 1e3 } = {}) {
+    const groups = rowsAndColumns(n);
+    const latin = solver(n, groups);
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = latin.solve(empty, { limit: 1, random }).solution;
+      const signs = [];
+      for (let cell = 0; cell < n * n; cell++) {
+        for (const next of [cell % n < n - 1 ? cell + 1 : -1, cell < n * (n - 1) ? cell + n : -1]) {
+          if (next >= 0) signs.push(solution[cell] < solution[next] ? [cell, next] : [next, cell]);
+        }
+      }
+      const givens = solution.slice();
+      const kept = new Set(signs.map((s, i) => i));
+      const clues = shuffle([...givens.keys()].map((cell) => ["given", cell]), random).concat(shuffle(signs.map((s, i) => ["sign", i]), random));
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES) : 0;
+      let count = clues.length;
+      const check = () => solver(n, groups, [], [...kept].map((i) => signs[i]));
+      for (const [kind, which] of clues) {
+        if (count <= keep) break;
+        if (kind === "given") givens[which] = 0;
+        else kept.delete(which);
+        const s = check();
+        const { count: answers, gaveUp } = s.solve(givens, { steps: 2e3 });
+        if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count--;
+        else if (kind === "given") givens[which] = solution[which];
+        else kept.add(which);
+      }
+      const less = [...kept].sort((a, b) => a - b).map((i) => signs[i]);
+      const result = { givens, less, solution };
+      if (difficulty !== "hard" || !check().singlesSolve(givens)) return result;
+      fallback ??= result;
+    }
+    return fallback;
+  }
+
   // src/squares/variants.js
   var isGrid = (array, n, ok) => Array.isArray(array) && array.length === n * n && array.every(ok);
   var isNumber = (n) => (v) => Number.isInteger(v) && v >= 0 && v <= n;
@@ -596,7 +654,35 @@
     },
     valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages) && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string") && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n
   };
-  var VARIANTS = { sudoku, calcudoku };
+  function signPath(n, [a, b]) {
+    const [ar, ac, br, bc] = [Math.floor(a / n), a % n, Math.floor(b / n), b % n];
+    const x = (ac + bc + 1) / 2;
+    const y = (ar + br + 1) / 2;
+    const w = 0.1;
+    const h = 0.13;
+    const [dx, dy] = [ac - bc, ar - br];
+    const d = dx ? `M${x - dx * w} ${y - h}L${x + dx * w} ${y}L${x - dx * w} ${y + h}` : `M${x - h} ${y - dy * w}L${x} ${y + dy * w}L${x + h} ${y - dy * w}`;
+    return `<path class="sign-halo" d="${d}"/><path class="sign" d="${d}"/>`;
+  }
+  var futoshiki = {
+    name: "Futoshiki",
+    sizes: FUTOSHIKI_SIZES,
+    size: 5,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generateFutoshiki(n, difficulty) };
+    },
+    layout(stored) {
+      const { n, less } = stored;
+      const broken = (values) => less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat();
+      return { ...stored, groups: rowsAndColumns(n), regions: new Array(n * n).fill(0), marks: less.map((pair) => signPath(n, pair)).join(""), broken };
+    },
+    describe({ n, difficulty, givens }) {
+      const count = givens.filter(Boolean).length;
+      return `${n} \xD7 ${n}, ${difficulty}, ${count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers"} given. Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`;
+    },
+    valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
+  };
+  var VARIANTS = { sudoku, calcudoku, futoshiki };
 
   // src/squares/worker.js
   self.onmessage = ({ data: { id, variant, settings } }) => {
@@ -639,7 +725,7 @@
   };
   var isSingle = (x) => x !== 0 && (x & x - 1) === 0;
   var digitOf = (bit) => 31 - Math.clz32(bit) + 1;
-  function solver(n, groups, cages = []) {
+  function solver(n, groups, cages = [], less = []) {
     const cells = n * n;
     const all = (1 << n) - 1;
     const peers = peersOf(n, groups);
@@ -704,6 +790,19 @@
             }
             checked2[cell] = cands[cell];
           }
+        }
+        for (const [a, b] of less) {
+          const below = (1 << 31 - Math.clz32(cands[b])) - 1;
+          const above = ~((cands[a] & -cands[a]) * 2 - 1);
+          if ((cands[a] & below) !== cands[a]) {
+            cands[a] &= below;
+            changed = true;
+          }
+          if ((cands[b] & above) !== cands[b]) {
+            cands[b] &= above;
+            changed = true;
+          }
+          if (!cands[a] || !cands[b]) return false;
         }
       }
       return true;
@@ -994,6 +1093,48 @@
     return fallback;
   }
 
+  // src/squares/futoshiki.js
+  var FUTOSHIKI_SIZES = [4, 5, 6, 7, 8, 9];
+  var EASY_CLUES = 0.6;
+  function generateFutoshiki(n, difficulty = "medium", { random = Math.random, time = 1e3 } = {}) {
+    const groups = rowsAndColumns(n);
+    const latin = solver(n, groups);
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = latin.solve(empty, { limit: 1, random }).solution;
+      const signs = [];
+      for (let cell = 0; cell < n * n; cell++) {
+        for (const next of [cell % n < n - 1 ? cell + 1 : -1, cell < n * (n - 1) ? cell + n : -1]) {
+          if (next >= 0) signs.push(solution[cell] < solution[next] ? [cell, next] : [next, cell]);
+        }
+      }
+      const givens = solution.slice();
+      const kept = new Set(signs.map((s, i) => i));
+      const clues = shuffle([...givens.keys()].map((cell) => ["given", cell]), random).concat(shuffle(signs.map((s, i) => ["sign", i]), random));
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES) : 0;
+      let count = clues.length;
+      const check = () => solver(n, groups, [], [...kept].map((i) => signs[i]));
+      for (const [kind, which] of clues) {
+        if (count <= keep) break;
+        if (kind === "given") givens[which] = 0;
+        else kept.delete(which);
+        const s = check();
+        const { count: answers, gaveUp } = s.solve(givens, { steps: 2e3 });
+        if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count--;
+        else if (kind === "given") givens[which] = solution[which];
+        else kept.add(which);
+      }
+      const less = [...kept].sort((a, b) => a - b).map((i) => signs[i]);
+      const result = { givens, less, solution };
+      if (difficulty !== "hard" || !check().singlesSolve(givens)) return result;
+      fallback ??= result;
+    }
+    return fallback;
+  }
+
   // src/squares/variants.js
   var isGrid = (array, n, ok) => Array.isArray(array) && array.length === n * n && array.every(ok);
   var isNumber = (n) => (v) => Number.isInteger(v) && v >= 0 && v <= n;
@@ -1046,7 +1187,35 @@
     },
     valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages) && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string") && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n
   };
-  var VARIANTS = { sudoku, calcudoku };
+  function signPath(n, [a, b]) {
+    const [ar, ac, br, bc] = [Math.floor(a / n), a % n, Math.floor(b / n), b % n];
+    const x = (ac + bc + 1) / 2;
+    const y = (ar + br + 1) / 2;
+    const w = 0.1;
+    const h = 0.13;
+    const [dx, dy] = [ac - bc, ar - br];
+    const d = dx ? `M${x - dx * w} ${y - h}L${x + dx * w} ${y}L${x - dx * w} ${y + h}` : `M${x - h} ${y - dy * w}L${x} ${y + dy * w}L${x + h} ${y - dy * w}`;
+    return `<path class="sign-halo" d="${d}"/><path class="sign" d="${d}"/>`;
+  }
+  var futoshiki = {
+    name: "Futoshiki",
+    sizes: FUTOSHIKI_SIZES,
+    size: 5,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generateFutoshiki(n, difficulty) };
+    },
+    layout(stored2) {
+      const { n, less } = stored2;
+      const broken = (values) => less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat();
+      return { ...stored2, groups: rowsAndColumns(n), regions: new Array(n * n).fill(0), marks: less.map((pair) => signPath(n, pair)).join(""), broken };
+    },
+    describe({ n, difficulty, givens }) {
+      const count = givens.filter(Boolean).length;
+      return `${n} \xD7 ${n}, ${difficulty}, ${count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers"} given. Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`;
+    },
+    valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
+  };
+  var VARIANTS = { sudoku, calcudoku, futoshiki };
 
   // src/squares/board.js
   var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
@@ -1110,7 +1279,7 @@
           if (r < n - 1) (region(r, c) !== region(r + 1, c) ? thick : thin).push(`M${c} ${r + 1}h1`);
         }
       }
-      svg.innerHTML = `<path class="thin" d="${thin.join("")}"/><path class="thick" d="${thick.join("")}"/><rect class="thick" x="0" y="0" width="${n}" height="${n}"/>`;
+      svg.innerHTML = `<path class="thin" d="${thin.join("")}"/><path class="thick" d="${thick.join("")}"/><rect class="thick" x="0" y="0" width="${n}" height="${n}"/>${puzzle.marks || ""}`;
       buildPad();
     }
     function render() {

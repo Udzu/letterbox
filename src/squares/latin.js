@@ -45,9 +45,10 @@ const bitCount = (x) => {
 const isSingle = (x) => x !== 0 && (x & (x - 1)) === 0;
 const digitOf = (bit) => 31 - Math.clz32(bit) + 1; // the number a single candidate bit stands for
 
-// A solver for one kind of puzzle (a size and its groups, and any cages). Candidates are bit masks: bit d − 1 for
-// the number d. Each cage is { cells, tuples }: the numbers its cells may hold, as arrays in the order of its cells.
-export function solver(n, groups, cages = []) {
+// A solver for one kind of puzzle (a size and its groups, and any cages and inequalities). Candidates are bit masks:
+// bit d − 1 for the number d. Each cage is { cells, tuples }: the numbers its cells may hold, as arrays in the order
+// of its cells. Each of less is a pair of cells [a, b], with a's number less than b's.
+export function solver(n, groups, cages = [], less = []) {
   const cells = n * n;
   const all = (1 << n) - 1;
   const peers = peersOf(n, groups);
@@ -61,8 +62,9 @@ export function solver(n, groups, cages = []) {
 
   // Narrow the candidates down with the simplest rules until none applies: a cell with one candidate left rules it
   // out of its peers (a naked single), a number with one place left in a group goes there (a hidden single), and
-  // a cage's cells keep only the numbers in its tuples that fit their candidates. False if it finds a cell, a
-  // number or a cage with nothing that fits. done marks the cells already ruled out of their peers.
+  // a cage's cells keep only the numbers in its tuples that fit their candidates, and in a < b, a must be less than
+  // b's largest candidate and b more than a's smallest. False if it finds a cell, a number or a cage with nothing
+  // that fits. done marks the cells already ruled out of their peers.
   function propagate(cands, done) {
     const checked = new Int32Array(cells).fill(-1); // each cell's candidates when its cage was last checked
     for (let changed = true; changed; ) {
@@ -119,6 +121,19 @@ export function solver(n, groups, cages = []) {
           }
           checked[cell] = cands[cell];
         }
+      }
+      for (const [a, b] of less) {
+        const below = (1 << (31 - Math.clz32(cands[b]))) - 1; // the numbers below b's largest
+        const above = ~((cands[a] & -cands[a]) * 2 - 1); // the numbers above a's smallest
+        if ((cands[a] & below) !== cands[a]) {
+          cands[a] &= below;
+          changed = true;
+        }
+        if ((cands[b] & above) !== cands[b]) {
+          cands[b] &= above;
+          changed = true;
+        }
+        if (!cands[a] || !cands[b]) return false;
       }
     }
     return true;

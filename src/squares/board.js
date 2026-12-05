@@ -2,8 +2,9 @@
 // numbers, pencil marks and colours, with undo. It doesn't know the rules of any one puzzle: the puzzle gives its
 // size, givens, solution, groups (cells that can't repeat a number, for showing clashes) and regions (a region
 // number for each cell; thick lines are drawn between regions). It may also give labels (text to show small in the
-// top left of some cells, such as cage clues: an object from cell to text), and broken(values), which gives the
-// cells breaking any rules of its own (shown as clashes), with values the numbers in every cell (0 for none).
+// top left of some cells, such as cage clues: an object from cell to text), marks (SVG drawn over the grid lines,
+// in units of a cell, such as Futoshiki's signs), and broken(values), which gives the cells breaking any rules of its
+// own (shown as clashes), with values the numbers in every cell (0 for none).
 //
 // What the player has entered (the "entries") is { values, corner, centre, colours }: a number for each cell (0 for
 // none), and for each cell a sorted array of corner marks, of centre marks, and of colours (1 to COLOURS.length);
@@ -84,7 +85,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       }
     }
     svg.innerHTML = `<path class="thin" d="${thin.join("")}"/><path class="thick" d="${thick.join("")}"/>`
-      + `<rect class="thick" x="0" y="0" width="${n}" height="${n}"/>`;
+      + `<rect class="thick" x="0" y="0" width="${n}" height="${n}"/>${puzzle.marks || ""}`;
     buildPad();
   }
 

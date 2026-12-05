@@ -74,6 +74,9 @@
   .board .lines path, .board .lines rect { fill: none; vector-effect: non-scaling-stroke; }
   .board .lines .thin { stroke: #aaa; stroke-width: 1; }
   .board .lines .thick { stroke: #000; stroke-width: 2.5; }
+  .board .lines .sign, .board .lines .sign-halo { stroke-linecap: round; stroke-linejoin: round; }
+  .board .lines .sign { stroke: #000; stroke-width: 2.2; }
+  .board .lines .sign-halo { stroke: #fff; stroke-width: 6; }
   .cell { position: relative; overflow: hidden; }
   .cell.related::before, .cell.same::before { content: ""; position: absolute; inset: 0; }
   .cell.related::before { background: rgba(0, 0, 0, 0.06); }
@@ -125,7 +128,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -157,7 +160,7 @@
     </div>
     <div class="row">
       <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
-      <label title="Show in red any number that's twice in a row, column or box, and any full cage that misses its number"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Show in red any number that's twice in a row, column or box, any full cage that misses its number, and any two numbers that break the sign between them"><input type="checkbox" id="show-clashes"> Show clashes</label>
       <label title="Shade the row and column (and box) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
