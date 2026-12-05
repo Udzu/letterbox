@@ -4,7 +4,8 @@
 // number for each cell; thick lines are drawn between regions). It may also give labels (text to show small in the
 // top left of some cells, such as cage clues: an object from cell to text), marks (SVG drawn over the grid lines,
 // in units of a cell, such as Futoshiki's signs), under (SVG drawn under the cells, the same way), round (true to
-// show each cell as a circle, with no grid lines, as in Chain Sudoku), and broken(values), which gives the cells breaking any rules of its
+// show each cell as a circle, with no grid lines, as in Chain Sudoku), shaded (cells to shade lightly, as X Sudoku's
+// diagonals; colours entered show in their place), and broken(values), which gives the cells breaking any rules of its
 // own (shown as clashes), with values the numbers in every cell (0 for none).
 //
 // What the player has entered (the "entries") is { values, corner, centre, colours }: a number for each cell (0 for
@@ -76,6 +77,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     for (let cell = 0; cell < n * n; cell++) {
       const el = document.createElement("div");
       el.className = puzzle.round ? "cell round" : "cell";
+      if (puzzle.shaded?.includes(cell)) el.classList.add("shaded");
       el.dataset.cell = cell;
       cellsEl.append(el);
       cellEls.push(el);
