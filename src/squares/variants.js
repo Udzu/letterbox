@@ -1,37 +1,56 @@
 // The kinds of puzzle on the Squares page. Each has a name, its sizes and default size, and:
 // - generate(settings): a new puzzle as stored ({ n, difficulty, givens, solution, … }), from the settings
-//   { n, difficulty, hidden };
+//   { n, difficulty, hidden, jigsaw };
+// - sizesFor(settings) (optional): the sizes offered with those settings, if not all of sizes;
 // - layout(stored): the puzzle as the board shows it (see board.js);
-// - describe(stored): a line saying what the puzzle is and how to solve it;
+// - rules(stored): how to solve the puzzle;
+// - details(stored): a short line saying what the puzzle is (its size, difficulty and so on);
 // - valid(stored): whether a stored puzzle (e.g. from localStorage) can be shown.
 
 import { DIFFICULTIES, SUDOKU_BOXES, generate, rowsAndColumns, sudokuBoxes, sudokuGroups } from "./latin.js";
 import { CALCUDOKU_SIZES, cageMet, clue, generateCalcudoku } from "./calcudoku.js";
 import { FUTOSHIKI_SIZES, generateFutoshiki } from "./futoshiki.js";
+import { CHAIN_SIZES, generateChains, touching } from "./chains.js";
+import { JIGSAW_SIZES, generateJigsaw, joined } from "./jigsaw.js";
 
+const givenCount = (givens) => {
+  const count = givens.filter(Boolean).length;
+  return count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers";
+};
 const isGrid = (array, n, ok) => Array.isArray(array) && array.length === n * n && array.every(ok);
 const isNumber = (n) => (v) => Number.isInteger(v) && v >= 0 && v <= n;
 const validBasics = (p, sizes) => p && sizes.includes(p.n) && DIFFICULTIES.includes(p.difficulty)
   && isGrid(p.givens, p.n, isNumber(p.n)) && isGrid(p.solution, p.n, (v) => isNumber(p.n)(v) && v > 0);
 
+const REGULAR_SIZES = Object.keys(SUDOKU_BOXES).map(Number);
+
 const sudoku = {
   name: "Sudoku",
-  sizes: Object.keys(SUDOKU_BOXES).map(Number),
+  sizes: [...new Set([...REGULAR_SIZES, ...JIGSAW_SIZES])].sort((a, b) => a - b),
+  sizesFor: ({ jigsaw }) => (jigsaw ? JIGSAW_SIZES : REGULAR_SIZES),
   size: 9,
-  generate({ n, difficulty }) {
+  jigsaw: true, // (it has the option of irregular boxes)
+  generate({ n, difficulty, jigsaw = false }) {
+    if (jigsaw) return { n, difficulty, ...generateJigsaw(n, difficulty) };
     return { n, difficulty, ...generate(n, sudokuGroups(n), difficulty) };
   },
   layout(stored) {
+    const boxes = stored.boxes || sudokuBoxes(stored.n);
     const regions = new Array(stored.n * stored.n);
-    sudokuBoxes(stored.n).forEach((box, i) => box.forEach((cell) => (regions[cell] = i)));
-    return { ...stored, groups: sudokuGroups(stored.n), regions };
+    boxes.forEach((box, i) => box.forEach((cell) => (regions[cell] = i)));
+    return { ...stored, groups: [...rowsAndColumns(stored.n), ...boxes], regions };
   },
-  describe({ n, difficulty, givens }) {
+  rules({ n, boxes }) {
+    if (boxes) return `Fill the grid so that every row, column and outlined region holds each number from 1 to ${n} once.`;
     const [w, h] = SUDOKU_BOXES[n];
-    return `${n} × ${n}, ${difficulty}, ${givens.filter(Boolean).length} numbers given. `
-      + `Fill the grid so that every row, column and ${w} × ${h} box holds each number from 1 to ${n} once.`;
+    return `Fill the grid so that every row, column and ${w} × ${h} box holds each number from 1 to ${n} once.`;
   },
-  valid: (p) => validBasics(p, sudoku.sizes),
+  details: ({ n, difficulty, givens, boxes }) => `${n} × ${n}${boxes ? " jigsaw" : ""}, ${difficulty}, ${givenCount(givens)} given.`,
+  valid: (p) => (p?.boxes === undefined
+    ? validBasics(p, REGULAR_SIZES)
+    : validBasics(p, JIGSAW_SIZES) && Array.isArray(p.boxes) && p.boxes.length === p.n
+      && p.boxes.every((b) => Array.isArray(b) && b.length === p.n && b.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && joined(p.n, b))
+      && new Set(p.boxes.flat()).size === p.n * p.n),
 };
 
 const calcudoku = {
@@ -61,11 +80,11 @@ const calcudoku = {
       .flatMap((cage) => cage.cells);
     return { ...stored, givens, groups: rowsAndColumns(n), regions, labels, broken };
   },
-  describe({ n, difficulty, hidden }) {
-    return `${n} × ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}. `
-      + `Fill each row and column with 1 to ${n}, so that the numbers in each cage make the number in its corner `
+  rules({ n, hidden }) {
+    return `Fill each row and column with 1 to ${n}, so that the numbers in each cage make the number in its corner `
       + (hidden ? "by +, −, × or ÷ (− and ÷ only in cages of two cells)." : "with its operation (− and ÷ take the larger number first).");
   },
+  details: ({ n, difficulty, hidden }) => `${n} × ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}.`,
   valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages)
     && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string")
     && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n,
@@ -98,14 +117,36 @@ const futoshiki = {
     const broken = (values) => less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat();
     return { ...stored, groups: rowsAndColumns(n), regions: new Array(n * n).fill(0), marks: less.map((pair) => signPath(n, pair)).join(""), broken };
   },
-  describe({ n, difficulty, givens }) {
-    const count = givens.filter(Boolean).length;
-    return `${n} × ${n}, ${difficulty}, ${count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers"} given. `
-      + `Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`;
-  },
+  rules: ({ n }) => `Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`,
+  details: ({ n, difficulty, givens, less }) => `${n} × ${n}, ${difficulty}, ${givenCount(givens)} and ${less.length} ${less.length === 1 ? "sign" : "signs"} given.`,
   valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2
     && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n)
     && [1, p.n].includes(Math.abs(pair[0] - pair[1]))),
 };
 
-export const VARIANTS = { sudoku, calcudoku, futoshiki };
+// colours for the chains' lines, distinct and dark enough to see on white
+export const CHAIN_COLOURS = ["#e15759", "#4e79a7", "#59a14f", "#f28e2b", "#b07aa1", "#76b7b2", "#edc948", "#9c755f", "#ff9da7"];
+
+const chain = {
+  name: "Chain Sudoku",
+  sizes: CHAIN_SIZES,
+  size: 5,
+  generate({ n, difficulty }) {
+    return { n, difficulty, ...generateChains(n, difficulty) };
+  },
+  layout(stored) {
+    const { n, chains } = stored;
+    const regions = new Array(n * n);
+    chains.forEach((c, i) => c.forEach((cell) => (regions[cell] = i)));
+    const at = (cell) => `${(cell % n) + 0.5} ${Math.floor(cell / n) + 0.5}`;
+    const under = chains.map((c, i) => `<path class="chain" stroke="${CHAIN_COLOURS[i % CHAIN_COLOURS.length]}" d="M${c.map(at).join("L")}"/>`).join("");
+    return { ...stored, groups: [...rowsAndColumns(n), ...chains], regions, round: true, under };
+  },
+  rules: ({ n }) => `Fill each row, column and chain (the circles joined by a line) with 1 to ${n}.`,
+  details: ({ n, difficulty, givens }) => `${n} × ${n}, ${difficulty}, ${givenCount(givens)} given.`,
+  valid: (p) => validBasics(p, chain.sizes) && Array.isArray(p.chains) && p.chains.length === p.n
+    && p.chains.every((c) => Array.isArray(c) && c.length === p.n && c.every((cell, i) => Number.isInteger(cell) && (i === 0 || touching(p.n, c[i - 1], cell))))
+    && new Set(p.chains.flat()).size === p.n * p.n && p.chains.flat().every((cell) => cell >= 0 && cell < p.n * p.n),
+};
+
+export const VARIANTS = { sudoku, chain, calcudoku, futoshiki };

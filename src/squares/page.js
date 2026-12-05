@@ -12,8 +12,10 @@ const $ = (id) => document.getElementById(id);
 const sizeEl = $("size");
 const difficultyEl = $("difficulty");
 const hiddenEl = $("hidden-ops");
+const jigsawEl = $("jigsaw");
 const messageEl = $("message");
-const describeEl = $("puzzle-description");
+const rulesEl = $("puzzle-rules");
+const detailsEl = $("puzzle-details");
 const errorsEl = $("show-errors");
 const clashesEl = $("show-clashes");
 const highlightEl = $("highlight");
@@ -38,13 +40,16 @@ const store = (key, value) => {
 };
 
 // each tab's state while the page is open: its settings and, once shown, its board (puzzle, entries, undo history)
+// (the sizes offered by a kind of puzzle with the given settings)
+const sizesFor = (variant, settings) => variant.sizesFor?.(settings) ?? variant.sizes;
 const tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) => {
   const saved = load(`squares-${kind}`);
   const settings = {
-    n: variant.sizes.includes(saved?.settings?.n) ? saved.settings.n : variant.size,
     difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium",
     hidden: saved?.settings?.hidden === true,
+    jigsaw: saved?.settings?.jigsaw === true,
   };
+  settings.n = sizesFor(variant, settings).includes(saved?.settings?.n) ? saved.settings.n : variant.size;
   return [kind, { variant, settings, board: null }];
 }));
 let active = null; // the kind of puzzle shown
@@ -71,12 +76,13 @@ function update() {
   const tab = tabs[active];
   newEl.disabled = making !== null;
   if (!board.puzzle) {
-    describeEl.textContent = "";
+    rulesEl.textContent = detailsEl.textContent = "";
     messageEl.className = "message";
     messageEl.textContent = making ? "Making a puzzle…" : "";
     return;
   }
-  describeEl.textContent = tab.variant.describe(board.puzzle);
+  rulesEl.textContent = tab.variant.rules(board.puzzle);
+  detailsEl.textContent = tab.variant.details(board.puzzle);
   const { solved, revealed } = board.progress();
   messageEl.className = solved && !revealed ? "message solved" : "message";
   messageEl.textContent = making ? "Making a puzzle…"
@@ -140,11 +146,13 @@ async function newPuzzle({ record = true } = {}) {
 // ---- tabs
 
 function showSettings(tab) {
-  sizeEl.replaceChildren(...tab.variant.sizes.map((n) => new Option(`${n} × ${n}`, n)));
+  sizeEl.replaceChildren(...sizesFor(tab.variant, tab.settings).map((n) => new Option(`${n} × ${n}`, n)));
   sizeEl.value = String(tab.settings.n);
   difficultyEl.value = tab.settings.difficulty;
   hiddenEl.checked = tab.settings.hidden;
   $("hidden-field").hidden = !tab.variant.hidden;
+  jigsawEl.checked = tab.settings.jigsaw;
+  $("jigsaw-field").hidden = !tab.variant.jigsaw;
 }
 
 function show(kind) {
@@ -187,6 +195,14 @@ difficultyEl.addEventListener("change", () => {
 });
 hiddenEl.addEventListener("change", () => {
   tabs[active].settings.hidden = hiddenEl.checked;
+  save();
+});
+jigsawEl.addEventListener("change", () => {
+  const tab = tabs[active];
+  tab.settings.jigsaw = jigsawEl.checked;
+  // (the sizes offered may change: a size no longer offered goes back to the default)
+  if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
+  showSettings(tab);
   save();
 });
 newEl.addEventListener("click", () => newPuzzle());

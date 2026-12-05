@@ -47,7 +47,8 @@
   label { color: #444; }
   select, button { font: inherit; font-size: 1rem; }
   button { cursor: pointer; }
-  #puzzle-description { margin: 0 0 10px; color: #444; font-size: 0.95rem; }
+  #puzzle-rules { margin: 0 0 10px; color: #444; font-size: 0.95rem; }
+  #puzzle-details { margin: 6px 0 0; color: #888; font-size: 0.85rem; }
   .message { min-height: 1.4em; margin: 10px 0; }
   .message.solved { color: #070; font-weight: 600; }
   .keys { margin: 14px 0 0; padding: 0; list-style: none; color: #666; font-size: 0.85rem; }
@@ -94,6 +95,16 @@
   .cell .centre { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); color: #1757c2; letter-spacing: -0.02em; }
   .cell .centre[data-count="5"], .cell .centre[data-count="6"] { font-size: calc(var(--cell) * 0.18); }
   .cell .centre[data-count="7"], .cell .centre[data-count="8"], .cell .centre[data-count="9"] { font-size: calc(var(--cell) * 0.14); }
+  /* round cells (Chain Sudoku): circles on the chains' lines */
+  .cell.round { margin: 13%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #333; }
+  .cell.round::before, .cell.round::after { border-radius: 50%; }
+  .cell.round.selected::after { box-shadow: inset 0 0 0 3px rgba(30, 110, 230, 0.8); }
+  .cell.round .value { font-size: calc(var(--cell) * 0.46); }
+  .cell.round .corner { font-size: calc(var(--cell) * 0.17); }
+  .cell.round .centre { font-size: calc(var(--cell) * 0.17); }
+  .cell.round .centre[data-count="5"], .cell.round .centre[data-count="6"] { font-size: calc(var(--cell) * 0.13); }
+  .cell.round .centre[data-count="7"], .cell.round .centre[data-count="8"], .cell.round .centre[data-count="9"] { font-size: calc(var(--cell) * 0.1); }
+  .board .lines .chain { fill: none; stroke-width: 0.13; stroke-linecap: round; stroke-linejoin: round; vector-effect: none; }
 
   /* modes and the number pad */
   #modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; max-width: 420px; }
@@ -115,10 +126,11 @@
   /* on phones, less space round the board, so it and the number pad fit on the screen together */
   @media (max-width: 599px) {
     main { gap: 10px; }
-    .message { margin: 6px 0; }
     #pad button { height: 2.6rem; }
     #pad-row button { height: 2.3rem; }
-    #puzzle-description { font-size: 0.85rem; margin-bottom: 6px; }
+    #puzzle-rules { font-size: 0.85rem; margin-bottom: 6px; }
+    #puzzle-details { margin-top: 4px; font-size: 0.8rem; }
+    .message { margin: 2px 0 4px; }
   }
   nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
   nav a, nav b { white-space: nowrap; }
@@ -129,20 +141,22 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
     <div class="row">
       <label for="size">Size</label> <select id="size"></select>
       <label for="difficulty">Difficulty</label> <select id="difficulty"></select>
+      <label id="jigsaw-field" title="Irregular regions in place of the boxes (for the next new puzzle)" hidden><input type="checkbox" id="jigsaw"> Jigsaw</label>
       <label id="hidden-field" title="Show only each cage's number, not its operation (for the next new puzzle)" hidden><input type="checkbox" id="hidden-ops"> Hide operations</label>
       <button type="button" id="new">New puzzle</button>
     </div>
   </section>
   <section id="play">
-    <p id="puzzle-description"></p>
+    <p id="puzzle-rules"></p>
     <div id="board"></div>
+    <p id="puzzle-details"></p>
     <div id="message" class="message" aria-live="polite"></div>
   </section>
   <section id="tools">
@@ -161,8 +175,8 @@
     </div>
     <div class="row">
       <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
-      <label title="Show in red any number that's twice in a row, column or box, any full cage that misses its number, and any two numbers that break the sign between them"><input type="checkbox" id="show-clashes"> Show clashes</label>
-      <label title="Shade the row and column (and box) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
+      <label title="Show in red any number that's twice in a row, column, box, region or chain, any full cage that misses its number, and any two numbers that break the sign between them"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Shade the row and column (and box, region or chain) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
       <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it.</li>
@@ -602,27 +616,141 @@
     return fallback;
   }
 
+  // src/squares/regions.js
+  var straight = (n, group) => group.every((c) => Math.floor(c / n) === Math.floor(group[0] / n)) || group.every((c) => c % n === group[0] % n);
+  function splitGrid(n, near, nextCells, random = Math.random) {
+    const free = new Array(n * n).fill(true);
+    const groups = [];
+    let budget = 2e4;
+    function splittable() {
+      const seen = new Array(n * n).fill(false);
+      for (let start = 0; start < n * n; start++) {
+        if (!free[start] || seen[start]) continue;
+        let size = 0;
+        const stack = [start];
+        seen[start] = true;
+        while (stack.length) {
+          const cell = stack.pop();
+          size++;
+          for (const b of near[cell]) {
+            if (!free[b] || seen[b]) continue;
+            seen[b] = true;
+            stack.push(b);
+          }
+        }
+        if (size % n) return false;
+      }
+      return true;
+    }
+    function grow(group) {
+      if (--budget < 0) return false;
+      if (group.length === n) {
+        if (straight(n, group) || !splittable()) return false;
+        groups.push(group.slice());
+        if (groups.length === n) return true;
+        const start = free.indexOf(true);
+        free[start] = false;
+        if (grow([start])) return true;
+        free[start] = true;
+        groups.pop();
+        return false;
+      }
+      for (const next of shuffle(nextCells(group, free), random)) {
+        free[next] = false;
+        group.push(next);
+        if (grow(group)) return true;
+        group.pop();
+        free[next] = true;
+      }
+      return false;
+    }
+    free[0] = false;
+    return grow([0]) ? groups : null;
+  }
+  function generateWithGroups(n, make, difficulty = "medium", random = Math.random) {
+    for (; ; ) {
+      const groups = make(n, random);
+      if (!groups) continue;
+      const all = [...rowsAndColumns(n), ...groups];
+      const { count, gaveUp } = solver(n, all).solve(new Array(n * n).fill(0), { limit: 1, steps: 5e3 });
+      if (count !== 1 || gaveUp) continue;
+      return { groups, ...generate(n, all, difficulty, random) };
+    }
+  }
+
+  // src/squares/chains.js
+  var CHAIN_SIZES = [4, 5, 6, 7, 8, 9];
+  var touching = (n, a, b) => a !== b && Math.abs(Math.floor(a / n) - Math.floor(b / n)) <= 1 && Math.abs(a % n - b % n) <= 1;
+  function makeChains(n, random = Math.random) {
+    const near = Array.from({ length: n * n }, (_, a) => [...Array(n * n).keys()].filter((b) => touching(n, a, b)));
+    return splitGrid(n, near, (chain2, free) => near[chain2.at(-1)].filter((b) => free[b]), random);
+  }
+  function generateChains(n, difficulty = "medium", random = Math.random) {
+    const { groups, ...rest } = generateWithGroups(n, makeChains, difficulty, random);
+    return { chains: groups, ...rest };
+  }
+
+  // src/squares/jigsaw.js
+  var JIGSAW_SIZES = [4, 5, 6, 7, 8, 9];
+  var adjacent = (n, a, b) => Math.abs(a - b) === n || Math.abs(a - b) === 1 && Math.floor(a / n) === Math.floor(b / n);
+  function makeJigsaw(n, random = Math.random) {
+    const near = Array.from({ length: n * n }, (_, a) => [a - n, a + n, a - 1, a + 1].filter((b) => b >= 0 && b < n * n && adjacent(n, a, b)));
+    const regions = splitGrid(n, near, (region, free) => [...new Set(region.flatMap((c) => near[c]))].filter((b) => free[b]), random);
+    return regions && regions.map((r) => r.sort((a, b) => a - b));
+  }
+  function joined(n, region) {
+    const cells = new Set(region);
+    const seen = /* @__PURE__ */ new Set([region[0]]);
+    const stack = [region[0]];
+    while (stack.length) {
+      const a = stack.pop();
+      for (const b of cells) {
+        if (!seen.has(b) && adjacent(n, a, b)) {
+          seen.add(b);
+          stack.push(b);
+        }
+      }
+    }
+    return seen.size === cells.size;
+  }
+  function generateJigsaw(n, difficulty = "medium", random = Math.random) {
+    const { groups, ...rest } = generateWithGroups(n, makeJigsaw, difficulty, random);
+    return { boxes: groups, ...rest };
+  }
+
   // src/squares/variants.js
+  var givenCount = (givens) => {
+    const count = givens.filter(Boolean).length;
+    return count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers";
+  };
   var isGrid = (array, n, ok) => Array.isArray(array) && array.length === n * n && array.every(ok);
   var isNumber = (n) => (v) => Number.isInteger(v) && v >= 0 && v <= n;
   var validBasics = (p, sizes) => p && sizes.includes(p.n) && DIFFICULTIES.includes(p.difficulty) && isGrid(p.givens, p.n, isNumber(p.n)) && isGrid(p.solution, p.n, (v) => isNumber(p.n)(v) && v > 0);
+  var REGULAR_SIZES = Object.keys(SUDOKU_BOXES).map(Number);
   var sudoku = {
     name: "Sudoku",
-    sizes: Object.keys(SUDOKU_BOXES).map(Number),
+    sizes: [.../* @__PURE__ */ new Set([...REGULAR_SIZES, ...JIGSAW_SIZES])].sort((a, b) => a - b),
+    sizesFor: ({ jigsaw }) => jigsaw ? JIGSAW_SIZES : REGULAR_SIZES,
     size: 9,
-    generate({ n, difficulty }) {
+    jigsaw: true,
+    // (it has the option of irregular boxes)
+    generate({ n, difficulty, jigsaw = false }) {
+      if (jigsaw) return { n, difficulty, ...generateJigsaw(n, difficulty) };
       return { n, difficulty, ...generate(n, sudokuGroups(n), difficulty) };
     },
     layout(stored) {
+      const boxes = stored.boxes || sudokuBoxes(stored.n);
       const regions = new Array(stored.n * stored.n);
-      sudokuBoxes(stored.n).forEach((box, i) => box.forEach((cell) => regions[cell] = i));
-      return { ...stored, groups: sudokuGroups(stored.n), regions };
+      boxes.forEach((box, i) => box.forEach((cell) => regions[cell] = i));
+      return { ...stored, groups: [...rowsAndColumns(stored.n), ...boxes], regions };
     },
-    describe({ n, difficulty, givens }) {
+    rules({ n, boxes }) {
+      if (boxes) return `Fill the grid so that every row, column and outlined region holds each number from 1 to ${n} once.`;
       const [w, h] = SUDOKU_BOXES[n];
-      return `${n} \xD7 ${n}, ${difficulty}, ${givens.filter(Boolean).length} numbers given. Fill the grid so that every row, column and ${w} \xD7 ${h} box holds each number from 1 to ${n} once.`;
+      return `Fill the grid so that every row, column and ${w} \xD7 ${h} box holds each number from 1 to ${n} once.`;
     },
-    valid: (p) => validBasics(p, sudoku.sizes)
+    details: ({ n, difficulty, givens, boxes }) => `${n} \xD7 ${n}${boxes ? " jigsaw" : ""}, ${difficulty}, ${givenCount(givens)} given.`,
+    valid: (p) => p?.boxes === void 0 ? validBasics(p, REGULAR_SIZES) : validBasics(p, JIGSAW_SIZES) && Array.isArray(p.boxes) && p.boxes.length === p.n && p.boxes.every((b) => Array.isArray(b) && b.length === p.n && b.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && joined(p.n, b)) && new Set(p.boxes.flat()).size === p.n * p.n
   };
   var calcudoku = {
     name: "Calcudoku",
@@ -649,9 +777,10 @@
       const broken = (values) => cages.filter((cage) => cage.cells.every((c) => values[c]) && !cageMet(cage, cage.cells.map((c) => values[c]), hidden)).flatMap((cage) => cage.cells);
       return { ...stored, givens, groups: rowsAndColumns(n), regions, labels, broken };
     },
-    describe({ n, difficulty, hidden }) {
-      return `${n} \xD7 ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}. Fill each row and column with 1 to ${n}, so that the numbers in each cage make the number in its corner ` + (hidden ? "by +, \u2212, \xD7 or \xF7 (\u2212 and \xF7 only in cages of two cells)." : "with its operation (\u2212 and \xF7 take the larger number first).");
+    rules({ n, hidden }) {
+      return `Fill each row and column with 1 to ${n}, so that the numbers in each cage make the number in its corner ` + (hidden ? "by +, \u2212, \xD7 or \xF7 (\u2212 and \xF7 only in cages of two cells)." : "with its operation (\u2212 and \xF7 take the larger number first).");
     },
+    details: ({ n, difficulty, hidden }) => `${n} \xD7 ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}.`,
     valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages) && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string") && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n
   };
   function signPath(n, [a, b]) {
@@ -676,13 +805,31 @@
       const broken = (values) => less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat();
       return { ...stored, groups: rowsAndColumns(n), regions: new Array(n * n).fill(0), marks: less.map((pair) => signPath(n, pair)).join(""), broken };
     },
-    describe({ n, difficulty, givens }) {
-      const count = givens.filter(Boolean).length;
-      return `${n} \xD7 ${n}, ${difficulty}, ${count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers"} given. Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`;
-    },
+    rules: ({ n }) => `Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`,
+    details: ({ n, difficulty, givens, less }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${less.length} ${less.length === 1 ? "sign" : "signs"} given.`,
     valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
   };
-  var VARIANTS = { sudoku, calcudoku, futoshiki };
+  var CHAIN_COLOURS = ["#e15759", "#4e79a7", "#59a14f", "#f28e2b", "#b07aa1", "#76b7b2", "#edc948", "#9c755f", "#ff9da7"];
+  var chain = {
+    name: "Chain Sudoku",
+    sizes: CHAIN_SIZES,
+    size: 5,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generateChains(n, difficulty) };
+    },
+    layout(stored) {
+      const { n, chains } = stored;
+      const regions = new Array(n * n);
+      chains.forEach((c, i) => c.forEach((cell) => regions[cell] = i));
+      const at = (cell) => `${cell % n + 0.5} ${Math.floor(cell / n) + 0.5}`;
+      const under = chains.map((c, i) => `<path class="chain" stroke="${CHAIN_COLOURS[i % CHAIN_COLOURS.length]}" d="M${c.map(at).join("L")}"/>`).join("");
+      return { ...stored, groups: [...rowsAndColumns(n), ...chains], regions, round: true, under };
+    },
+    rules: ({ n }) => `Fill each row, column and chain (the circles joined by a line) with 1 to ${n}.`,
+    details: ({ n, difficulty, givens }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} given.`,
+    valid: (p) => validBasics(p, chain.sizes) && Array.isArray(p.chains) && p.chains.length === p.n && p.chains.every((c) => Array.isArray(c) && c.length === p.n && c.every((cell, i) => Number.isInteger(cell) && (i === 0 || touching(p.n, c[i - 1], cell)))) && new Set(p.chains.flat()).size === p.n * p.n && p.chains.flat().every((cell) => cell >= 0 && cell < p.n * p.n)
+  };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki };
 
   // src/squares/worker.js
   self.onmessage = ({ data: { id, variant, settings } }) => {
@@ -1135,27 +1282,141 @@
     return fallback;
   }
 
+  // src/squares/regions.js
+  var straight = (n, group) => group.every((c) => Math.floor(c / n) === Math.floor(group[0] / n)) || group.every((c) => c % n === group[0] % n);
+  function splitGrid(n, near, nextCells, random = Math.random) {
+    const free = new Array(n * n).fill(true);
+    const groups = [];
+    let budget = 2e4;
+    function splittable() {
+      const seen = new Array(n * n).fill(false);
+      for (let start = 0; start < n * n; start++) {
+        if (!free[start] || seen[start]) continue;
+        let size = 0;
+        const stack = [start];
+        seen[start] = true;
+        while (stack.length) {
+          const cell = stack.pop();
+          size++;
+          for (const b of near[cell]) {
+            if (!free[b] || seen[b]) continue;
+            seen[b] = true;
+            stack.push(b);
+          }
+        }
+        if (size % n) return false;
+      }
+      return true;
+    }
+    function grow(group) {
+      if (--budget < 0) return false;
+      if (group.length === n) {
+        if (straight(n, group) || !splittable()) return false;
+        groups.push(group.slice());
+        if (groups.length === n) return true;
+        const start = free.indexOf(true);
+        free[start] = false;
+        if (grow([start])) return true;
+        free[start] = true;
+        groups.pop();
+        return false;
+      }
+      for (const next of shuffle(nextCells(group, free), random)) {
+        free[next] = false;
+        group.push(next);
+        if (grow(group)) return true;
+        group.pop();
+        free[next] = true;
+      }
+      return false;
+    }
+    free[0] = false;
+    return grow([0]) ? groups : null;
+  }
+  function generateWithGroups(n, make2, difficulty = "medium", random = Math.random) {
+    for (; ; ) {
+      const groups = make2(n, random);
+      if (!groups) continue;
+      const all = [...rowsAndColumns(n), ...groups];
+      const { count, gaveUp } = solver(n, all).solve(new Array(n * n).fill(0), { limit: 1, steps: 5e3 });
+      if (count !== 1 || gaveUp) continue;
+      return { groups, ...generate(n, all, difficulty, random) };
+    }
+  }
+
+  // src/squares/chains.js
+  var CHAIN_SIZES = [4, 5, 6, 7, 8, 9];
+  var touching = (n, a, b) => a !== b && Math.abs(Math.floor(a / n) - Math.floor(b / n)) <= 1 && Math.abs(a % n - b % n) <= 1;
+  function makeChains(n, random = Math.random) {
+    const near = Array.from({ length: n * n }, (_, a) => [...Array(n * n).keys()].filter((b) => touching(n, a, b)));
+    return splitGrid(n, near, (chain2, free) => near[chain2.at(-1)].filter((b) => free[b]), random);
+  }
+  function generateChains(n, difficulty = "medium", random = Math.random) {
+    const { groups, ...rest } = generateWithGroups(n, makeChains, difficulty, random);
+    return { chains: groups, ...rest };
+  }
+
+  // src/squares/jigsaw.js
+  var JIGSAW_SIZES = [4, 5, 6, 7, 8, 9];
+  var adjacent = (n, a, b) => Math.abs(a - b) === n || Math.abs(a - b) === 1 && Math.floor(a / n) === Math.floor(b / n);
+  function makeJigsaw(n, random = Math.random) {
+    const near = Array.from({ length: n * n }, (_, a) => [a - n, a + n, a - 1, a + 1].filter((b) => b >= 0 && b < n * n && adjacent(n, a, b)));
+    const regions = splitGrid(n, near, (region, free) => [...new Set(region.flatMap((c) => near[c]))].filter((b) => free[b]), random);
+    return regions && regions.map((r) => r.sort((a, b) => a - b));
+  }
+  function joined(n, region) {
+    const cells = new Set(region);
+    const seen = /* @__PURE__ */ new Set([region[0]]);
+    const stack = [region[0]];
+    while (stack.length) {
+      const a = stack.pop();
+      for (const b of cells) {
+        if (!seen.has(b) && adjacent(n, a, b)) {
+          seen.add(b);
+          stack.push(b);
+        }
+      }
+    }
+    return seen.size === cells.size;
+  }
+  function generateJigsaw(n, difficulty = "medium", random = Math.random) {
+    const { groups, ...rest } = generateWithGroups(n, makeJigsaw, difficulty, random);
+    return { boxes: groups, ...rest };
+  }
+
   // src/squares/variants.js
+  var givenCount = (givens) => {
+    const count = givens.filter(Boolean).length;
+    return count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers";
+  };
   var isGrid = (array, n, ok) => Array.isArray(array) && array.length === n * n && array.every(ok);
   var isNumber = (n) => (v) => Number.isInteger(v) && v >= 0 && v <= n;
   var validBasics = (p, sizes) => p && sizes.includes(p.n) && DIFFICULTIES.includes(p.difficulty) && isGrid(p.givens, p.n, isNumber(p.n)) && isGrid(p.solution, p.n, (v) => isNumber(p.n)(v) && v > 0);
+  var REGULAR_SIZES = Object.keys(SUDOKU_BOXES).map(Number);
   var sudoku = {
     name: "Sudoku",
-    sizes: Object.keys(SUDOKU_BOXES).map(Number),
+    sizes: [.../* @__PURE__ */ new Set([...REGULAR_SIZES, ...JIGSAW_SIZES])].sort((a, b) => a - b),
+    sizesFor: ({ jigsaw }) => jigsaw ? JIGSAW_SIZES : REGULAR_SIZES,
     size: 9,
-    generate({ n, difficulty }) {
+    jigsaw: true,
+    // (it has the option of irregular boxes)
+    generate({ n, difficulty, jigsaw = false }) {
+      if (jigsaw) return { n, difficulty, ...generateJigsaw(n, difficulty) };
       return { n, difficulty, ...generate(n, sudokuGroups(n), difficulty) };
     },
     layout(stored2) {
+      const boxes = stored2.boxes || sudokuBoxes(stored2.n);
       const regions = new Array(stored2.n * stored2.n);
-      sudokuBoxes(stored2.n).forEach((box, i) => box.forEach((cell) => regions[cell] = i));
-      return { ...stored2, groups: sudokuGroups(stored2.n), regions };
+      boxes.forEach((box, i) => box.forEach((cell) => regions[cell] = i));
+      return { ...stored2, groups: [...rowsAndColumns(stored2.n), ...boxes], regions };
     },
-    describe({ n, difficulty, givens }) {
+    rules({ n, boxes }) {
+      if (boxes) return `Fill the grid so that every row, column and outlined region holds each number from 1 to ${n} once.`;
       const [w, h] = SUDOKU_BOXES[n];
-      return `${n} \xD7 ${n}, ${difficulty}, ${givens.filter(Boolean).length} numbers given. Fill the grid so that every row, column and ${w} \xD7 ${h} box holds each number from 1 to ${n} once.`;
+      return `Fill the grid so that every row, column and ${w} \xD7 ${h} box holds each number from 1 to ${n} once.`;
     },
-    valid: (p) => validBasics(p, sudoku.sizes)
+    details: ({ n, difficulty, givens, boxes }) => `${n} \xD7 ${n}${boxes ? " jigsaw" : ""}, ${difficulty}, ${givenCount(givens)} given.`,
+    valid: (p) => p?.boxes === void 0 ? validBasics(p, REGULAR_SIZES) : validBasics(p, JIGSAW_SIZES) && Array.isArray(p.boxes) && p.boxes.length === p.n && p.boxes.every((b) => Array.isArray(b) && b.length === p.n && b.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && joined(p.n, b)) && new Set(p.boxes.flat()).size === p.n * p.n
   };
   var calcudoku = {
     name: "Calcudoku",
@@ -1182,9 +1443,10 @@
       const broken = (values) => cages.filter((cage) => cage.cells.every((c) => values[c]) && !cageMet(cage, cage.cells.map((c) => values[c]), hidden)).flatMap((cage) => cage.cells);
       return { ...stored2, givens, groups: rowsAndColumns(n), regions, labels, broken };
     },
-    describe({ n, difficulty, hidden }) {
-      return `${n} \xD7 ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}. Fill each row and column with 1 to ${n}, so that the numbers in each cage make the number in its corner ` + (hidden ? "by +, \u2212, \xD7 or \xF7 (\u2212 and \xF7 only in cages of two cells)." : "with its operation (\u2212 and \xF7 take the larger number first).");
+    rules({ n, hidden }) {
+      return `Fill each row and column with 1 to ${n}, so that the numbers in each cage make the number in its corner ` + (hidden ? "by +, \u2212, \xD7 or \xF7 (\u2212 and \xF7 only in cages of two cells)." : "with its operation (\u2212 and \xF7 take the larger number first).");
     },
+    details: ({ n, difficulty, hidden }) => `${n} \xD7 ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}.`,
     valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages) && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string") && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n
   };
   function signPath(n, [a, b]) {
@@ -1209,13 +1471,31 @@
       const broken = (values) => less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat();
       return { ...stored2, groups: rowsAndColumns(n), regions: new Array(n * n).fill(0), marks: less.map((pair) => signPath(n, pair)).join(""), broken };
     },
-    describe({ n, difficulty, givens }) {
-      const count = givens.filter(Boolean).length;
-      return `${n} \xD7 ${n}, ${difficulty}, ${count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers"} given. Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`;
-    },
+    rules: ({ n }) => `Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`,
+    details: ({ n, difficulty, givens, less }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${less.length} ${less.length === 1 ? "sign" : "signs"} given.`,
     valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
   };
-  var VARIANTS = { sudoku, calcudoku, futoshiki };
+  var CHAIN_COLOURS = ["#e15759", "#4e79a7", "#59a14f", "#f28e2b", "#b07aa1", "#76b7b2", "#edc948", "#9c755f", "#ff9da7"];
+  var chain = {
+    name: "Chain Sudoku",
+    sizes: CHAIN_SIZES,
+    size: 5,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generateChains(n, difficulty) };
+    },
+    layout(stored2) {
+      const { n, chains } = stored2;
+      const regions = new Array(n * n);
+      chains.forEach((c, i) => c.forEach((cell) => regions[cell] = i));
+      const at = (cell) => `${cell % n + 0.5} ${Math.floor(cell / n) + 0.5}`;
+      const under = chains.map((c, i) => `<path class="chain" stroke="${CHAIN_COLOURS[i % CHAIN_COLOURS.length]}" d="M${c.map(at).join("L")}"/>`).join("");
+      return { ...stored2, groups: [...rowsAndColumns(n), ...chains], regions, round: true, under };
+    },
+    rules: ({ n }) => `Fill each row, column and chain (the circles joined by a line) with 1 to ${n}.`,
+    details: ({ n, difficulty, givens }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} given.`,
+    valid: (p) => validBasics(p, chain.sizes) && Array.isArray(p.chains) && p.chains.length === p.n && p.chains.every((c) => Array.isArray(c) && c.length === p.n && c.every((cell, i) => Number.isInteger(cell) && (i === 0 || touching(p.n, c[i - 1], cell)))) && new Set(p.chains.flat()).size === p.n * p.n && p.chains.flat().every((cell) => cell >= 0 && cell < p.n * p.n)
+  };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki };
 
   // src/squares/board.js
   var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
@@ -1252,7 +1532,9 @@
     cellsEl.className = "cells";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.classList.add("lines");
-    root.append(cellsEl, svg);
+    const underSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    underSvg.classList.add("lines", "under");
+    root.append(underSvg, cellsEl, svg);
     let cellEls = [];
     new ResizeObserver(() => root.style.setProperty("--cell", `${root.clientWidth / (puzzle?.n || 9)}px`)).observe(root);
     function build() {
@@ -1264,12 +1546,19 @@
       peers = peersOf(n, puzzle.groups);
       for (let cell = 0; cell < n * n; cell++) {
         const el = document.createElement("div");
-        el.className = "cell";
+        el.className = puzzle.round ? "cell round" : "cell";
         el.dataset.cell = cell;
         cellsEl.append(el);
         cellEls.push(el);
       }
       svg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+      underSvg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+      underSvg.innerHTML = puzzle.under || "";
+      if (puzzle.round) {
+        svg.innerHTML = puzzle.marks || "";
+        buildPad();
+        return;
+      }
       const thin = [];
       const thick = [];
       const region = (r, c) => puzzle.regions[r * n + c];
@@ -1312,9 +1601,10 @@
           continue;
         }
         const places = label ? CORNER_PLACES.filter(([x, y]) => y > 0 || x === 2) : CORNER_PLACES;
+        const [step, inset] = puzzle.round ? [26, 11] : [33.3, 0];
         entries.corner[cell].forEach((d, i) => {
           const [x, y] = places[Math.min(i, places.length - 1)];
-          html += `<span class="corner" style="left: ${x * 33.3}%; top: ${y * 33.3}%"><span${mark(d)}>${d}</span></span>`;
+          html += `<span class="corner" style="left: ${inset + x * step}%; top: ${inset + y * step}%; width: ${step}%; height: ${step}%"><span${mark(d)}>${d}</span></span>`;
         });
         const centre = entries.centre[cell];
         if (centre.length) html += `<span class="centre" data-count="${Math.min(centre.length, 9)}">${centre.map((d) => `<span${mark(d)}>${d}</span>`).join("")}</span>`;
@@ -1544,7 +1834,7 @@
         redoStack = [];
         selected = /* @__PURE__ */ new Set();
         cellsEl.replaceChildren();
-        svg.innerHTML = "";
+        svg.innerHTML = underSvg.innerHTML = "";
         onChange();
       },
       // Everything about the board's puzzle, to resume it later (as when switching tabs).
@@ -1597,8 +1887,10 @@
   var sizeEl = $("size");
   var difficultyEl = $("difficulty");
   var hiddenEl = $("hidden-ops");
+  var jigsawEl = $("jigsaw");
   var messageEl = $("message");
-  var describeEl = $("puzzle-description");
+  var rulesEl = $("puzzle-rules");
+  var detailsEl = $("puzzle-details");
   var errorsEl = $("show-errors");
   var clashesEl = $("show-clashes");
   var highlightEl = $("highlight");
@@ -1620,13 +1912,15 @@
     } catch (e) {
     }
   };
+  var sizesFor = (variant, settings) => variant.sizesFor?.(settings) ?? variant.sizes;
   var tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) => {
     const saved = load(`squares-${kind}`);
     const settings = {
-      n: variant.sizes.includes(saved?.settings?.n) ? saved.settings.n : variant.size,
       difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium",
-      hidden: saved?.settings?.hidden === true
+      hidden: saved?.settings?.hidden === true,
+      jigsaw: saved?.settings?.jigsaw === true
     };
+    settings.n = sizesFor(variant, settings).includes(saved?.settings?.n) ? saved.settings.n : variant.size;
     return [kind, { variant, settings, board: null }];
   }));
   var active = null;
@@ -1649,12 +1943,13 @@
     const tab = tabs[active];
     newEl.disabled = making !== null;
     if (!board.puzzle) {
-      describeEl.textContent = "";
+      rulesEl.textContent = detailsEl.textContent = "";
       messageEl.className = "message";
       messageEl.textContent = making ? "Making a puzzle\u2026" : "";
       return;
     }
-    describeEl.textContent = tab.variant.describe(board.puzzle);
+    rulesEl.textContent = tab.variant.rules(board.puzzle);
+    detailsEl.textContent = tab.variant.details(board.puzzle);
     const { solved, revealed } = board.progress();
     messageEl.className = solved && !revealed ? "message solved" : "message";
     messageEl.textContent = making ? "Making a puzzle\u2026" : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.` : solved ? "Solved!" : checked || "";
@@ -1707,11 +2002,13 @@
     }
   }
   function showSettings(tab) {
-    sizeEl.replaceChildren(...tab.variant.sizes.map((n) => new Option(`${n} \xD7 ${n}`, n)));
+    sizeEl.replaceChildren(...sizesFor(tab.variant, tab.settings).map((n) => new Option(`${n} \xD7 ${n}`, n)));
     sizeEl.value = String(tab.settings.n);
     difficultyEl.value = tab.settings.difficulty;
     hiddenEl.checked = tab.settings.hidden;
     $("hidden-field").hidden = !tab.variant.hidden;
+    jigsawEl.checked = tab.settings.jigsaw;
+    $("jigsaw-field").hidden = !tab.variant.jigsaw;
   }
   function show(kind) {
     if (kind === active) return;
@@ -1748,6 +2045,13 @@
   });
   hiddenEl.addEventListener("change", () => {
     tabs[active].settings.hidden = hiddenEl.checked;
+    save();
+  });
+  jigsawEl.addEventListener("change", () => {
+    const tab = tabs[active];
+    tab.settings.jigsaw = jigsawEl.checked;
+    if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
+    showSettings(tab);
     save();
   });
   newEl.addEventListener("click", () => newPuzzle());

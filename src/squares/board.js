@@ -3,7 +3,8 @@
 // size, givens, solution, groups (cells that can't repeat a number, for showing clashes) and regions (a region
 // number for each cell; thick lines are drawn between regions). It may also give labels (text to show small in the
 // top left of some cells, such as cage clues: an object from cell to text), marks (SVG drawn over the grid lines,
-// in units of a cell, such as Futoshiki's signs), and broken(values), which gives the cells breaking any rules of its
+// in units of a cell, such as Futoshiki's signs), under (SVG drawn under the cells, the same way), round (true to
+// show each cell as a circle, with no grid lines, as in Chain Sudoku), and broken(values), which gives the cells breaking any rules of its
 // own (shown as clashes), with values the numbers in every cell (0 for none).
 //
 // What the player has entered (the "entries") is { values, corner, centre, colours }: a number for each cell (0 for
@@ -52,7 +53,9 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   cellsEl.className = "cells";
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.classList.add("lines");
-  root.append(cellsEl, svg);
+  const underSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  underSvg.classList.add("lines", "under");
+  root.append(underSvg, cellsEl, svg);
   let cellEls = [];
 
   new ResizeObserver(() => root.style.setProperty("--cell", `${root.clientWidth / (puzzle?.n || 9)}px`)).observe(root);
@@ -68,13 +71,20 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     peers = peersOf(n, puzzle.groups);
     for (let cell = 0; cell < n * n; cell++) {
       const el = document.createElement("div");
-      el.className = "cell";
+      el.className = puzzle.round ? "cell round" : "cell";
       el.dataset.cell = cell;
       cellsEl.append(el);
       cellEls.push(el);
     }
     // thin lines between all cells, thick ones between regions and round the edge
     svg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+    underSvg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+    underSvg.innerHTML = puzzle.under || "";
+    if (puzzle.round) {
+      svg.innerHTML = puzzle.marks || "";
+      buildPad();
+      return;
+    }
     const thin = [];
     const thick = [];
     const region = (r, c) => puzzle.regions[r * n + c];
@@ -121,9 +131,11 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
         continue;
       }
       const places = label ? CORNER_PLACES.filter(([x, y]) => y > 0 || x === 2) : CORNER_PLACES; // (clear of the label)
+      // (in a round cell, the places are drawn in from its edge, to stay inside the circle)
+      const [step, inset] = puzzle.round ? [26, 11] : [33.3, 0];
       entries.corner[cell].forEach((d, i) => {
         const [x, y] = places[Math.min(i, places.length - 1)];
-        html += `<span class="corner" style="left: ${x * 33.3}%; top: ${y * 33.3}%"><span${mark(d)}>${d}</span></span>`;
+        html += `<span class="corner" style="left: ${inset + x * step}%; top: ${inset + y * step}%; width: ${step}%; height: ${step}%"><span${mark(d)}>${d}</span></span>`;
       });
       const centre = entries.centre[cell];
       if (centre.length) html += `<span class="centre" data-count="${Math.min(centre.length, 9)}">${centre.map((d) => `<span${mark(d)}>${d}</span>`).join("")}</span>`;
@@ -393,7 +405,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       redoStack = [];
       selected = new Set();
       cellsEl.replaceChildren();
-      svg.innerHTML = "";
+      svg.innerHTML = underSvg.innerHTML = "";
       onChange();
     },
     // Everything about the board's puzzle, to resume it later (as when switching tabs).
