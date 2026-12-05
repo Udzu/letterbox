@@ -100,7 +100,7 @@
     <div id="info"></div>
     <button id="copy" title="Copy the formatted text">Copy</button>
   </div>
-  <p class="note">Characters with no form in the style stay as they are, highlighted if they should have one. In the enclosed styles and contracted Braille, click a number or contraction to split it, or a digit or letter to join it. Some fonts lack the newer forms, which may show as boxes.</p>
+  <p class="note">Characters with no form in the style stay as they are, highlighted if they should have one. In the enclosed styles and contracted Braille, click a number or contraction to split it, or a digit or letter to join it. Some fonts lack the newer forms, which may show as boxes. Screen readers may read the styled letters one by one by their names, or skip them, so avoid them where accessibility matters.</p>
 </main>
 <script>
 (() => {
@@ -585,10 +585,10 @@
         for (let i = 0; i < n; ) {
           const c = chosen2.find((c2) => c2.start === i);
           if (c) {
-            plan.set(first + i, { length: c.length, cells: c.entry.cells, lower: c.entry.lower, details: { braille: absolute(c) } });
+            plan.set(first + i, { length: c.length, cells: c.entry.cells, lower: c.entry.lower, details: { braille: absolute(c), letters: letters.slice(c.start, c.start + c.length) } });
             i += c.length;
           } else {
-            const options = possible.filter((o) => o.start <= i && i < o.start + o.length && !chosen2.includes(o)).map((o) => ({ id: absolute(o), start: runAt + o.start, end: runAt + o.start + o.length }));
+            const options = possible.filter((o) => o.start <= i && i < o.start + o.length && !chosen2.includes(o)).map((o) => ({ id: absolute(o), start: runAt + o.start, end: runAt + o.start + o.length, letters: letters.slice(o.start, o.start + o.length) }));
             plan.set(first + i, { length: 1, cells: LETTERS[word2[i]], details: options.length > 0 ? { braille: null, options } : void 0 });
             i++;
           }
@@ -990,19 +990,26 @@
     pieceDetails.set(span, details);
     if (details.braille !== void 0) {
       span.classList.add(details.braille ? "joined" : "joinable");
-      span.title = details.braille ? "Click to write in letters" : details.options.length > 1 ? "Click the left or right half to use a contraction starting or ending on that side" : "Click to use a contraction";
+      if (details.braille) span.title = `Click to write \u201C${details.letters}\u201D in letters`;
+      else {
+        const [left2, right2] = [true, false].map((half) => pickContraction(details.options, half).letters);
+        span.title = left2 === right2 ? `Click to contract \u201C${left2}\u201D` : `Click the left half to contract \u201C${left2}\u201D, or the right half to contract \u201C${right2}\u201D`;
+      }
       return span;
     }
-    const { pieces: lengths, at, left, right } = details;
+    const { digits, pieces: lengths, at, left, right } = details;
+    const start = lengths.slice(0, at).reduce((a, b) => a + b, 0);
     if (lengths[at] > 1) {
       span.classList.add("joined");
-      span.title = "Click to split into digits";
+      span.title = `Click to split \u201C${digits.slice(start, start + lengths[at])}\u201D into digits`;
     } else if (left || right) {
       span.classList.add("joinable");
-      span.title = left && right ? "Click the left or right half to join with the digit on that side" : `Click to join with the ${left ? "digit before" : "next digit"}`;
+      const [before, after] = [digits.slice(start - 1, start + 1), digits.slice(start, start + 2)];
+      span.title = left && right ? `Click the left half to join \u201C${before}\u201D, or the right half to join \u201C${after}\u201D` : `Click to join \u201C${left ? before : after}\u201D`;
     }
     return span;
   }
+  var pickContraction = (options, leftHalf) => [...options].sort((a, b) => (leftHalf ? a.start - b.start : b.end - a.end) || b.end - b.start - (a.end - a.start))[0];
   function clearChoices() {
     pieces.clear();
     contractions.forced.clear();
@@ -1084,8 +1091,7 @@
         refused.add(details.braille);
         forced.delete(details.braille);
       } else {
-        const options = [...details.options].sort((a, b) => (leftHalf ? a.start - b.start : b.end - a.end) || b.end - b.start - (a.end - a.start));
-        const { id: id2, start, end } = options[0];
+        const { id: id2, start, end } = pickContraction(details.options, leftHalf);
         for (const other of forced) {
           const [position, length] = other.split(":").map(Number);
           if (position < end && start < position + length) forced.delete(other);
