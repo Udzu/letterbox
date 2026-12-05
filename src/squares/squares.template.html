@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Squares</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "setup" "play" "tools";
+    gap: 16px 32px;
+    align-items: start;
+  }
+  /* side by side on wide screens, and on phones held sideways */
+  @media (min-width: 900px), (min-width: 560px) and (orientation: landscape) {
+    main {
+      grid-template-columns: auto minmax(260px, 1fr);
+      grid-template-areas: "setup setup" "play tools";
+    }
+    #play { width: max(240px, min(560px, 100svh - 70px)); } /* as wide as the board */
+    #tools { padding-top: calc(1.4em + 10px); }
+  }
+  #setup { grid-area: setup; }
+  #play { grid-area: play; }
+  #tools { grid-area: tools; }
+  .intro { margin: 0 0 12px; color: #666; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  label { color: #444; }
+  select, button { font: inherit; font-size: 1rem; }
+  button { cursor: pointer; }
+  #puzzle-rules { margin: 0 0 10px; color: #444; font-size: 0.95rem; }
+  #puzzle-details { margin: 6px 0 0; color: #888; font-size: 0.85rem; }
+  .message { min-height: 1.4em; margin: 10px 0; }
+  .message.solved { color: #070; font-weight: 600; }
+  .keys { margin: 14px 0 0; padding: 0; list-style: none; color: #666; font-size: 0.85rem; }
+  .keys li { margin: 2px 0; }
+  .keys kbd { font-family: inherit; font-size: 0.8rem; padding: 0 4px; border: 1px solid #ccc; border-radius: 3px; background: #f7f7f7; color: #333; }
+
+  #tabs { display: flex; gap: 6px; max-width: 1100px; margin: 0 auto 16px; border-bottom: 1px solid #ccd; }
+  .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
+  .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
+  [hidden] { display: none !important; }
+
+  /* the board */
+  .board {
+    position: relative;
+    width: min(100%, 560px);
+    max-width: calc(100svh - 70px); /* (on short screens, the whole board fits in the window) */
+    min-width: 240px;
+    aspect-ratio: 1;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .board .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); touch-action: none; cursor: pointer; }
+  .board .lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .board .lines path, .board .lines rect { fill: none; vector-effect: non-scaling-stroke; }
+  .board .lines .thin { stroke: #aaa; stroke-width: 1; }
+  .board .lines .thick { stroke: #000; stroke-width: 2.5; }
+  .board .lines .sign, .board .lines .sign-halo { stroke-linecap: round; stroke-linejoin: round; }
+  .board .lines .sign { stroke: #000; stroke-width: 2.2; }
+  .board .lines .sign-halo { stroke: #fff; stroke-width: 6; }
+  .cell { position: relative; overflow: hidden; }
+  .cell.related::before, .cell.same::before { content: ""; position: absolute; inset: 0; }
+  .cell.related::before { background: rgba(0, 0, 0, 0.06); }
+  .cell.same::before { background: rgba(255, 196, 0, 0.38); }
+  .cell .hit { font-weight: 700; color: #000; background: rgba(255, 196, 0, 0.5); border-radius: 2px; padding: 0 1px; }
+  .cell.selected::after { content: ""; position: absolute; inset: 0; background: rgba(60, 140, 255, 0.32); box-shadow: inset 0 0 0 2px rgba(30, 110, 230, 0.6); }
+  .cell .value { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.62); color: #1757c2; }
+  .cell .value.given { color: #000; }
+  .cell.clash .value { color: #d00; }
+  .cell.revealed .value { color: #d26a00; }
+  .cell.wrong .value { color: #d00; text-decoration: line-through; text-decoration-thickness: 2px; }
+  .cell .label { position: absolute; left: 4%; top: 2%; font-size: calc(var(--cell) * 0.2); line-height: 1.1; color: #000; white-space: nowrap; z-index: 1; }
+  .cell .corner { position: absolute; width: 33.3%; height: 33.3%; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); line-height: 1; color: #1757c2; }
+  .cell .centre { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); color: #1757c2; letter-spacing: -0.02em; }
+  .cell .centre[data-count="5"], .cell .centre[data-count="6"] { font-size: calc(var(--cell) * 0.18); }
+  .cell .centre[data-count="7"], .cell .centre[data-count="8"], .cell .centre[data-count="9"] { font-size: calc(var(--cell) * 0.14); }
+  /* round cells (Chain Sudoku): circles on the chains' lines */
+  .cell.round { margin: 13%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #333; }
+  .cell.round::before, .cell.round::after { border-radius: 50%; }
+  .cell.round.selected::after { box-shadow: inset 0 0 0 3px rgba(30, 110, 230, 0.8); }
+  .cell.round .value { font-size: calc(var(--cell) * 0.46); }
+  .cell.round .corner { font-size: calc(var(--cell) * 0.17); }
+  .cell.round .centre { font-size: calc(var(--cell) * 0.17); }
+  .cell.round .centre[data-count="5"], .cell.round .centre[data-count="6"] { font-size: calc(var(--cell) * 0.13); }
+  .cell.round .centre[data-count="7"], .cell.round .centre[data-count="8"], .cell.round .centre[data-count="9"] { font-size: calc(var(--cell) * 0.1); }
+  .board .lines .chain { fill: none; stroke-width: 0.13; stroke-linecap: round; stroke-linejoin: round; vector-effect: none; }
+
+  /* modes and the number pad */
+  #modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; max-width: 420px; }
+  #modes button { padding: 6px 4px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; }
+  #modes button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+  #pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; }
+  #pad button { position: relative; height: 3rem; border: 1px solid #bbb; border-radius: 5px; background: #fff; font-size: 1.4rem; }
+  #pad button:active { background: #e8f0fb; }
+  #pad .colour-only { display: none; }
+  #pad-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 420px; margin-top: 6px; }
+  #pad-row button { height: 2.6rem; border: 1px solid #bbb; border-radius: 5px; background: #fff; }
+  #pad-row button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+  #pad.colours .colour-only { display: block; }
+  #pad.colours .digit { background: var(--swatch); }
+  #pad.colours .label { font-size: 0.9rem; color: #444; }
+  #pad[data-mode="corner"] .label { position: absolute; top: 3px; left: 6px; font-size: 1rem; }
+  #pad[data-mode="centre"] .label { font-size: 1rem; }
+
+  /* on phones, less space round the board, so it and the number pad fit on the screen together */
+  @media (max-width: 599px) {
+    main { gap: 10px; }
+    #pad button { height: 2.6rem; }
+    #pad-row button { height: 2.3rem; }
+    #puzzle-rules { font-size: 0.85rem; margin-bottom: 6px; }
+    #puzzle-details { margin-top: 4px; font-size: 0.8rem; }
+    .message { margin: 2px 0 4px; }
+  }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button></div>
+<main>
+  <section id="setup">
+    <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
+    <div class="row">
+      <label for="size">Size</label> <select id="size"></select>
+      <label for="difficulty">Difficulty</label> <select id="difficulty"></select>
+      <label id="jigsaw-field" title="Irregular regions in place of the boxes (for the next new puzzle)" hidden><input type="checkbox" id="jigsaw"> Jigsaw</label>
+      <label id="hidden-field" title="Show only each cage's number, not its operation (for the next new puzzle)" hidden><input type="checkbox" id="hidden-ops"> Hide operations</label>
+      <button type="button" id="new">New puzzle</button>
+    </div>
+  </section>
+  <section id="play">
+    <p id="puzzle-rules"></p>
+    <div id="board"></div>
+    <p id="puzzle-details"></p>
+    <div id="message" class="message" aria-live="polite"></div>
+  </section>
+  <section id="tools">
+    <div id="modes" role="group" aria-label="What the number pad and keys enter"></div>
+    <div id="pad"></div>
+    <div id="pad-row">
+      <button type="button" id="multi" aria-pressed="false" title="While on, tapping or clicking a cell adds it to the selection, or takes it away (as Shift- or Ctrl-click does)">Select several</button>
+      <button type="button" id="delete" title="Clear the selected cells (Delete or Backspace): in colour mode their colours; in corner or centre mode those marks first; otherwise numbers, then marks, then colours">Delete</button>
+    </div>
+    <div class="row" style="margin-top: 12px">
+      <button type="button" id="check" title="Count the numbers you've entered that are wrong">Check</button>
+      <button type="button" id="give-up" title="Show the solution (you can undo this)">Give up</button>
+      <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
+      <button type="button" id="restart" title="Take away everything you've entered (you can undo this)">Restart</button>
+    </div>
+    <div class="row">
+      <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
+      <label title="Show in red any number that's twice in a row, column, box, region or chain, any full cage that misses its number, and any two numbers that break the sign between them"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Shade the row and column (and box, region or chain) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
+    </div>
+    <ul class="keys">
+      <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it.</li>
+      <li><kbd>1</kbd>–<kbd>9</kbd> enter in the current mode, <kbd>Shift</kbd>+number a corner mark, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+number a centre mark, and <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+<kbd>Shift</kbd>+number a colour.</li>
+      <li><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> switch mode; arrows move (with <kbd>Shift</kbd> to add cells); <kbd>Delete</kbd> clears; <kbd>Esc</kbd> deselects.</li>
+      <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>
+    </ul>
+  </section>
+</main>
+<!-- @worker worker.js maker -->
+<!-- @inline page.js -->
+<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
+</body>
+</html>

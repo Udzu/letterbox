@@ -1,0 +1,241 @@
+// The Squares page: a tab for each kind of puzzle (see variants.js), sharing one board. Each tab has its own
+// settings, puzzle, entries and undo history; its puzzle, entries and settings are kept between visits in
+// localStorage "squares-<kind>" (e.g. "squares-sudoku"), and the display options for all tabs in "squares-options".
+// #calcudoku in the address opens that tab (and Sudoku is the tab with none). Puzzles are made in a Web Worker
+// where there is one.
+
+import { DIFFICULTIES } from "./latin.js";
+import { VARIANTS } from "./variants.js";
+import { createBoard } from "./board.js";
+
+const $ = (id) => document.getElementById(id);
+const sizeEl = $("size");
+const difficultyEl = $("difficulty");
+const hiddenEl = $("hidden-ops");
+const jigsawEl = $("jigsaw");
+const messageEl = $("message");
+const rulesEl = $("puzzle-rules");
+const detailsEl = $("puzzle-details");
+const errorsEl = $("show-errors");
+const clashesEl = $("show-clashes");
+const highlightEl = $("highlight");
+const multiEl = $("multi");
+const newEl = $("new");
+const tabEls = [...document.querySelectorAll("#tabs .tab")];
+const options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
+
+for (const d of DIFFICULTIES) difficultyEl.add(new Option(d[0].toUpperCase() + d.slice(1), d));
+
+const load = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch (e) {
+    return null;
+  }
+};
+const store = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {}
+};
+
+// each tab's state while the page is open: its settings and, once shown, its board (puzzle, entries, undo history)
+// (the sizes offered by a kind of puzzle with the given settings)
+const sizesFor = (variant, settings) => variant.sizesFor?.(settings) ?? variant.sizes;
+const tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) => {
+  const saved = load(`squares-${kind}`);
+  const settings = {
+    difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium",
+    hidden: saved?.settings?.hidden === true,
+    jigsaw: saved?.settings?.jigsaw === true,
+  };
+  settings.n = sizesFor(variant, settings).includes(saved?.settings?.n) ? saved.settings.n : variant.size;
+  return [kind, { variant, settings, board: null }];
+}));
+let active = null; // the kind of puzzle shown
+let checked = null; // the message from the last Check, shown until the next change
+let making = null; // { id, kind } while a puzzle is being made
+
+const board = createBoard($("board"), {
+  modesEl: $("modes"),
+  padEl: $("pad"),
+  onChange() {
+    checked = null;
+    update();
+    save();
+  },
+});
+
+// the stored form of a puzzle the board shows (without what the layout added)
+const stored = (puzzle) => {
+  const { groups, regions, labels, broken, ...rest } = puzzle;
+  return rest;
+};
+
+function update() {
+  const tab = tabs[active];
+  newEl.disabled = making !== null;
+  if (!board.puzzle) {
+    rulesEl.textContent = detailsEl.textContent = "";
+    messageEl.className = "message";
+    messageEl.textContent = making ? "Making a puzzle…" : "";
+    return;
+  }
+  rulesEl.textContent = tab.variant.rules(board.puzzle);
+  detailsEl.textContent = tab.variant.details(board.puzzle);
+  const { solved, revealed } = board.progress();
+  messageEl.className = solved && !revealed ? "message solved" : "message";
+  messageEl.textContent = making ? "Making a puzzle…"
+    : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.`
+    : solved ? "Solved!" : checked || "";
+  $("give-up").disabled = solved;
+  $("check").disabled = solved;
+  $("undo").disabled = !board.canUndo();
+  $("redo").disabled = !board.canRedo();
+}
+
+function save() {
+  const tab = tabs[active];
+  if (!board.puzzle) return;
+  store(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
+}
+
+// ---- making puzzles (in a worker if possible)
+
+let worker = null;
+let nextId = 0;
+function make(kind, settings) {
+  return new Promise((resolve) => {
+    if (worker !== false) {
+      try {
+        worker ??= new Worker(URL.createObjectURL(new Blob([$("maker").textContent], { type: "text/javascript" })));
+        const id = ++nextId;
+        const listen = ({ data }) => {
+          if (data.id !== id) return;
+          worker.removeEventListener("message", listen);
+          resolve(data.puzzle);
+        };
+        worker.addEventListener("message", listen);
+        worker.postMessage({ id, variant: kind, settings });
+        return;
+      } catch (e) {
+        worker = false; // (e.g. some browsers over file://)
+      }
+    }
+    setTimeout(() => resolve(VARIANTS[kind].generate(settings)), 20); // (after the message is shown)
+  });
+}
+
+async function newPuzzle({ record = true } = {}) {
+  if (making) return;
+  const kind = active;
+  const tab = tabs[kind];
+  making = { kind };
+  update();
+  const puzzle = await make(kind, { ...tab.settings });
+  making = null;
+  if (active === kind) board.load(tab.variant.layout(puzzle), null, { record });
+  else {
+    // (the tab was left while the puzzle was made: it shows the new puzzle when it's next opened)
+    tab.board = null;
+    store(`squares-${kind}`, { puzzle, entries: null, settings: tab.settings });
+    update();
+  }
+}
+
+// ---- tabs
+
+function showSettings(tab) {
+  sizeEl.replaceChildren(...sizesFor(tab.variant, tab.settings).map((n) => new Option(`${n} × ${n}`, n)));
+  sizeEl.value = String(tab.settings.n);
+  difficultyEl.value = tab.settings.difficulty;
+  hiddenEl.checked = tab.settings.hidden;
+  $("hidden-field").hidden = !tab.variant.hidden;
+  jigsawEl.checked = tab.settings.jigsaw;
+  $("jigsaw-field").hidden = !tab.variant.jigsaw;
+}
+
+function show(kind) {
+  if (kind === active) return;
+  if (active && board.puzzle) tabs[active].board = board.state();
+  active = kind;
+  for (const el of tabEls) el.ariaSelected = String(el.dataset.tab === kind);
+  history.replaceState(null, "", kind === "sudoku" ? location.pathname + location.search : `#${kind}`);
+  document.title = `${VARIANTS[kind].name} · Squares`;
+  const tab = tabs[kind];
+  showSettings(tab);
+  checked = null;
+  if (tab.board) return board.resume(tab.board);
+  const saved = load(`squares-${kind}`);
+  if (tab.variant.valid(saved?.puzzle)) {
+    const cells = saved.puzzle.n ** 2;
+    const e = saved.entries;
+    const ok = e && ["values", "corner", "centre", "colours"].every((k) => Array.isArray(e[k]) && e[k].length === cells);
+    board.load(tab.variant.layout(saved.puzzle), ok ? e : null);
+  } else {
+    // (a tab not yet visited: a new puzzle, with the board empty meanwhile)
+    board.blank();
+    newPuzzle({ record: false });
+  }
+}
+
+const fromAddress = () => (location.hash.slice(1) in VARIANTS ? location.hash.slice(1) : "sudoku");
+for (const el of tabEls) el.addEventListener("click", () => show(el.dataset.tab));
+window.addEventListener("hashchange", () => show(fromAddress()));
+
+// ---- controls
+
+sizeEl.addEventListener("change", () => {
+  tabs[active].settings.n = Number(sizeEl.value);
+  save();
+});
+difficultyEl.addEventListener("change", () => {
+  tabs[active].settings.difficulty = difficultyEl.value;
+  save();
+});
+hiddenEl.addEventListener("change", () => {
+  tabs[active].settings.hidden = hiddenEl.checked;
+  save();
+});
+jigsawEl.addEventListener("change", () => {
+  const tab = tabs[active];
+  tab.settings.jigsaw = jigsawEl.checked;
+  // (the sizes offered may change: a size no longer offered goes back to the default)
+  if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
+  showSettings(tab);
+  save();
+});
+newEl.addEventListener("click", () => newPuzzle());
+$("give-up").addEventListener("click", () => board.giveUp());
+$("restart").addEventListener("click", () => board.restart());
+$("undo").addEventListener("click", () => board.undo());
+$("redo").addEventListener("click", () => board.redo());
+$("check").addEventListener("click", () => {
+  const { filled, wrong, empty, solved } = board.progress();
+  if (solved) return;
+  const cells = (k) => `${k.toLocaleString()} ${k === 1 ? "number" : "numbers"}`;
+  checked = !filled ? "You haven't entered any numbers yet."
+    : wrong ? `${wrong === 1 ? "1 error" : `${wrong} errors`} in the ${cells(filled)} you've entered.`
+    : `No errors so far: ${cells(filled)} entered, ${empty.toLocaleString()} to go.`;
+  messageEl.textContent = checked;
+});
+$("delete").addEventListener("click", () => board.clear());
+multiEl.addEventListener("click", () => {
+  multiEl.ariaPressed = String(multiEl.ariaPressed !== "true");
+  board.setOptions({ multi: multiEl.ariaPressed === "true" });
+});
+for (const el of [errorsEl, clashesEl, highlightEl]) {
+  el.addEventListener("change", () => {
+    board.setOptions(options());
+    store("squares-options", options());
+  });
+}
+
+// ---- start
+
+const savedOptions = load("squares-options");
+errorsEl.checked = savedOptions?.errors ?? false;
+clashesEl.checked = savedOptions?.clashes ?? true;
+highlightEl.checked = savedOptions?.highlight ?? true;
+board.setOptions(options());
+show(fromAddress());
