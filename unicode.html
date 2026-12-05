@@ -121,7 +121,7 @@
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <a href="format.html">Format</a>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="tidy.html">Tidy</a>&nbsp;· <b>Unicode</b>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;&nbsp;|&nbsp; <a href="ladders.html">Ladders</a>&nbsp;· <a href="words.html">Words</a></div></nav>
 <main>
-  <p class="intro">Find Unicode characters and emoji by name, alias, keyword, <button type="button" class="term" aria-controls="help-codepoint" aria-expanded="false">codepoint</button><span class="help" id="help-codepoint" hidden> (e.g. U+1F600)</span>, <button type="button" class="term" aria-controls="help-meaning" aria-expanded="false">meaning</button><span class="help" id="help-meaning" hidden> (of CJK ideographs, e.g. water finds 水)</span>, <button type="button" class="term" aria-controls="help-reading" aria-expanded="false">reading</button><span class="help" id="help-reading" hidden> (e.g. <span class="nowrap">zh:shui or zh:shui3 for Mandarin</span>, <span class="nowrap">yue:seoi or yue:seoi2 Cantonese</span>, <span class="nowrap">ja:mizu or ja:みず Japanese</span>, <span class="nowrap">ko:su or ko:수 Korean</span>, <span class="nowrap">vi:thuy Vietnamese</span>)</span> or <button type="button" class="term" aria-controls="help-radical" aria-expanded="false">radical</button><span class="help" id="help-radical" hidden> (e.g. <span class="nowrap">rs:85 or rs:水</span>, <span class="nowrap">rs:85+3 for 3 more strokes</span>, or <span class="nowrap">rs: for a list</span>)</span>, or paste non-ASCII text to see what it's made of. Click a character to copy it, or a name for details (including emoji styles and skin tone combinations). To collect several characters, use + or shift-click them.</p>
+  <p class="intro">Find Unicode characters and emoji by name, alias, keyword, <button type="button" class="term" aria-controls="help-codepoint" aria-expanded="false">codepoint</button><span class="help" id="help-codepoint" hidden> (e.g. U+1F600)</span>, <button type="button" class="term" aria-controls="help-meaning" aria-expanded="false">meaning</button><span class="help" id="help-meaning" hidden> (of CJK ideographs, e.g. water finds 水)</span>, <button type="button" class="term" aria-controls="help-reading" aria-expanded="false">reading</button><span class="help" id="help-reading" hidden> (e.g. <span class="nowrap">zh:shui or zh:shui3 for Mandarin</span>, <span class="nowrap">yue:seoi or yue:seoi2 Cantonese</span>, <span class="nowrap">ja:mizu or ja:みず Japanese</span>, <span class="nowrap">ko:su or ko:수 Korean</span>, <span class="nowrap">vi:thuy Vietnamese</span>)</span>, <button type="button" class="term" aria-controls="help-radical" aria-expanded="false">radical</button><span class="help" id="help-radical" hidden> (e.g. <span class="nowrap">rs:85 or rs:水</span>, <span class="nowrap">rs:85+3 for 3 more strokes</span>, or <span class="nowrap">rs: for a list</span>)</span> or a <button type="button" class="term" aria-controls="help-both" aria-expanded="false">mix of these</button><span class="help" id="help-both" hidden> (e.g. <span class="nowrap">yue:wong4 &amp; surname</span> or <span class="nowrap">ja:mizu &amp; rs:85</span>)</span>, or paste non-ASCII text to see what it's made of. Click a character to copy it, or a name for details (including emoji styles and skin tone combinations). To collect several characters, use + or shift-click them.</p>
   <input id="query" type="text" placeholder="Name, text or U+codepoint..." autocomplete="off" spellcheck="false" autofocus>
   <div id="filters">
     <select id="category" aria-label="Category"></select>
@@ -921,7 +921,9 @@
     return el("span", { className: "glyph", textContent: text });
   }
   function explanation(entry, label) {
-    if (!label || label.text === displayName(entry)) return "";
+    if (!label) return "";
+    if (label.kind === BOTH) return label.parts.map((part) => explanation(entry, part)).filter(Boolean).join(" \xB7 ");
+    if (label.text === displayName(entry)) return "";
     if (label.kind === READING) return label.text;
     if (label.kind === MEANING) return `meaning \u201C${label.text}\u201D`;
     if (label.kind === EMOJI) return `emoji name \u201C${label.text}\u201D`;
@@ -1111,36 +1113,32 @@
       fillFilters(null);
     };
     if (!query.trim() && !active) return clear();
-    const rs = radicalQuery(query);
-    const reading = rs ? null : readingQuery(query);
-    if (reading && !reading.terms.length) return clear(`Type a ${LANGUAGES[reading.lang].name} reading after the colon.`);
-    if ((rs || reading) && !readings) {
+    const parts = query.split(/\s+&\s+/).filter((part) => part.trim());
+    const combined = parts.length > 1 && parts.some((part) => radicalQuery(part) || readingQuery(part));
+    const needed = combined || radicalQuery(query) || readingQuery(query);
+    if (needed && !readings) {
       clear("Loading readings\u2026");
       loadReadings().then(show, () => {
-        if (radicalQuery(input.value) || readingQuery(input.value)) summary.textContent = "Couldn't load the readings. Open this page once while online (in the app, if you've installed it) and they'll be kept for offline use.";
+        if (input.value === query) summary.textContent = "Couldn't load the readings. Open this page once while online (in the app, if you've installed it) and they'll be kept for offline use.";
       });
       return;
     }
     let all;
     let about = "";
-    if (rs) {
-      if (!rs.radical) return showRadicals();
-      const id = readings.radical(rs.radical);
-      if (!id) return clear(notRadical(rs.radical));
-      about = ` with radical ${radicalName(id)}${rs.extra === null ? "" : ` + ${strokes(rs.extra)}`}`;
-      all = readings.byRadical(id, rs.extra).map(({ cp, radical, extra }) => ({ entry: unicode.entryFor(cp), label: { kind: READING, text: `radical ${radical} + ${strokes(extra)}` } }));
-    } else if (reading) {
-      const { name } = LANGUAGES[reading.lang];
-      all = readings.search(reading.lang, reading.terms).map(({ cp, reading: r }) => ({ entry: unicode.entryFor(cp), label: { kind: READING, text: `${name} ${r}` } }));
-    } else {
-      all = unicode.search(query);
-      if (readings && unicode.lookup(query) === null) {
-        const listed = new Set(all.map((r) => r.entry));
-        for (const { cp, meaning } of readings.define(normalize(query))) {
-          const entry = unicode.entryFor(cp);
-          if (!listed.has(entry)) all.push({ entry, label: { kind: MEANING, text: meaning } });
-        }
+    if (combined) {
+      const found2 = [];
+      for (const part of parts) {
+        const result = resultsFor(part, true);
+        if (result.error) return clear(result.error);
+        found2.push(result.all);
       }
+      const others = found2.slice(1).map((list) => new Map(list.map((r) => [r.entry, r.label])));
+      all = found2[0].filter((r) => others.every((m) => m.has(r.entry))).map((r) => ({ entry: r.entry, label: { kind: BOTH, parts: [r.label, ...others.map((m) => m.get(r.entry))] } }));
+    } else {
+      const result = resultsFor(query, false);
+      if (result.error) return clear(result.error);
+      if (result.radicals) return showRadicals();
+      ({ all, about } = result);
     }
     fillFilters(all.map((r) => r.entry));
     found = all.filter((r) => passes(r.entry));
@@ -1149,6 +1147,36 @@
     summary.textContent = `${n === 0 ? "No" : n.toLocaleString("en")} result${n === 1 ? "" : "s"}${about}`;
     if (n) summary.append(" ", viewButtons());
     more();
+  }
+  function resultsFor(query, part) {
+    const rs = radicalQuery(query);
+    const reading = rs ? null : readingQuery(query);
+    if (reading && !reading.terms.length) return { error: `Type a ${LANGUAGES[reading.lang].name} reading after the colon.` };
+    if (rs) {
+      if (!rs.radical) return part ? { error: "Type a radical after rs:, like rs:85 or rs:\u6C34." } : { radicals: true };
+      const id = readings.radical(rs.radical);
+      if (!id) return { error: notRadical(rs.radical) };
+      return {
+        about: ` with radical ${radicalName(id)}${rs.extra === null ? "" : ` + ${strokes(rs.extra)}`}`,
+        all: readings.byRadical(id, rs.extra).map(({ cp, radical, extra }) => ({ entry: unicode.entryFor(cp), label: { kind: READING, text: `radical ${radical} + ${strokes(extra)}` } }))
+      };
+    }
+    if (reading) {
+      const { name } = LANGUAGES[reading.lang];
+      return {
+        about: "",
+        all: readings.search(reading.lang, reading.terms).map(({ cp, reading: r }) => ({ entry: unicode.entryFor(cp), label: { kind: READING, text: `${name} ${r}` } }))
+      };
+    }
+    const all = unicode.search(query);
+    if (readings && unicode.lookup(query) === null) {
+      const listed = new Set(all.map((r) => r.entry));
+      for (const { cp, meaning } of readings.define(normalize(query))) {
+        const entry = unicode.entryFor(cp);
+        if (!listed.has(entry)) all.push({ entry, label: { kind: MEANING, text: meaning } });
+      }
+    }
+    return { all, about: "" };
   }
   var strokes = (n) => `${n} stroke${Math.abs(n) === 1 ? "" : "s"}`;
   function radicalName(id) {
@@ -1192,6 +1220,7 @@
   }
   var READING = "reading";
   var MEANING = "meaning";
+  var BOTH = "both";
   var READINGS_URL = "unicode/readings.txt";
   var readings = null;
   var readingsLoad = null;
