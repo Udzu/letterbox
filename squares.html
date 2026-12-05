@@ -1,0 +1,780 @@
+<!doctype html>
+<!-- Generated from src/squares/squares.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Squares</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "setup" "play" "tools";
+    gap: 16px 32px;
+    align-items: start;
+  }
+  /* side by side on wide screens, and on phones held sideways */
+  @media (min-width: 900px), (min-width: 560px) and (orientation: landscape) {
+    main {
+      grid-template-columns: auto minmax(260px, 1fr);
+      grid-template-areas: "setup setup" "play tools";
+    }
+    #play { width: max(240px, min(560px, 100svh - 70px)); } /* as wide as the board */
+    #tools { padding-top: calc(1.4em + 10px); }
+  }
+  #setup { grid-area: setup; }
+  #play { grid-area: play; }
+  #tools { grid-area: tools; }
+  .intro { margin: 0 0 12px; color: #666; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  label { color: #444; }
+  select, button { font: inherit; font-size: 1rem; }
+  button { cursor: pointer; }
+  #puzzle-description { margin: 0 0 10px; color: #444; font-size: 0.95rem; }
+  .message { min-height: 1.4em; margin: 10px 0; }
+  .message.solved { color: #070; font-weight: 600; }
+  .keys { margin: 14px 0 0; padding: 0; list-style: none; color: #666; font-size: 0.85rem; }
+  .keys li { margin: 2px 0; }
+  .keys kbd { font-family: inherit; font-size: 0.8rem; padding: 0 4px; border: 1px solid #ccc; border-radius: 3px; background: #f7f7f7; color: #333; }
+
+  /* the board */
+  .board {
+    position: relative;
+    width: min(100%, 560px);
+    max-width: calc(100svh - 70px); /* (on short screens, the whole board fits in the window) */
+    min-width: 240px;
+    aspect-ratio: 1;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .board .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); touch-action: none; cursor: pointer; }
+  .board .lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .board .lines path, .board .lines rect { fill: none; vector-effect: non-scaling-stroke; }
+  .board .lines .thin { stroke: #aaa; stroke-width: 1; }
+  .board .lines .thick { stroke: #000; stroke-width: 2.5; }
+  .cell { position: relative; overflow: hidden; }
+  .cell.related::before, .cell.same::before { content: ""; position: absolute; inset: 0; }
+  .cell.related::before { background: rgba(0, 0, 0, 0.06); }
+  .cell.same::before { background: rgba(255, 196, 0, 0.38); }
+  .cell .hit { font-weight: 700; color: #000; background: rgba(255, 196, 0, 0.5); border-radius: 2px; padding: 0 1px; }
+  .cell.selected::after { content: ""; position: absolute; inset: 0; background: rgba(60, 140, 255, 0.32); box-shadow: inset 0 0 0 2px rgba(30, 110, 230, 0.6); }
+  .cell .value { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.62); color: #1757c2; }
+  .cell .value.given { color: #000; }
+  .cell.clash .value { color: #d00; }
+  .cell.revealed .value { color: #d26a00; }
+  .cell.wrong .value { color: #d00; text-decoration: line-through; text-decoration-thickness: 2px; }
+  .cell .corner { position: absolute; width: 33.3%; height: 33.3%; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); line-height: 1; color: #1757c2; }
+  .cell .centre { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); color: #1757c2; letter-spacing: -0.02em; }
+  .cell .centre[data-count="5"], .cell .centre[data-count="6"] { font-size: calc(var(--cell) * 0.18); }
+  .cell .centre[data-count="7"], .cell .centre[data-count="8"], .cell .centre[data-count="9"] { font-size: calc(var(--cell) * 0.14); }
+
+  /* modes and the number pad */
+  #modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; max-width: 420px; }
+  #modes button { padding: 6px 4px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; }
+  #modes button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+  #pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; }
+  #pad button { position: relative; height: 3rem; border: 1px solid #bbb; border-radius: 5px; background: #fff; font-size: 1.4rem; }
+  #pad button:active { background: #e8f0fb; }
+  #pad .colour-only { display: none; }
+  #pad-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 420px; margin-top: 6px; }
+  #pad-row button { height: 2.6rem; border: 1px solid #bbb; border-radius: 5px; background: #fff; }
+  #pad-row button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+  #pad.colours .colour-only { display: block; }
+  #pad.colours .digit { background: var(--swatch); }
+  #pad.colours .label { font-size: 0.9rem; color: #444; }
+  #pad[data-mode="corner"] .label { position: absolute; top: 3px; left: 6px; font-size: 1rem; }
+  #pad[data-mode="centre"] .label { font-size: 1rem; }
+
+  /* on phones, less space round the board, so it and the number pad fit on the screen together */
+  @media (max-width: 599px) {
+    main { gap: 10px; }
+    .message { margin: 6px 0; }
+    #pad button { height: 2.6rem; }
+    #pad-row button { height: 2.3rem; }
+    #puzzle-description { font-size: 0.85rem; margin-bottom: 6px; }
+  }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
+<main>
+  <section id="setup">
+    <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick: Sudoku for now, with KenKen, Strimko and Futoshiki to come.</p>
+    <div class="row">
+      <label for="size">Size</label> <select id="size"></select>
+      <label for="difficulty">Difficulty</label> <select id="difficulty"></select>
+      <button type="button" id="new">New puzzle</button>
+    </div>
+  </section>
+  <section id="play">
+    <p id="puzzle-description"></p>
+    <div id="board"></div>
+    <div id="message" class="message" aria-live="polite"></div>
+  </section>
+  <section id="tools">
+    <div id="modes" role="group" aria-label="What the number pad and keys enter"></div>
+    <div id="pad"></div>
+    <div id="pad-row">
+      <button type="button" id="multi" aria-pressed="false" title="While on, tapping or clicking a cell adds it to the selection, or takes it away (as Shift- or Ctrl-click does)">Select several</button>
+      <button type="button" id="delete" title="Clear the selected cells (Delete or Backspace): in colour mode their colours; in corner or centre mode those marks first; otherwise numbers, then marks, then colours">Delete</button>
+    </div>
+    <div class="row" style="margin-top: 12px">
+      <button type="button" id="check" title="Count the numbers you've entered that are wrong">Check</button>
+      <button type="button" id="give-up" title="Show the solution (you can undo this)">Give up</button>
+      <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
+      <button type="button" id="restart" title="Take away everything you've entered (you can undo this)">Restart</button>
+    </div>
+    <div class="row">
+      <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
+      <label title="Show in red any number that's twice in a row, column or box"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Shade the row, column and box of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
+    </div>
+    <ul class="keys">
+      <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it.</li>
+      <li><kbd>1</kbd>–<kbd>9</kbd> enter in the current mode, <kbd>Shift</kbd>+number a corner mark, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+number a centre mark, and <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+<kbd>Shift</kbd>+number a colour.</li>
+      <li><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> switch mode; arrows move (with <kbd>Shift</kbd> to add cells); <kbd>Delete</kbd> clears; <kbd>Esc</kbd> deselects.</li>
+      <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(() => {
+  // src/squares/latin.js
+  function rowsAndColumns(n) {
+    const groups = [];
+    for (let r = 0; r < n; r++) groups.push(Array.from({ length: n }, (_, c) => r * n + c));
+    for (let c = 0; c < n; c++) groups.push(Array.from({ length: n }, (_, r) => r * n + c));
+    return groups;
+  }
+  var SUDOKU_BOXES = { 4: [2, 2], 6: [3, 2], 8: [4, 2], 9: [3, 3] };
+  function sudokuBoxes(n) {
+    const [w, h] = SUDOKU_BOXES[n];
+    const boxes = [];
+    for (let top = 0; top < n; top += h) {
+      for (let left = 0; left < n; left += w) {
+        const box = [];
+        for (let r = top; r < top + h; r++) for (let c = left; c < left + w; c++) box.push(r * n + c);
+        boxes.push(box);
+      }
+    }
+    return boxes;
+  }
+  var sudokuGroups = (n) => [...rowsAndColumns(n), ...sudokuBoxes(n)];
+  function peersOf(n, groups) {
+    const peers = Array.from({ length: n * n }, () => /* @__PURE__ */ new Set());
+    for (const group of groups) for (const a of group) for (const b of group) if (a !== b) peers[a].add(b);
+    return peers.map((set) => [...set]);
+  }
+  var bitCount = (x) => {
+    let count = 0;
+    for (; x; x &= x - 1) count++;
+    return count;
+  };
+  var isSingle = (x) => x !== 0 && (x & x - 1) === 0;
+  var digitOf = (bit) => 31 - Math.clz32(bit) + 1;
+  function solver(n, groups) {
+    const cells = n * n;
+    const all = (1 << n) - 1;
+    const peers = peersOf(n, groups);
+    const full = groups.filter((g) => g.length === n);
+    function propagate(cands, done) {
+      for (let changed = true; changed; ) {
+        changed = false;
+        for (let cell = 0; cell < cells; cell++) {
+          if (done[cell] || !isSingle(cands[cell])) continue;
+          done[cell] = 1;
+          changed = true;
+          const bit = cands[cell];
+          for (const p of peers[cell]) {
+            if (!(cands[p] & bit)) continue;
+            cands[p] &= ~bit;
+            if (!cands[p]) return false;
+          }
+        }
+        for (const group of full) {
+          for (let bit = 1; bit <= all; bit <<= 1) {
+            let place = -1;
+            let count = 0;
+            for (const cell of group) {
+              if (cands[cell] & bit) {
+                place = cell;
+                if (++count > 1) break;
+              }
+            }
+            if (count === 0) return false;
+            if (count === 1 && cands[place] !== bit) {
+              cands[place] = bit;
+              changed = true;
+            }
+          }
+        }
+      }
+      return true;
+    }
+    function start(grid) {
+      const cands = new Array(cells).fill(all);
+      for (let cell = 0; cell < cells; cell++) if (grid[cell]) cands[cell] = 1 << grid[cell] - 1;
+      return cands;
+    }
+    function solve(grid, { limit = 2, random = null } = {}) {
+      let count = 0;
+      let solution = null;
+      function search(cands, done) {
+        if (!propagate(cands, done)) return;
+        let best = -1;
+        let fewest = Infinity;
+        for (let cell = 0; cell < cells; cell++) {
+          const k = bitCount(cands[cell]);
+          if (k > 1 && k < fewest) {
+            fewest = k;
+            best = cell;
+            if (k === 2) break;
+          }
+        }
+        if (best < 0) {
+          if (count++ === 0) solution = cands.map(digitOf);
+          return;
+        }
+        const bits = [];
+        for (let bit = 1; bit <= all; bit <<= 1) if (cands[best] & bit) bits.push(bit);
+        if (random) shuffle(bits, random);
+        for (const bit of bits) {
+          const next = cands.slice();
+          next[best] = bit;
+          search(next, done.slice());
+          if (count >= limit) return;
+        }
+      }
+      search(start(grid), new Uint8Array(cells));
+      return { count, solution };
+    }
+    function singlesSolve(grid) {
+      const cands = start(grid);
+      return propagate(cands, new Uint8Array(cells)) && cands.every(isSingle);
+    }
+    return { solve, singlesSolve, unique: (grid) => solve(grid).count === 1 };
+  }
+  function shuffle(array, random = Math.random) {
+    for (let i = array.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+  }
+  var DIFFICULTIES = ["easy", "medium", "hard"];
+  function generate(n, groups, difficulty = "medium", random = Math.random) {
+    const { solve, singlesSolve, unique } = solver(n, groups);
+    const cells = n * n;
+    let result = null;
+    for (let attempt = 0; attempt < (difficulty === "hard" ? 10 : 1); attempt++) {
+      const solution = solve(new Array(cells).fill(0), { limit: 1, random }).solution;
+      const givens = solution.slice();
+      const keep = difficulty === "easy" ? Math.ceil(cells * 0.45) : 0;
+      let count = cells;
+      const pairs = [];
+      for (let cell = 0; cell <= (cells - 1) / 2; cell++) pairs.push(cell);
+      for (const cell of shuffle(pairs, random)) {
+        const pair = [.../* @__PURE__ */ new Set([cell, cells - 1 - cell])];
+        if (count - pair.length < keep) continue;
+        for (const c of pair) givens[c] = 0;
+        if (unique(givens) && (difficulty === "hard" || singlesSolve(givens))) count -= pair.length;
+        else for (const c of pair) givens[c] = solution[c];
+      }
+      result = { givens, solution };
+      if (difficulty !== "hard" || !singlesSolve(givens)) break;
+    }
+    return result;
+  }
+  function clashes(values, groups) {
+    const bad = /* @__PURE__ */ new Set();
+    for (const group of groups) {
+      const seen = /* @__PURE__ */ new Map();
+      for (const cell of group) {
+        const v = values[cell];
+        if (!v) continue;
+        if (seen.has(v)) {
+          bad.add(cell);
+          bad.add(seen.get(v));
+        } else seen.set(v, cell);
+      }
+    }
+    return bad;
+  }
+
+  // src/squares/board.js
+  var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
+  var MODES = [
+    ["number", "Number", "Z"],
+    ["corner", "Corner", "X"],
+    ["centre", "Centre", "C"],
+    ["colour", "Colour", "V"]
+  ];
+  var KINDS = ["values", "corner", "centre", "colours", "revealed"];
+  var emptyEntries = (cells) => ({
+    values: new Array(cells).fill(0),
+    corner: Array.from({ length: cells }, () => []),
+    centre: Array.from({ length: cells }, () => []),
+    colours: Array.from({ length: cells }, () => []),
+    revealed: []
+  });
+  var copyEntries = (e) => ({ values: e.values.slice(), corner: e.corner.map((m) => m.slice()), centre: e.centre.map((m) => m.slice()), colours: e.colours.map((m) => m.slice()), revealed: (e.revealed || []).slice() });
+  var sameEntries = (a, b) => KINDS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+  var CORNER_PLACES = [[0, 0], [2, 0], [0, 2], [2, 2], [1, 0], [1, 2], [0, 1], [2, 1], [1, 1]];
+  function createBoard(root, { modesEl, padEl, onChange = () => {
+  } }) {
+    let puzzle = null;
+    let entries = null;
+    let selected = /* @__PURE__ */ new Set();
+    let cursor = -1;
+    let mode = "number";
+    let options2 = { errors: false, clashes: true, highlight: true, multi: false };
+    let peers = [];
+    let undoStack = [];
+    let redoStack = [];
+    root.classList.add("board");
+    const cellsEl = document.createElement("div");
+    cellsEl.className = "cells";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("lines");
+    root.append(cellsEl, svg);
+    let cellEls = [];
+    new ResizeObserver(() => root.style.setProperty("--cell", `${root.clientWidth / (puzzle?.n || 9)}px`)).observe(root);
+    function build() {
+      const n = puzzle.n;
+      root.style.setProperty("--n", n);
+      root.style.setProperty("--cell", `${root.clientWidth / n}px`);
+      cellsEl.replaceChildren();
+      cellEls = [];
+      peers = peersOf(n, puzzle.groups);
+      for (let cell = 0; cell < n * n; cell++) {
+        const el = document.createElement("div");
+        el.className = "cell";
+        el.dataset.cell = cell;
+        cellsEl.append(el);
+        cellEls.push(el);
+      }
+      svg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+      const thin = [];
+      const thick = [];
+      const region = (r, c) => puzzle.regions[r * n + c];
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (c < n - 1) (region(r, c) !== region(r, c + 1) ? thick : thin).push(`M${c + 1} ${r}v1`);
+          if (r < n - 1) (region(r, c) !== region(r + 1, c) ? thick : thin).push(`M${c} ${r + 1}h1`);
+        }
+      }
+      svg.innerHTML = `<path class="thin" d="${thin.join("")}"/><path class="thick" d="${thick.join("")}"/><rect class="thick" x="0" y="0" width="${n}" height="${n}"/>`;
+      buildPad();
+    }
+    function render() {
+      if (!puzzle) return;
+      const n = puzzle.n;
+      const all = puzzle.givens.map((g, cell) => g || entries.values[cell]);
+      const revealed = new Set(entries.revealed);
+      const clashing = options2.clashes ? clashes(all, puzzle.groups) : /* @__PURE__ */ new Set();
+      const related = new Set(options2.highlight && selected.size === 1 ? peers[[...selected][0]] : []);
+      const chosen = new Set([...selected].map((c) => all[c]));
+      const number = options2.highlight && chosen.size === 1 ? [...chosen][0] : 0;
+      const mark = (d) => d === number ? ' class="hit"' : "";
+      for (let cell = 0; cell < n * n; cell++) {
+        const el = cellEls[cell];
+        const given = puzzle.givens[cell];
+        const value = given || entries.values[cell];
+        const colours = entries.colours[cell];
+        el.classList.toggle("selected", selected.has(cell));
+        el.classList.toggle("related", related.has(cell));
+        el.classList.toggle("same", number !== 0 && value === number);
+        el.classList.toggle("clash", clashing.has(cell));
+        el.classList.toggle("revealed", revealed.has(cell));
+        el.classList.toggle("wrong", options2.errors && !given && value !== 0 && value !== puzzle.solution[cell]);
+        el.style.background = colourFill(colours);
+        if (value) {
+          el.innerHTML = `<span class="value${given ? " given" : ""}">${value}</span>`;
+          continue;
+        }
+        let html = "";
+        entries.corner[cell].forEach((d, i) => {
+          const [x, y] = CORNER_PLACES[i] || CORNER_PLACES[8];
+          html += `<span class="corner" style="left: ${x * 33.3}%; top: ${y * 33.3}%"><span${mark(d)}>${d}</span></span>`;
+        });
+        const centre = entries.centre[cell];
+        if (centre.length) html += `<span class="centre" data-count="${Math.min(centre.length, 9)}">${centre.map((d) => `<span${mark(d)}>${d}</span>`).join("")}</span>`;
+        el.innerHTML = html;
+      }
+      for (const button of modesEl.querySelectorAll("button")) button.ariaPressed = String(button.dataset.mode === mode);
+      padEl.classList.toggle("colours", mode === "colour");
+      padEl.dataset.mode = mode;
+    }
+    function colourFill(colours) {
+      if (!colours.length) return "";
+      if (colours.length === 1) return COLOURS[colours[0] - 1];
+      const step = 360 / colours.length;
+      const stops = colours.map((c, i) => `${COLOURS[c - 1]} ${i * step}deg ${(i + 1) * step}deg`);
+      return `conic-gradient(from 45deg, ${stops.join(", ")})`;
+    }
+    modesEl.replaceChildren(...MODES.map(([name, label, key]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.mode = name;
+      button.textContent = label;
+      button.title = `${label} mode (${key})`;
+      button.addEventListener("click", () => setMode(name));
+      return button;
+    }));
+    function buildPad() {
+      padEl.replaceChildren();
+      const count = Math.max(puzzle.n, COLOURS.length);
+      for (let d = 1; d <= count; d++) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "digit";
+        button.dataset.digit = d;
+        button.innerHTML = `<span class="label">${d}</span>`;
+        if (d <= COLOURS.length) button.style.setProperty("--swatch", COLOURS[d - 1]);
+        if (d > puzzle.n) button.classList.add("colour-only");
+        button.addEventListener("click", () => enter(mode, d));
+        padEl.append(button);
+      }
+    }
+    function setMode(name) {
+      mode = name;
+      render();
+      onChange();
+    }
+    function change(f) {
+      const before = { puzzle, entries: copyEntries(entries) };
+      f(entries);
+      entries.revealed = entries.revealed.filter((c) => entries.values[c] === puzzle.solution[c]);
+      if (sameEntries(before.entries, entries)) return;
+      undoStack.push(before);
+      redoStack = [];
+      render();
+      onChange();
+    }
+    function enter(kind, d) {
+      if (kind !== "colour" && d > puzzle.n) return;
+      if (kind === "colour" && d > COLOURS.length) return;
+      let cells = [...selected];
+      if (kind !== "colour") cells = cells.filter((c) => !puzzle.givens[c]);
+      if (kind === "corner" || kind === "centre") cells = cells.filter((c) => !entries.values[c]);
+      if (!cells.length) return;
+      change((e) => {
+        if (kind === "number") {
+          const off2 = cells.every((c) => e.values[c] === d);
+          for (const c of cells) e.values[c] = off2 ? 0 : d;
+          return;
+        }
+        const list = e[kind === "colour" ? "colours" : kind];
+        const off = cells.every((c) => list[c].includes(d));
+        for (const c of cells) {
+          list[c] = off ? list[c].filter((x) => x !== d) : [.../* @__PURE__ */ new Set([...list[c], d])].sort((a, b) => a - b);
+        }
+      });
+    }
+    function clearSelected() {
+      const cells = [...selected];
+      const free = cells.filter((c) => !puzzle.givens[c]);
+      change((e) => {
+        if (mode === "colour") for (const c of cells) e.colours[c] = [];
+        else if ((mode === "corner" || mode === "centre") && free.some((c) => e[mode][c].length)) for (const c of free) e[mode][c] = [];
+        else if (free.some((c) => e.values[c])) for (const c of free) e.values[c] = 0;
+        else if (free.some((c) => e.corner[c].length || e.centre[c].length)) for (const c of free) e.corner[c] = e.centre[c] = [];
+        else for (const c of cells) e.colours[c] = [];
+      });
+    }
+    function undo() {
+      const last = undoStack.pop();
+      if (!last) return;
+      redoStack.push({ puzzle, entries: copyEntries(entries) });
+      restore(last);
+    }
+    function redo() {
+      const next = redoStack.pop();
+      if (!next) return;
+      undoStack.push({ puzzle, entries: copyEntries(entries) });
+      restore(next);
+    }
+    function restore(state) {
+      const rebuild = state.puzzle !== puzzle;
+      puzzle = state.puzzle;
+      entries = state.entries;
+      if (rebuild) {
+        selected = /* @__PURE__ */ new Set();
+        cursor = -1;
+        build();
+      }
+      render();
+      onChange();
+    }
+    let dragging = null;
+    const cellAt = (e) => {
+      const rect = cellsEl.getBoundingClientRect();
+      const c = Math.floor((e.clientX - rect.left) / rect.width * puzzle.n);
+      const r = Math.floor((e.clientY - rect.top) / rect.height * puzzle.n);
+      return c >= 0 && r >= 0 && c < puzzle.n && r < puzzle.n ? r * puzzle.n + c : -1;
+    };
+    cellsEl.addEventListener("pointerdown", (e) => {
+      if (!puzzle || e.button > 0) return;
+      const cell = cellAt(e);
+      if (cell < 0) return;
+      e.preventDefault();
+      const adding = e.shiftKey || e.ctrlKey || e.metaKey || options2.multi;
+      const add = adding ? !selected.has(cell) : true;
+      if (!adding) selected = /* @__PURE__ */ new Set();
+      if (add) selected.add(cell);
+      else selected.delete(cell);
+      cursor = cell;
+      dragging = { add, last: cell };
+      cellsEl.setPointerCapture(e.pointerId);
+      render();
+    });
+    cellsEl.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const cell = cellAt(e);
+      if (cell < 0 || cell === dragging.last) return;
+      dragging.last = cell;
+      if (dragging.add) selected.add(cell);
+      else selected.delete(cell);
+      cursor = cell;
+      render();
+    });
+    const stop = () => dragging = null;
+    cellsEl.addEventListener("pointerup", stop);
+    cellsEl.addEventListener("pointercancel", stop);
+    cellsEl.addEventListener("dblclick", (e) => {
+      const cell = cellAt(e);
+      const value = cell >= 0 && (puzzle.givens[cell] || entries.values[cell]);
+      if (!value) return;
+      selected = new Set(puzzle.givens.map((g, c) => (g || entries.values[c]) === value ? c : -1).filter((c) => c >= 0));
+      render();
+    });
+    function move(dx, dy, extend) {
+      const n = puzzle.n;
+      if (cursor < 0) cursor = selected.size ? [...selected].at(-1) : 0;
+      else cursor = (Math.floor(cursor / n) + dy + n) % n * n + (cursor % n + dx + n) % n;
+      if (!extend) selected = /* @__PURE__ */ new Set();
+      selected.add(cursor);
+      render();
+    }
+    const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const MODE_KEYS = Object.fromEntries(MODES.map(([name, , key]) => [key.toLowerCase(), name]));
+    document.addEventListener("keydown", (e) => {
+      if (!puzzle || !root.isConnected || root.offsetParent === null) return;
+      const t = e.target;
+      if (t.isContentEditable || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(t.type)) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      let handled = true;
+      const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+      if (digit && Number(digit[1]) > 0 && !e.metaKey) {
+        const other = e.ctrlKey || e.altKey;
+        const kind = mode === "colour" || e.shiftKey && other ? "colour" : e.shiftKey ? "corner" : other ? "centre" : mode;
+        enter(kind, Number(digit[1]));
+      } else if (ctrl && key === "z") (e.shiftKey ? redo : undo)();
+      else if (ctrl && key === "y") redo();
+      else if (ctrl && key === "a") {
+        selected = new Set(puzzle.givens.keys());
+        render();
+      } else if (ctrl || e.altKey) handled = false;
+      else if (ARROWS[e.key]) move(...ARROWS[e.key], e.shiftKey);
+      else if (e.key === "Delete" || e.key === "Backspace") clearSelected();
+      else if (e.key === "Escape") {
+        selected = /* @__PURE__ */ new Set();
+        render();
+      } else if (MODE_KEYS[key] && !e.shiftKey) setMode(MODE_KEYS[key]);
+      else handled = false;
+      if (handled) e.preventDefault();
+    });
+    return {
+      // Show a new puzzle, with the entries given (or none). With record, it can be undone.
+      load(newPuzzle2, newEntries = null, { record = false } = {}) {
+        if (record && puzzle) {
+          undoStack.push({ puzzle, entries: copyEntries(entries) });
+          redoStack = [];
+        }
+        puzzle = newPuzzle2;
+        entries = newEntries ? copyEntries(newEntries) : emptyEntries(puzzle.n * puzzle.n);
+        selected = /* @__PURE__ */ new Set();
+        cursor = -1;
+        build();
+        render();
+        onChange();
+      },
+      // Fill in the solution, marking the numbers that were missing or wrong as revealed (which can be undone).
+      clear: () => clearSelected(),
+      giveUp: () => change((e) => {
+        puzzle.solution.forEach((v, c) => {
+          if (puzzle.givens[c] || e.values[c] === v) return;
+          e.values[c] = v;
+          e.revealed.push(c);
+        });
+      }),
+      // Take away everything entered (which can be undone).
+      restart: () => change((e) => Object.assign(e, emptyEntries(puzzle.n * puzzle.n))),
+      setOptions(next) {
+        options2 = { ...options2, ...next };
+        render();
+      },
+      undo,
+      redo,
+      canUndo: () => undoStack.length > 0,
+      canRedo: () => redoStack.length > 0,
+      get puzzle() {
+        return puzzle;
+      },
+      get entries() {
+        return copyEntries(entries);
+      },
+      get mode() {
+        return mode;
+      },
+      // How the numbers entered compare with the solution.
+      progress() {
+        let filled = 0;
+        let wrong = 0;
+        let empty = 0;
+        puzzle.givens.forEach((g, c) => {
+          if (g) return;
+          const v = entries.values[c];
+          if (!v) empty++;
+          else {
+            filled++;
+            if (v !== puzzle.solution[c]) wrong++;
+          }
+        });
+        return { filled, wrong, empty, solved: empty === 0 && wrong === 0, revealed: entries.revealed.length };
+      }
+    };
+  }
+
+  // src/squares/page.js
+  var STORAGE = "squares-sudoku";
+  var $ = (id) => document.getElementById(id);
+  var sizeEl = $("size");
+  var difficultyEl = $("difficulty");
+  var messageEl = $("message");
+  var describeEl = $("puzzle-description");
+  var errorsEl = $("show-errors");
+  var clashesEl = $("show-clashes");
+  var highlightEl = $("highlight");
+  var multiEl = $("multi");
+  var options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
+  for (const n of Object.keys(SUDOKU_BOXES)) sizeEl.add(new Option(`${n} \xD7 ${n}`, n));
+  for (const d of DIFFICULTIES) difficultyEl.add(new Option(d[0].toUpperCase() + d.slice(1), d));
+  function withLayout(stored) {
+    const regions = new Array(stored.n * stored.n);
+    sudokuBoxes(stored.n).forEach((box, i) => box.forEach((cell) => regions[cell] = i));
+    return { ...stored, groups: sudokuGroups(stored.n), regions };
+  }
+  var checked = null;
+  var board = createBoard($("board"), {
+    modesEl: $("modes"),
+    padEl: $("pad"),
+    onChange() {
+      checked = null;
+      update();
+      save();
+    }
+  });
+  function update() {
+    const { n, difficulty, givens } = board.puzzle;
+    const [w, h] = SUDOKU_BOXES[n];
+    describeEl.textContent = `${n} \xD7 ${n}, ${difficulty}, ${givens.filter(Boolean).length} numbers given. Fill the grid so that every row, column and ${w} \xD7 ${h} box holds each number from 1 to ${n} once.`;
+    const { solved, revealed } = board.progress();
+    messageEl.className = solved && !revealed ? "message solved" : "message";
+    messageEl.textContent = solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.` : solved ? "Solved!" : checked || "";
+    $("give-up").disabled = solved;
+    $("check").disabled = solved;
+    $("undo").disabled = !board.canUndo();
+    $("redo").disabled = !board.canRedo();
+  }
+  function save() {
+    const { n, difficulty, givens, solution } = board.puzzle;
+    try {
+      localStorage.setItem(STORAGE, JSON.stringify({
+        puzzle: { n, difficulty, givens, solution },
+        entries: board.entries,
+        options: options(),
+        settings: { n: Number(sizeEl.value), difficulty: difficultyEl.value }
+      }));
+    } catch (e) {
+    }
+  }
+  function newPuzzle() {
+    const n = Number(sizeEl.value);
+    const difficulty = difficultyEl.value;
+    const { givens, solution } = generate(n, sudokuGroups(n), difficulty);
+    board.load(withLayout({ n, difficulty, givens, solution }), null, { record: true });
+  }
+  $("new").addEventListener("click", newPuzzle);
+  $("give-up").addEventListener("click", () => board.giveUp());
+  $("restart").addEventListener("click", () => board.restart());
+  $("undo").addEventListener("click", () => board.undo());
+  $("redo").addEventListener("click", () => board.redo());
+  $("check").addEventListener("click", () => {
+    const { filled, wrong, empty, solved } = board.progress();
+    if (solved) return;
+    const cells = (k) => `${k.toLocaleString()} ${k === 1 ? "number" : "numbers"}`;
+    checked = !filled ? "You haven't entered any numbers yet." : wrong ? `${wrong === 1 ? "1 error" : `${wrong} errors`} in the ${cells(filled)} you've entered.` : `No errors so far: ${cells(filled)} entered, ${empty.toLocaleString()} to go.`;
+    messageEl.textContent = checked;
+  });
+  $("delete").addEventListener("click", () => board.clear());
+  multiEl.addEventListener("click", () => {
+    multiEl.ariaPressed = String(multiEl.ariaPressed !== "true");
+    board.setOptions({ multi: multiEl.ariaPressed === "true" });
+  });
+  for (const el of [errorsEl, clashesEl, highlightEl]) {
+    el.addEventListener("change", () => {
+      board.setOptions(options());
+      save();
+    });
+  }
+  sizeEl.addEventListener("change", save);
+  difficultyEl.addEventListener("change", save);
+  var saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE));
+  } catch (e) {
+  }
+  sizeEl.value = String(saved?.settings?.n ?? 9);
+  difficultyEl.value = saved?.settings?.difficulty ?? "medium";
+  errorsEl.checked = saved?.options?.errors ?? false;
+  clashesEl.checked = saved?.options?.clashes ?? true;
+  highlightEl.checked = saved?.options?.highlight ?? true;
+  board.setOptions(options());
+  var valid = (p) => p && SUDOKU_BOXES[p.n] && Array.isArray(p.givens) && p.givens.length === p.n * p.n && Array.isArray(p.solution) && p.solution.length === p.n * p.n;
+  if (valid(saved?.puzzle)) {
+    const cells = saved.puzzle.n ** 2;
+    const e = saved.entries;
+    const ok = e && ["values", "corner", "centre", "colours"].every((k) => Array.isArray(e[k]) && e[k].length === cells);
+    board.load(withLayout(saved.puzzle), ok ? e : null);
+  } else newPuzzle();
+})();
+</script>
+<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
+</body>
+</html>

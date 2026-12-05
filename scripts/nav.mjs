@@ -17,7 +17,7 @@ export const CATEGORIES = [
     ["patterns.html", "Patterns"], ["rhymes.html", "Rhymes"], ["tidy.html", "Tidy"], ["unicode.html", "Unicode"], ["wordlists.html", "Wordlists"],
     ["ladders.html", "Ladders", "game"], ["words.html", "Words", "game"]] },
   { page: "maths.html", name: "Maths", pages: [
-    ["automata.html", "Automata"], ["dates.html", "Dates"], ["dice.html", "Dice"], ["lsystems.html", "L-Systems"], ["numbers.html", "Numbers", "game"]] },
+    ["automata.html", "Automata"], ["dates.html", "Dates"], ["dice.html", "Dice"], ["lsystems.html", "L-Systems"], ["numbers.html", "Numbers", "game"], ["squares.html", "Squares", "game"]] },
   { page: "playlists.html", name: "Playlists", pages: [
     ["aatozz.html", "Aa to Zz"], ["chrismukkah.html", "Chrismukkah"], ["classical.html", "Classical"], ["countries.html", "Countries"],
     ["lgbtq.html", "LGBTQ"], ["lingtape.html", "Lingtape"], ["stage.html", "Stage"], ["women.html", "Women"]] },
