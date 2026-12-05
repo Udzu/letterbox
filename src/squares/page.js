@@ -12,8 +12,7 @@ import { findHint } from "./hints.js";
 const $ = (id) => document.getElementById(id);
 const sizeEl = $("size");
 const difficultyEl = $("difficulty");
-const hiddenEl = $("hidden-ops");
-const jigsawEl = $("jigsaw");
+const optionsEl = $("options");
 const messageEl = $("message");
 const rulesEl = $("puzzle-rules");
 const detailsEl = $("puzzle-details");
@@ -47,9 +46,8 @@ const tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) =
   const saved = load(`squares-${kind}`);
   const settings = {
     difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium",
-    hidden: saved?.settings?.hidden === true,
-    jigsaw: saved?.settings?.jigsaw === true,
   };
+  for (const { key } of variant.options || []) settings[key] = saved?.settings?.[key] === true;
   settings.n = sizesFor(variant, settings).includes(saved?.settings?.n) ? saved.settings.n : variant.size;
   return [kind, { variant, settings, board: null }];
 }));
@@ -71,7 +69,7 @@ const board = createBoard($("board"), {
 
 // the stored form of a puzzle the board shows (without what the layout added)
 const stored = (puzzle) => {
-  const { groups, regions, labels, broken, groupName, ...rest } = puzzle;
+  const { groups, groupNames, regions, labels, broken, marks, under, round, shaded, ...rest } = puzzle;
   return rest;
 };
 
@@ -154,10 +152,23 @@ function showSettings(tab) {
   sizeEl.replaceChildren(...sizesFor(tab.variant, tab.settings).map((n) => new Option(`${n} × ${n}`, n)));
   sizeEl.value = String(tab.settings.n);
   difficultyEl.value = tab.settings.difficulty;
-  hiddenEl.checked = tab.settings.hidden;
-  $("hidden-field").hidden = !tab.variant.hidden;
-  jigsawEl.checked = tab.settings.jigsaw;
-  $("jigsaw-field").hidden = !tab.variant.jigsaw;
+  // a checkbox for each of the kind of puzzle's options
+  optionsEl.replaceChildren(...(tab.variant.options || []).map(({ key, label, title }) => {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = tab.settings[key];
+    input.addEventListener("change", () => {
+      tab.settings[key] = input.checked;
+      // (the sizes offered may change: a size no longer offered goes back to the default)
+      if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
+      showSettings(tab);
+      save();
+    });
+    const el = document.createElement("label");
+    el.title = title;
+    el.append(input, ` ${label}`);
+    return el;
+  }));
 }
 
 function show(kind) {
@@ -198,18 +209,6 @@ difficultyEl.addEventListener("change", () => {
   tabs[active].settings.difficulty = difficultyEl.value;
   save();
 });
-hiddenEl.addEventListener("change", () => {
-  tabs[active].settings.hidden = hiddenEl.checked;
-  save();
-});
-jigsawEl.addEventListener("change", () => {
-  const tab = tabs[active];
-  tab.settings.jigsaw = jigsawEl.checked;
-  // (the sizes offered may change: a size no longer offered goes back to the default)
-  if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
-  showSettings(tab);
-  save();
-});
 newEl.addEventListener("click", () => newPuzzle());
 $("give-up").addEventListener("click", () => board.giveUp());
 $("restart").addEventListener("click", () => board.restart());
@@ -232,8 +231,9 @@ $("delete").addEventListener("click", () => board.clear());
 // what a hint says: [before it's filled in, once it is]
 function hintText({ rule, value, group }, puzzle) {
   const n = puzzle.n;
-  const name = group === undefined ? "" : group < n ? "row" : group < 2 * n ? "column" : puzzle.groupName;
-  const groups = puzzle.groupName ? `row, column or ${puzzle.groupName}` : "row or column";
+  const name = group === undefined ? "" : puzzle.groupNames[group];
+  const kinds = [...new Set(puzzle.groupNames)];
+  const groups = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0];
   return {
     place: [`Look at this ${name}: one of the numbers it still needs can only go in the selected cell.`, `${value} can only go here in this ${name}.`],
     single: [`Look at the selected cell: only one number isn't already in its ${groups}.`, `${value} is the only number not already in its ${groups}.`],

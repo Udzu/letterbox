@@ -77,8 +77,11 @@
   .board .lines .thick { stroke: #000; stroke-width: 2.5; }
   .board .lines .sign, .board .lines .sign-halo { stroke-linecap: round; stroke-linejoin: round; }
   .board .lines .sign { stroke: #000; stroke-width: 2.2; }
+  .board .lines .cage { stroke: #555; stroke-width: 1.2; stroke-dasharray: 3 3; }
+
   .board .lines .sign-halo { stroke: #fff; stroke-width: 6; }
   .cell { position: relative; overflow: hidden; }
+  .cell.shaded { background: #e4ebf5; }
   .cell.related::before, .cell.same::before { content: ""; position: absolute; inset: 0; }
   .cell.related::before { background: rgba(0, 0, 0, 0.06); }
   .cell.same::before { background: rgba(255, 196, 0, 0.38); }
@@ -153,8 +156,7 @@
     <div class="row">
       <label for="size">Size</label> <select id="size"></select>
       <label for="difficulty">Difficulty</label> <select id="difficulty"></select>
-      <label id="jigsaw-field" title="Irregular regions in place of the boxes (for the next new puzzle)" hidden><input type="checkbox" id="jigsaw"> Jigsaw</label>
-      <label id="hidden-field" title="Show only each cage's number, not its operation (for the next new puzzle)" hidden><input type="checkbox" id="hidden-ops"> Hide operations</label>
+      <span id="options" style="display: contents"></span>
       <button type="button" id="new">New puzzle</button>
     </div>
   </section>

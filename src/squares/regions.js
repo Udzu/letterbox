@@ -65,15 +65,20 @@ export function splitGrid(n, near, nextCells, random = Math.random) {
   return grow([0]) ? groups : null;
 }
 
-// A new puzzle: { groups, givens, solution }, with a single solution, made as for Sudoku (see generate in latin.js)
-// with the groups from make() in place of boxes. Groups that no grid fits are thrown away for new ones.
-export function generateWithGroups(n, make, difficulty = "medium", random = Math.random) {
+// Groups from make() that some grid fits, along with the rows, columns and any extra groups (such as diagonals).
+// Groups that no grid fits are thrown away for new ones.
+export function fitGroups(n, make, extra = [], random = Math.random) {
   for (;;) {
     const groups = make(n, random);
     if (!groups) continue;
-    const all = [...rowsAndColumns(n), ...groups];
-    const { count, gaveUp } = solver(n, all).solve(new Array(n * n).fill(0), { limit: 1, steps: 5000 });
-    if (count !== 1 || gaveUp) continue;
-    return { groups, ...generate(n, all, difficulty, random) };
+    const { count, gaveUp } = solver(n, [...rowsAndColumns(n), ...groups, ...extra]).solve(new Array(n * n).fill(0), { limit: 1, steps: 5000 });
+    if (count === 1 && !gaveUp) return groups;
   }
+}
+
+// A new puzzle: { groups, givens, solution }, with a single solution, made as for Sudoku (see generate in latin.js)
+// with the groups from make() in place of boxes.
+export function generateWithGroups(n, make, difficulty = "medium", random = Math.random) {
+  const groups = fitGroups(n, make, [], random);
+  return { groups, ...generate(n, [...rowsAndColumns(n), ...groups], difficulty, random) };
 }
