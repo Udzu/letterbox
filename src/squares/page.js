@@ -1,32 +1,55 @@
-// The Squares page, Sudoku tab: picks the size and difficulty, generates puzzles, checks the player's numbers, and keeps the
-// puzzle and what's been entered between visits (in localStorage "squares-sudoku").
+// The Squares page: a tab for each kind of puzzle (see variants.js), sharing one board. Each tab has its own
+// settings, puzzle, entries and undo history; its puzzle, entries and settings are kept between visits in
+// localStorage "squares-<kind>" (e.g. "squares-sudoku"), and the display options for all tabs in "squares-options".
+// #calcudoku in the address opens that tab (and Sudoku is the tab with none). Puzzles are made in a Web Worker
+// where there is one.
 
-import { DIFFICULTIES, SUDOKU_BOXES, generate, sudokuBoxes, sudokuGroups } from "./latin.js";
+import { DIFFICULTIES } from "./latin.js";
+import { VARIANTS } from "./variants.js";
 import { createBoard } from "./board.js";
 
-const STORAGE = "squares-sudoku";
 const $ = (id) => document.getElementById(id);
 const sizeEl = $("size");
 const difficultyEl = $("difficulty");
+const hiddenEl = $("hidden-ops");
 const messageEl = $("message");
 const describeEl = $("puzzle-description");
 const errorsEl = $("show-errors");
 const clashesEl = $("show-clashes");
 const highlightEl = $("highlight");
 const multiEl = $("multi");
+const newEl = $("new");
+const tabEls = [...document.querySelectorAll("#tabs .tab")];
 const options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
 
-for (const n of Object.keys(SUDOKU_BOXES)) sizeEl.add(new Option(`${n} × ${n}`, n));
 for (const d of DIFFICULTIES) difficultyEl.add(new Option(d[0].toUpperCase() + d.slice(1), d));
 
-// A puzzle as stored ({ n, difficulty, givens, solution }) with what the board needs to show it.
-function withLayout(stored) {
-  const regions = new Array(stored.n * stored.n);
-  sudokuBoxes(stored.n).forEach((box, i) => box.forEach((cell) => (regions[cell] = i)));
-  return { ...stored, groups: sudokuGroups(stored.n), regions };
-}
+const load = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch (e) {
+    return null;
+  }
+};
+const store = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {}
+};
 
+// each tab's state while the page is open: its settings and, once shown, its board (puzzle, entries, undo history)
+const tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) => {
+  const saved = load(`squares-${kind}`);
+  const settings = {
+    n: variant.sizes.includes(saved?.settings?.n) ? saved.settings.n : variant.size,
+    difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium",
+    hidden: saved?.settings?.hidden === true,
+  };
+  return [kind, { variant, settings, board: null }];
+}));
+let active = null; // the kind of puzzle shown
 let checked = null; // the message from the last Check, shown until the next change
+let making = null; // { id, kind } while a puzzle is being made
 
 const board = createBoard($("board"), {
   modesEl: $("modes"),
@@ -38,15 +61,26 @@ const board = createBoard($("board"), {
   },
 });
 
+// the stored form of a puzzle the board shows (without what the layout added)
+const stored = (puzzle) => {
+  const { groups, regions, labels, broken, ...rest } = puzzle;
+  return rest;
+};
+
 function update() {
-  const { n, difficulty, givens } = board.puzzle;
-  const [w, h] = SUDOKU_BOXES[n];
-  describeEl.textContent = `${n} × ${n}, ${difficulty}, ${givens.filter(Boolean).length} numbers given. `
-    + `Fill the grid so that every row, column and ${w} × ${h} box holds each number from 1 to ${n} once.`;
+  const tab = tabs[active];
+  newEl.disabled = making !== null;
+  if (!board.puzzle) {
+    describeEl.textContent = "";
+    messageEl.className = "message";
+    messageEl.textContent = making ? "Making a puzzle…" : "";
+    return;
+  }
+  describeEl.textContent = tab.variant.describe(board.puzzle);
   const { solved, revealed } = board.progress();
   messageEl.className = solved && !revealed ? "message solved" : "message";
-  messageEl.textContent = solved && revealed
-    ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.`
+  messageEl.textContent = making ? "Making a puzzle…"
+    : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.`
     : solved ? "Solved!" : checked || "";
   $("give-up").disabled = solved;
   $("check").disabled = solved;
@@ -55,25 +89,107 @@ function update() {
 }
 
 function save() {
-  const { n, difficulty, givens, solution } = board.puzzle;
-  try {
-    localStorage.setItem(STORAGE, JSON.stringify({
-      puzzle: { n, difficulty, givens, solution },
-      entries: board.entries,
-      options: options(),
-      settings: { n: Number(sizeEl.value), difficulty: difficultyEl.value },
-    }));
-  } catch (e) {}
+  const tab = tabs[active];
+  if (!board.puzzle) return;
+  store(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
 }
 
-function newPuzzle() {
-  const n = Number(sizeEl.value);
-  const difficulty = difficultyEl.value;
-  const { givens, solution } = generate(n, sudokuGroups(n), difficulty);
-  board.load(withLayout({ n, difficulty, givens, solution }), null, { record: true });
+// ---- making puzzles (in a worker if possible)
+
+let worker = null;
+let nextId = 0;
+function make(kind, settings) {
+  return new Promise((resolve) => {
+    if (worker !== false) {
+      try {
+        worker ??= new Worker(URL.createObjectURL(new Blob([$("maker").textContent], { type: "text/javascript" })));
+        const id = ++nextId;
+        const listen = ({ data }) => {
+          if (data.id !== id) return;
+          worker.removeEventListener("message", listen);
+          resolve(data.puzzle);
+        };
+        worker.addEventListener("message", listen);
+        worker.postMessage({ id, variant: kind, settings });
+        return;
+      } catch (e) {
+        worker = false; // (e.g. some browsers over file://)
+      }
+    }
+    setTimeout(() => resolve(VARIANTS[kind].generate(settings)), 20); // (after the message is shown)
+  });
 }
 
-$("new").addEventListener("click", newPuzzle);
+async function newPuzzle({ record = true } = {}) {
+  if (making) return;
+  const kind = active;
+  const tab = tabs[kind];
+  making = { kind };
+  update();
+  const puzzle = await make(kind, { ...tab.settings });
+  making = null;
+  if (active === kind) board.load(tab.variant.layout(puzzle), null, { record });
+  else {
+    // (the tab was left while the puzzle was made: it shows the new puzzle when it's next opened)
+    tab.board = null;
+    store(`squares-${kind}`, { puzzle, entries: null, settings: tab.settings });
+    update();
+  }
+}
+
+// ---- tabs
+
+function showSettings(tab) {
+  sizeEl.replaceChildren(...tab.variant.sizes.map((n) => new Option(`${n} × ${n}`, n)));
+  sizeEl.value = String(tab.settings.n);
+  difficultyEl.value = tab.settings.difficulty;
+  hiddenEl.checked = tab.settings.hidden;
+  $("hidden-field").hidden = !tab.variant.hidden;
+}
+
+function show(kind) {
+  if (kind === active) return;
+  if (active && board.puzzle) tabs[active].board = board.state();
+  active = kind;
+  for (const el of tabEls) el.ariaSelected = String(el.dataset.tab === kind);
+  history.replaceState(null, "", kind === "sudoku" ? location.pathname + location.search : `#${kind}`);
+  document.title = `${VARIANTS[kind].name} · Squares`;
+  const tab = tabs[kind];
+  showSettings(tab);
+  checked = null;
+  if (tab.board) return board.resume(tab.board);
+  const saved = load(`squares-${kind}`);
+  if (tab.variant.valid(saved?.puzzle)) {
+    const cells = saved.puzzle.n ** 2;
+    const e = saved.entries;
+    const ok = e && ["values", "corner", "centre", "colours"].every((k) => Array.isArray(e[k]) && e[k].length === cells);
+    board.load(tab.variant.layout(saved.puzzle), ok ? e : null);
+  } else {
+    // (a tab not yet visited: a new puzzle, with the board empty meanwhile)
+    board.blank();
+    newPuzzle({ record: false });
+  }
+}
+
+const fromAddress = () => (location.hash.slice(1) in VARIANTS ? location.hash.slice(1) : "sudoku");
+for (const el of tabEls) el.addEventListener("click", () => show(el.dataset.tab));
+window.addEventListener("hashchange", () => show(fromAddress()));
+
+// ---- controls
+
+sizeEl.addEventListener("change", () => {
+  tabs[active].settings.n = Number(sizeEl.value);
+  save();
+});
+difficultyEl.addEventListener("change", () => {
+  tabs[active].settings.difficulty = difficultyEl.value;
+  save();
+});
+hiddenEl.addEventListener("change", () => {
+  tabs[active].settings.hidden = hiddenEl.checked;
+  save();
+});
+newEl.addEventListener("click", () => newPuzzle());
 $("give-up").addEventListener("click", () => board.giveUp());
 $("restart").addEventListener("click", () => board.restart());
 $("undo").addEventListener("click", () => board.undo());
@@ -95,29 +211,15 @@ multiEl.addEventListener("click", () => {
 for (const el of [errorsEl, clashesEl, highlightEl]) {
   el.addEventListener("change", () => {
     board.setOptions(options());
-    save();
+    store("squares-options", options());
   });
 }
-sizeEl.addEventListener("change", save);
-difficultyEl.addEventListener("change", save);
 
-// ---- start: the saved puzzle, or a new one
+// ---- start
 
-let saved = null;
-try {
-  saved = JSON.parse(localStorage.getItem(STORAGE));
-} catch (e) {}
-sizeEl.value = String(saved?.settings?.n ?? 9);
-difficultyEl.value = saved?.settings?.difficulty ?? "medium";
-errorsEl.checked = saved?.options?.errors ?? false;
-clashesEl.checked = saved?.options?.clashes ?? true;
-highlightEl.checked = saved?.options?.highlight ?? true;
+const savedOptions = load("squares-options");
+errorsEl.checked = savedOptions?.errors ?? false;
+clashesEl.checked = savedOptions?.clashes ?? true;
+highlightEl.checked = savedOptions?.highlight ?? true;
 board.setOptions(options());
-const valid = (p) => p && SUDOKU_BOXES[p.n] && Array.isArray(p.givens) && p.givens.length === p.n * p.n
-  && Array.isArray(p.solution) && p.solution.length === p.n * p.n;
-if (valid(saved?.puzzle)) {
-  const cells = saved.puzzle.n ** 2;
-  const e = saved.entries;
-  const ok = e && ["values", "corner", "centre", "colours"].every((k) => Array.isArray(e[k]) && e[k].length === cells);
-  board.load(withLayout(saved.puzzle), ok ? e : null);
-} else newPuzzle();
+show(fromAddress());

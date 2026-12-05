@@ -1,7 +1,9 @@
 // The puzzle board: draws a puzzle and what the player has entered, and handles selecting cells and entering
 // numbers, pencil marks and colours, with undo. It doesn't know the rules of any one puzzle: the puzzle gives its
 // size, givens, solution, groups (cells that can't repeat a number, for showing clashes) and regions (a region
-// number for each cell; thick lines are drawn between regions).
+// number for each cell; thick lines are drawn between regions). It may also give labels (text to show small in the
+// top left of some cells, such as cage clues: an object from cell to text), and broken(values), which gives the
+// cells breaking any rules of its own (shown as clashes), with values the numbers in every cell (0 for none).
 //
 // What the player has entered (the "entries") is { values, corner, centre, colours }: a number for each cell (0 for
 // none), and for each cell a sorted array of corner marks, of centre marks, and of colours (1 to COLOURS.length);
@@ -92,6 +94,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     const all = puzzle.givens.map((g, cell) => g || entries.values[cell]);
     const revealed = new Set(entries.revealed);
     const clashing = options.clashes ? clashes(all, puzzle.groups) : new Set();
+    if (options.clashes && puzzle.broken) for (const cell of puzzle.broken(all)) clashing.add(cell);
     // highlighting: with one cell selected, the cells sharing a group with it; and when the selected cells all hold
     // the same number, the other cells holding it, and the marks for it
     const related = new Set(options.highlight && selected.size === 1 ? peers[[...selected][0]] : []);
@@ -110,13 +113,15 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       el.classList.toggle("revealed", revealed.has(cell));
       el.classList.toggle("wrong", options.errors && !given && value !== 0 && value !== puzzle.solution[cell]);
       el.style.background = colourFill(colours);
+      const label = puzzle.labels?.[cell];
+      let html = label ? `<span class="label">${label}</span>` : "";
       if (value) {
-        el.innerHTML = `<span class="value${given ? " given" : ""}">${value}</span>`;
+        el.innerHTML = html + `<span class="value${given ? " given" : ""}">${value}</span>`;
         continue;
       }
-      let html = "";
+      const places = label ? CORNER_PLACES.filter(([x, y]) => y > 0 || x === 2) : CORNER_PLACES; // (clear of the label)
       entries.corner[cell].forEach((d, i) => {
-        const [x, y] = CORNER_PLACES[i] || CORNER_PLACES[8];
+        const [x, y] = places[Math.min(i, places.length - 1)];
         html += `<span class="corner" style="left: ${x * 33.3}%; top: ${y * 33.3}%"><span${mark(d)}>${d}</span></span>`;
       });
       const centre = entries.centre[cell];
@@ -175,6 +180,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
 
   // Change the entries with f (which edits them in place); a change that makes no difference isn't recorded.
   function change(f) {
+    if (!puzzle) return;
     const before = { puzzle, entries: copyEntries(entries) };
     f(entries);
     // a revealed number stays marked as revealed only while it's there
@@ -190,6 +196,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   // already has it, it's taken away instead. Numbers and marks don't go in given cells, and marks don't go in
   // cells with a number.
   function enter(kind, d) {
+    if (!puzzle) return;
     if (kind !== "colour" && d > puzzle.n) return;
     if (kind === "colour" && d > COLOURS.length) return;
     let cells = [...selected];
@@ -293,6 +300,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   cellsEl.addEventListener("pointerup", stop);
   cellsEl.addEventListener("pointercancel", stop);
   cellsEl.addEventListener("dblclick", (e) => {
+    if (!puzzle) return;
     const cell = cellAt(e);
     const value = cell >= 0 && (puzzle.givens[cell] || entries.values[cell]);
     if (!value) return;
@@ -377,6 +385,28 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       options = { ...options, ...next };
       render();
     },
+    // Show no puzzle (as while one is being made).
+    blank() {
+      puzzle = entries = null;
+      undoStack = [];
+      redoStack = [];
+      selected = new Set();
+      cellsEl.replaceChildren();
+      svg.innerHTML = "";
+      onChange();
+    },
+    // Everything about the board's puzzle, to resume it later (as when switching tabs).
+    state: () => ({ puzzle, entries: copyEntries(entries), undoStack, redoStack }),
+    resume(state) {
+      ({ undoStack, redoStack } = state);
+      puzzle = state.puzzle;
+      entries = copyEntries(state.entries);
+      selected = new Set();
+      cursor = -1;
+      build();
+      render();
+      onChange();
+    },
     undo,
     redo,
     canUndo: () => undoStack.length > 0,
@@ -386,6 +416,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     get mode() { return mode; },
     // How the numbers entered compare with the solution.
     progress() {
+      if (!puzzle) return { filled: 0, wrong: 0, empty: 0, solved: false, revealed: 0 };
       let filled = 0;
       let wrong = 0;
       let empty = 0;

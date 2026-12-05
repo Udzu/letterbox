@@ -53,6 +53,11 @@
   .keys li { margin: 2px 0; }
   .keys kbd { font-family: inherit; font-size: 0.8rem; padding: 0 4px; border: 1px solid #ccc; border-radius: 3px; background: #f7f7f7; color: #333; }
 
+  #tabs { display: flex; gap: 6px; max-width: 1100px; margin: 0 auto 16px; border-bottom: 1px solid #ccd; }
+  .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
+  .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
+  [hidden] { display: none !important; }
+
   /* the board */
   .board {
     position: relative;
@@ -80,6 +85,7 @@
   .cell.clash .value { color: #d00; }
   .cell.revealed .value { color: #d26a00; }
   .cell.wrong .value { color: #d00; text-decoration: line-through; text-decoration-thickness: 2px; }
+  .cell .label { position: absolute; left: 4%; top: 2%; font-size: calc(var(--cell) * 0.2); line-height: 1.1; color: #000; white-space: nowrap; z-index: 1; }
   .cell .corner { position: absolute; width: 33.3%; height: 33.3%; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); line-height: 1; color: #1757c2; }
   .cell .centre { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); color: #1757c2; letter-spacing: -0.02em; }
   .cell .centre[data-count="5"], .cell .centre[data-count="6"] { font-size: calc(var(--cell) * 0.18); }
@@ -119,12 +125,14 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button></div>
 <main>
   <section id="setup">
-    <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick: Sudoku for now, with KenKen, Strimko and Futoshiki to come.</p>
+    <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
     <div class="row">
       <label for="size">Size</label> <select id="size"></select>
       <label for="difficulty">Difficulty</label> <select id="difficulty"></select>
+      <label id="hidden-field" title="Show only each cage's number, not its operation (for the next new puzzle)" hidden><input type="checkbox" id="hidden-ops"> Hide operations</label>
       <button type="button" id="new">New puzzle</button>
     </div>
   </section>
@@ -149,8 +157,8 @@
     </div>
     <div class="row">
       <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
-      <label title="Show in red any number that's twice in a row, column or box"><input type="checkbox" id="show-clashes"> Show clashes</label>
-      <label title="Shade the row, column and box of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
+      <label title="Show in red any number that's twice in a row, column or box, and any full cage that misses its number"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Shade the row and column (and box) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
       <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it.</li>
@@ -160,6 +168,7 @@
     </ul>
   </section>
 </main>
+<!-- @worker worker.js maker -->
 <!-- @inline page.js -->
 <footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
 </body>

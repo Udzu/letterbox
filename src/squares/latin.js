@@ -45,18 +45,26 @@ const bitCount = (x) => {
 const isSingle = (x) => x !== 0 && (x & (x - 1)) === 0;
 const digitOf = (bit) => 31 - Math.clz32(bit) + 1; // the number a single candidate bit stands for
 
-// A solver for one kind of puzzle (a size and its groups). Candidates are bit masks: bit d − 1 for the number d.
-export function solver(n, groups) {
+// A solver for one kind of puzzle (a size and its groups, and any cages). Candidates are bit masks: bit d − 1 for
+// the number d. Each cage is { cells, tuples }: the numbers its cells may hold, as arrays in the order of its cells.
+export function solver(n, groups, cages = []) {
   const cells = n * n;
   const all = (1 << n) - 1;
   const peers = peersOf(n, groups);
   const full = groups.filter((g) => g.length === n); // groups that hold every number (so each must go somewhere)
+  // each cage's cells, and its tuples as candidate bits, one after another in one array
+  const cageBits = cages.map(({ cells: inCage, tuples }) => ({
+    cells: Int32Array.from(inCage),
+    bits: Int32Array.from(tuples.flat(), (d) => 1 << (d - 1)),
+  }));
+  const masks = new Int32Array(Math.max(0, ...cages.map((cage) => cage.cells.length)));
 
-  // Narrow the candidates down with the two simplest rules until neither applies: a cell with one candidate left
-  // rules it out of its peers (a naked single), and a number with one place left in a group goes there (a hidden
-  // single). False if it finds a cell or a number with nowhere to go. done marks the cells already ruled out of
-  // their peers.
+  // Narrow the candidates down with the simplest rules until none applies: a cell with one candidate left rules it
+  // out of its peers (a naked single), a number with one place left in a group goes there (a hidden single), and
+  // a cage's cells keep only the numbers in its tuples that fit their candidates. False if it finds a cell, a
+  // number or a cage with nothing that fits. done marks the cells already ruled out of their peers.
   function propagate(cands, done) {
+    const checked = new Int32Array(cells).fill(-1); // each cell's candidates when its cage was last checked
     for (let changed = true; changed; ) {
       changed = false;
       for (let cell = 0; cell < cells; cell++) {
@@ -87,6 +95,31 @@ export function solver(n, groups) {
           }
         }
       }
+      // (a cage is checked again only when its cells' candidates have changed since it was last checked)
+      for (const { cells: inCage, bits } of cageBits) {
+        const k = inCage.length;
+        let dirty = false;
+        for (let i = 0; i < k; i++) if (cands[inCage[i]] !== checked[inCage[i]]) dirty = true;
+        if (!dirty) continue;
+        masks.fill(0);
+        let fits = false;
+        for (let t = 0; t < bits.length; t += k) {
+          let ok = true;
+          for (let i = 0; i < k && ok; i++) ok = (cands[inCage[i]] & bits[t + i]) !== 0;
+          if (!ok) continue;
+          fits = true;
+          for (let i = 0; i < k; i++) masks[i] |= bits[t + i];
+        }
+        if (!fits) return false;
+        for (let i = 0; i < k; i++) {
+          const cell = inCage[i];
+          if ((cands[cell] & masks[i]) !== cands[cell]) {
+            cands[cell] &= masks[i];
+            changed = true;
+          }
+          checked[cell] = cands[cell];
+        }
+      }
     }
     return true;
   }
@@ -97,12 +130,18 @@ export function solver(n, groups) {
     return cands;
   }
 
-  // Solve the grid: { count, solution }, with count the number of solutions up to limit, and solution the first one
-  // found (or null). With random (a function giving numbers in [0, 1)), the numbers are tried in a random order.
-  function solve(grid, { limit = 2, random = null } = {}) {
+  // Solve the grid: { count, solution, solutions, gaveUp }, with count the number of solutions up to limit,
+  // solutions those found, and solution the first (or null). With random (a function giving numbers in [0, 1)), the
+  // numbers are tried in a random order. With steps, it gives up (with gaveUp true) after trying that many cells.
+  function solve(grid, { limit = 2, random = null, steps = Infinity } = {}) {
     let count = 0;
-    let solution = null;
+    let gaveUp = false;
+    const solutions = [];
     function search(cands, done) {
+      if (--steps < 0) {
+        gaveUp = true;
+        return;
+      }
       if (!propagate(cands, done)) return;
       let best = -1;
       let fewest = Infinity;
@@ -115,7 +154,8 @@ export function solver(n, groups) {
         }
       }
       if (best < 0) {
-        if (count++ === 0) solution = cands.map(digitOf);
+        count++;
+        solutions.push(cands.map(digitOf));
         return;
       }
       const bits = [];
@@ -125,14 +165,14 @@ export function solver(n, groups) {
         const next = cands.slice();
         next[best] = bit;
         search(next, done.slice());
-        if (count >= limit) return;
+        if (count >= limit || gaveUp) return;
       }
     }
     search(start(grid), new Uint8Array(cells));
-    return { count, solution };
+    return { count, solution: solutions[0] ?? null, solutions, gaveUp };
   }
 
-  // Whether the two simplest rules alone (see propagate) solve the grid, with no guessing.
+  // Whether the simplest rules alone (see propagate) solve the grid, with no guessing.
   function singlesSolve(grid) {
     const cands = start(grid);
     return propagate(cands, new Uint8Array(cells)) && cands.every(isSingle);
@@ -158,6 +198,7 @@ export const DIFFICULTIES = ["easy", "medium", "hard"];
 // - medium: those rules solve it, with as few givens as that allows;
 // - hard: as few givens as keep the answer unique; if those rules alone solve it, it tries again (up to 10 times).
 export function generate(n, groups, difficulty = "medium", random = Math.random) {
+  // (these use only naked and hidden singles, as there are no cages)
   const { solve, singlesSolve, unique } = solver(n, groups);
   const cells = n * n;
   let result = null;

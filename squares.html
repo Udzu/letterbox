@@ -54,6 +54,11 @@
   .keys li { margin: 2px 0; }
   .keys kbd { font-family: inherit; font-size: 0.8rem; padding: 0 4px; border: 1px solid #ccc; border-radius: 3px; background: #f7f7f7; color: #333; }
 
+  #tabs { display: flex; gap: 6px; max-width: 1100px; margin: 0 auto 16px; border-bottom: 1px solid #ccd; }
+  .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
+  .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
+  [hidden] { display: none !important; }
+
   /* the board */
   .board {
     position: relative;
@@ -81,6 +86,7 @@
   .cell.clash .value { color: #d00; }
   .cell.revealed .value { color: #d26a00; }
   .cell.wrong .value { color: #d00; text-decoration: line-through; text-decoration-thickness: 2px; }
+  .cell .label { position: absolute; left: 4%; top: 2%; font-size: calc(var(--cell) * 0.2); line-height: 1.1; color: #000; white-space: nowrap; z-index: 1; }
   .cell .corner { position: absolute; width: 33.3%; height: 33.3%; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); line-height: 1; color: #1757c2; }
   .cell .centre { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); color: #1757c2; letter-spacing: -0.02em; }
   .cell .centre[data-count="5"], .cell .centre[data-count="6"] { font-size: calc(var(--cell) * 0.18); }
@@ -120,12 +126,14 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button></div>
 <main>
   <section id="setup">
-    <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick: Sudoku for now, with KenKen, Strimko and Futoshiki to come.</p>
+    <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
     <div class="row">
       <label for="size">Size</label> <select id="size"></select>
       <label for="difficulty">Difficulty</label> <select id="difficulty"></select>
+      <label id="hidden-field" title="Show only each cage's number, not its operation (for the next new puzzle)" hidden><input type="checkbox" id="hidden-ops"> Hide operations</label>
       <button type="button" id="new">New puzzle</button>
     </div>
   </section>
@@ -150,8 +158,8 @@
     </div>
     <div class="row">
       <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
-      <label title="Show in red any number that's twice in a row, column or box"><input type="checkbox" id="show-clashes"> Show clashes</label>
-      <label title="Shade the row, column and box of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
+      <label title="Show in red any number that's twice in a row, column or box, and any full cage that misses its number"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Shade the row and column (and box) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
       <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it.</li>
@@ -161,6 +169,441 @@
     </ul>
   </section>
 </main>
+<script type="text/plain" id="maker">
+(() => {
+  // src/squares/latin.js
+  function rowsAndColumns(n) {
+    const groups = [];
+    for (let r = 0; r < n; r++) groups.push(Array.from({ length: n }, (_, c) => r * n + c));
+    for (let c = 0; c < n; c++) groups.push(Array.from({ length: n }, (_, r) => r * n + c));
+    return groups;
+  }
+  var SUDOKU_BOXES = { 4: [2, 2], 6: [3, 2], 8: [4, 2], 9: [3, 3] };
+  function sudokuBoxes(n) {
+    const [w, h] = SUDOKU_BOXES[n];
+    const boxes = [];
+    for (let top = 0; top < n; top += h) {
+      for (let left = 0; left < n; left += w) {
+        const box = [];
+        for (let r = top; r < top + h; r++) for (let c = left; c < left + w; c++) box.push(r * n + c);
+        boxes.push(box);
+      }
+    }
+    return boxes;
+  }
+  var sudokuGroups = (n) => [...rowsAndColumns(n), ...sudokuBoxes(n)];
+  function peersOf(n, groups) {
+    const peers = Array.from({ length: n * n }, () => /* @__PURE__ */ new Set());
+    for (const group of groups) for (const a of group) for (const b of group) if (a !== b) peers[a].add(b);
+    return peers.map((set) => [...set]);
+  }
+  var bitCount = (x) => {
+    let count = 0;
+    for (; x; x &= x - 1) count++;
+    return count;
+  };
+  var isSingle = (x) => x !== 0 && (x & x - 1) === 0;
+  var digitOf = (bit) => 31 - Math.clz32(bit) + 1;
+  function solver(n, groups, cages = []) {
+    const cells = n * n;
+    const all = (1 << n) - 1;
+    const peers = peersOf(n, groups);
+    const full = groups.filter((g) => g.length === n);
+    const cageBits = cages.map(({ cells: inCage, tuples }) => ({
+      cells: Int32Array.from(inCage),
+      bits: Int32Array.from(tuples.flat(), (d) => 1 << d - 1)
+    }));
+    const masks = new Int32Array(Math.max(0, ...cages.map((cage) => cage.cells.length)));
+    function propagate(cands, done) {
+      const checked = new Int32Array(cells).fill(-1);
+      for (let changed = true; changed; ) {
+        changed = false;
+        for (let cell = 0; cell < cells; cell++) {
+          if (done[cell] || !isSingle(cands[cell])) continue;
+          done[cell] = 1;
+          changed = true;
+          const bit = cands[cell];
+          for (const p of peers[cell]) {
+            if (!(cands[p] & bit)) continue;
+            cands[p] &= ~bit;
+            if (!cands[p]) return false;
+          }
+        }
+        for (const group of full) {
+          for (let bit = 1; bit <= all; bit <<= 1) {
+            let place = -1;
+            let count = 0;
+            for (const cell of group) {
+              if (cands[cell] & bit) {
+                place = cell;
+                if (++count > 1) break;
+              }
+            }
+            if (count === 0) return false;
+            if (count === 1 && cands[place] !== bit) {
+              cands[place] = bit;
+              changed = true;
+            }
+          }
+        }
+        for (const { cells: inCage, bits } of cageBits) {
+          const k = inCage.length;
+          let dirty = false;
+          for (let i = 0; i < k; i++) if (cands[inCage[i]] !== checked[inCage[i]]) dirty = true;
+          if (!dirty) continue;
+          masks.fill(0);
+          let fits = false;
+          for (let t = 0; t < bits.length; t += k) {
+            let ok = true;
+            for (let i = 0; i < k && ok; i++) ok = (cands[inCage[i]] & bits[t + i]) !== 0;
+            if (!ok) continue;
+            fits = true;
+            for (let i = 0; i < k; i++) masks[i] |= bits[t + i];
+          }
+          if (!fits) return false;
+          for (let i = 0; i < k; i++) {
+            const cell = inCage[i];
+            if ((cands[cell] & masks[i]) !== cands[cell]) {
+              cands[cell] &= masks[i];
+              changed = true;
+            }
+            checked[cell] = cands[cell];
+          }
+        }
+      }
+      return true;
+    }
+    function start(grid) {
+      const cands = new Array(cells).fill(all);
+      for (let cell = 0; cell < cells; cell++) if (grid[cell]) cands[cell] = 1 << grid[cell] - 1;
+      return cands;
+    }
+    function solve(grid, { limit = 2, random = null, steps = Infinity } = {}) {
+      let count = 0;
+      let gaveUp = false;
+      const solutions = [];
+      function search(cands, done) {
+        if (--steps < 0) {
+          gaveUp = true;
+          return;
+        }
+        if (!propagate(cands, done)) return;
+        let best = -1;
+        let fewest = Infinity;
+        for (let cell = 0; cell < cells; cell++) {
+          const k = bitCount(cands[cell]);
+          if (k > 1 && k < fewest) {
+            fewest = k;
+            best = cell;
+            if (k === 2) break;
+          }
+        }
+        if (best < 0) {
+          count++;
+          solutions.push(cands.map(digitOf));
+          return;
+        }
+        const bits = [];
+        for (let bit = 1; bit <= all; bit <<= 1) if (cands[best] & bit) bits.push(bit);
+        if (random) shuffle(bits, random);
+        for (const bit of bits) {
+          const next = cands.slice();
+          next[best] = bit;
+          search(next, done.slice());
+          if (count >= limit || gaveUp) return;
+        }
+      }
+      search(start(grid), new Uint8Array(cells));
+      return { count, solution: solutions[0] ?? null, solutions, gaveUp };
+    }
+    function singlesSolve(grid) {
+      const cands = start(grid);
+      return propagate(cands, new Uint8Array(cells)) && cands.every(isSingle);
+    }
+    return { solve, singlesSolve, unique: (grid) => solve(grid).count === 1 };
+  }
+  function shuffle(array, random = Math.random) {
+    for (let i = array.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+  }
+  var DIFFICULTIES = ["easy", "medium", "hard"];
+  function generate(n, groups, difficulty = "medium", random = Math.random) {
+    const { solve, singlesSolve, unique } = solver(n, groups);
+    const cells = n * n;
+    let result = null;
+    for (let attempt = 0; attempt < (difficulty === "hard" ? 10 : 1); attempt++) {
+      const solution = solve(new Array(cells).fill(0), { limit: 1, random }).solution;
+      const givens = solution.slice();
+      const keep = difficulty === "easy" ? Math.ceil(cells * 0.45) : 0;
+      let count = cells;
+      const pairs = [];
+      for (let cell = 0; cell <= (cells - 1) / 2; cell++) pairs.push(cell);
+      for (const cell of shuffle(pairs, random)) {
+        const pair = [.../* @__PURE__ */ new Set([cell, cells - 1 - cell])];
+        if (count - pair.length < keep) continue;
+        for (const c of pair) givens[c] = 0;
+        if (unique(givens) && (difficulty === "hard" || singlesSolve(givens))) count -= pair.length;
+        else for (const c of pair) givens[c] = solution[c];
+      }
+      result = { givens, solution };
+      if (difficulty !== "hard" || !singlesSolve(givens)) break;
+    }
+    return result;
+  }
+
+  // src/squares/calcudoku.js
+  var CALCUDOKU_SIZES = [3, 4, 5, 6, 7, 8, 9];
+  var OPS = ["+", "\u2212", "\xD7", "\xF7"];
+  function makes(op, numbers, target) {
+    const [a, b] = numbers;
+    switch (op) {
+      case "=":
+        return numbers.length === 1 && a === target;
+      case "+":
+        return numbers.reduce((x, y) => x + y, 0) === target;
+      case "\xD7":
+        return numbers.reduce((x, y) => x * y, 1) === target;
+      case "\u2212":
+        return numbers.length === 2 && Math.abs(a - b) === target;
+      case "\xF7":
+        return numbers.length === 2 && Math.max(a, b) === target * Math.min(a, b);
+    }
+    return false;
+  }
+  var opsFor = (cage, hidden) => cage.cells.length === 1 ? ["="] : !hidden ? [cage.op] : cage.cells.length === 2 ? OPS : ["+", "\xD7"];
+  var cageMet = (cage, numbers, hidden = false) => opsFor(cage, hidden).some((op) => makes(op, numbers, cage.target));
+  function cageTuples(n, cage, hidden = false) {
+    const { cells } = cage;
+    const tuples = [];
+    const tuple = [];
+    const clash = (i, d) => tuple.some((e, j) => e === d && (Math.floor(cells[i] / n) === Math.floor(cells[j] / n) || cells[i] % n === cells[j] % n));
+    (function fill(i) {
+      if (i === cells.length) {
+        if (cageMet(cage, tuple, hidden)) tuples.push(tuple.slice());
+        return;
+      }
+      for (let d = 1; d <= n; d++) {
+        if (clash(i, d)) continue;
+        tuple.push(d);
+        fill(i + 1);
+        tuple.pop();
+      }
+    })(0);
+    return tuples;
+  }
+  var clue = (cage, hidden = false) => cage.cells.length === 1 || hidden ? String(cage.target) : `${cage.target}${cage.op}`;
+  var CAGE_SIZES = {
+    easy: [0.12, 0.5, 0.3, 0.08, 0],
+    medium: [0, 0.45, 0.38, 0.17, 0],
+    hard: [0, 0.3, 0.4, 0.25, 0.05]
+  };
+  var HIDDEN_CAGE_SIZES = {
+    easy: [0.15, 0.55, 0.27, 0.03, 0],
+    medium: [0, 0.6, 0.32, 0.08, 0],
+    hard: [0, 0.45, 0.38, 0.17, 0]
+  };
+  function pick(weights, random) {
+    let r = random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < weights.length; i++) if ((r -= weights[i]) < 0) return i;
+    return weights.length - 1;
+  }
+  function cagesFor(n, sizes, random) {
+    const owner = new Array(n * n).fill(-1);
+    const cages = [];
+    const neighbours = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    for (const start of shuffle([...owner.keys()], random)) {
+      if (owner[start] >= 0) continue;
+      const size = pick(sizes, random) + 1;
+      const cage = [start];
+      owner[start] = cages.length;
+      while (cage.length < size) {
+        const free = cage.flatMap(neighbours).filter((c) => owner[c] < 0);
+        if (!free.length) break;
+        const next = free[Math.floor(random() * free.length)];
+        owner[next] = cages.length;
+        cage.push(next);
+      }
+      cages.push(cage);
+    }
+    if (sizes[0] === 0) {
+      for (let i = 0; i < cages.length; i++) {
+        if (cages[i].length !== 1) continue;
+        const near = shuffle(neighbours(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
+        cages[near].push(cages[i][0]);
+        owner[cages[i][0]] = near;
+        cages[i] = [];
+      }
+    }
+    return cages.filter((c) => c.length).map((c) => c.sort((a, b) => a - b));
+  }
+  function clueFor(cells, solution, random) {
+    const numbers = cells.map((c) => solution[c]);
+    if (cells.length === 1) return { op: "=", target: numbers[0] };
+    if (cells.length === 2) {
+      const [a, b] = [Math.max(...numbers), Math.min(...numbers)];
+      const r = random();
+      if (a % b === 0 && r < 0.4) return { op: "\xF7", target: a / b };
+      if (r < 0.7) return { op: "\u2212", target: a - b };
+    }
+    const product = numbers.reduce((x, y) => x * y, 1);
+    if (random() < 0.5 && product <= 5e3) return { op: "\xD7", target: product };
+    return { op: "+", target: numbers.reduce((x, y) => x + y, 0) };
+  }
+  function cluesFor(cells, solution) {
+    const numbers = cells.map((c) => solution[c]);
+    if (cells.length === 1) return [{ op: "=", target: numbers[0] }];
+    const clues = [{ op: "+", target: numbers.reduce((x, y) => x + y, 0) }, { op: "\xD7", target: numbers.reduce((x, y) => x * y, 1) }];
+    if (cells.length === 2) {
+      const [a, b] = [Math.max(...numbers), Math.min(...numbers)];
+      clues.push({ op: "\u2212", target: a - b });
+      if (a % b === 0) clues.push({ op: "\xF7", target: a / b });
+    }
+    return clues;
+  }
+  function split(n, cells, random) {
+    const inCage = new Set(cells);
+    const near = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c - n, c + n].filter((x) => x !== false && inCage.has(x));
+    const connected = (part) => {
+      const set = new Set(part);
+      const seen = /* @__PURE__ */ new Set([part[0]]);
+      for (const queue = [part[0]]; queue.length; ) for (const d of near(queue.pop())) if (set.has(d) && !seen.has(d)) seen.add(d), queue.push(d);
+      return seen.size === part.length;
+    };
+    let best = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const first = [cells[Math.floor(random() * cells.length)]];
+      const want = Math.floor(cells.length / 2);
+      while (first.length < want) {
+        const free = first.flatMap(near).filter((c) => !first.includes(c));
+        if (!free.length) break;
+        first.push(free[Math.floor(random() * free.length)]);
+      }
+      const rest = cells.filter((c) => !first.includes(c));
+      if (!rest.length || !connected(rest)) continue;
+      if (!best || Math.min(first.length, rest.length) > Math.min(best[0].length, best[1].length)) best = [first, rest];
+      if (Math.min(first.length, rest.length) === want) break;
+    }
+    return best && best.map((part) => part.sort((a, b) => a - b));
+  }
+  function makeUnique(n, cages, solution, { hidden, singles, random, until = Infinity }) {
+    const groups = rowsAndColumns(n);
+    const empty = new Array(n * n).fill(0);
+    const tuples = cages.map((cage) => cageTuples(n, cage, hidden));
+    for (let round = 0; round < 60; round++) {
+      if (Date.now() > until) return null;
+      const check = solver(n, groups, cages.map((cage, i) => ({ cells: cage.cells, tuples: tuples[i] })));
+      const { count, solutions, gaveUp } = check.solve(empty, { steps: 3e3 });
+      if (gaveUp || count === 0) return null;
+      if (count === 1) return check;
+      const differ = new Set(solutions[0].map((v, c) => v !== solutions[1][c] ? c : -1).filter((c) => c >= 0));
+      const touched = shuffle(cages.map((cage, i) => i).filter((i) => cages[i].cells.some((c) => differ.has(c))), random);
+      let changed = false;
+      for (const i of hidden ? [] : touched) {
+        const { cells } = cages[i];
+        const better = cluesFor(cells, solution).map((clue2) => ({ clue: clue2, tuples: cageTuples(n, { cells, ...clue2 }) })).filter((option) => option.tuples.length < tuples[i].length).sort((a, b) => a.tuples.length - b.tuples.length)[0];
+        if (!better) continue;
+        cages[i] = { cells, ...better.clue };
+        tuples[i] = better.tuples;
+        changed = true;
+        break;
+      }
+      if (changed) continue;
+      for (const i of touched.sort((a, b) => cages[b].cells.length - cages[a].cells.length)) {
+        const parts = cages[i].cells.length > 1 && split(n, cages[i].cells, random);
+        if (!parts || !singles && parts.some((part) => part.length === 1)) continue;
+        const made = parts.map((cells) => ({ cells, ...clueFor(cells, solution, random) }));
+        cages.splice(i, 1, ...made);
+        tuples.splice(i, 1, ...made.map((cage) => cageTuples(n, cage, hidden)));
+        changed = true;
+        break;
+      }
+      if (!changed) return null;
+    }
+    return null;
+  }
+  function generateCalcudoku(n, difficulty = "medium", { hidden = false, random = Math.random, time = 1500 } = {}) {
+    const latin = solver(n, rowsAndColumns(n));
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 1e3; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = latin.solve(empty, { limit: 1, random }).solution;
+      const sizes = (hidden ? HIDDEN_CAGE_SIZES : CAGE_SIZES)[difficulty];
+      const cages = cagesFor(n, sizes, random).map((cells) => ({ cells, ...clueFor(cells, solution, random) }));
+      const check = makeUnique(n, cages, solution, { hidden, singles: sizes[0] > 0, random, until: Math.min(Date.now() + 400, fallback ? until : Infinity) });
+      if (!check) continue;
+      cages.sort((a, b) => a.cells[0] - b.cells[0]);
+      const easy = check.singlesSolve(empty);
+      if (difficulty !== "hard" ? easy : !easy) return { cages, solution };
+      fallback ??= { cages, solution };
+    }
+    return fallback;
+  }
+
+  // src/squares/variants.js
+  var isGrid = (array, n, ok) => Array.isArray(array) && array.length === n * n && array.every(ok);
+  var isNumber = (n) => (v) => Number.isInteger(v) && v >= 0 && v <= n;
+  var validBasics = (p, sizes) => p && sizes.includes(p.n) && DIFFICULTIES.includes(p.difficulty) && isGrid(p.givens, p.n, isNumber(p.n)) && isGrid(p.solution, p.n, (v) => isNumber(p.n)(v) && v > 0);
+  var sudoku = {
+    name: "Sudoku",
+    sizes: Object.keys(SUDOKU_BOXES).map(Number),
+    size: 9,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generate(n, sudokuGroups(n), difficulty) };
+    },
+    layout(stored) {
+      const regions = new Array(stored.n * stored.n);
+      sudokuBoxes(stored.n).forEach((box, i) => box.forEach((cell) => regions[cell] = i));
+      return { ...stored, groups: sudokuGroups(stored.n), regions };
+    },
+    describe({ n, difficulty, givens }) {
+      const [w, h] = SUDOKU_BOXES[n];
+      return `${n} \xD7 ${n}, ${difficulty}, ${givens.filter(Boolean).length} numbers given. Fill the grid so that every row, column and ${w} \xD7 ${h} box holds each number from 1 to ${n} once.`;
+    },
+    valid: (p) => validBasics(p, sudoku.sizes)
+  };
+  var calcudoku = {
+    name: "Calcudoku",
+    sizes: CALCUDOKU_SIZES,
+    size: 6,
+    hidden: true,
+    // (it has the option of hidden operations)
+    generate({ n, difficulty, hidden = false }) {
+      const { cages, solution } = generateCalcudoku(n, difficulty, { hidden });
+      const givens = new Array(n * n).fill(0);
+      for (const cage of cages) if (cage.cells.length === 1) givens[cage.cells[0]] = cage.target;
+      return { n, difficulty, hidden, givens, solution, cages };
+    },
+    layout(stored) {
+      const { n, cages, hidden } = stored;
+      const regions = new Array(n * n);
+      const labels = {};
+      const givens = stored.givens.slice();
+      cages.forEach((cage, i) => {
+        for (const cell of cage.cells) regions[cell] = i;
+        if (cage.cells.length === 1) givens[cage.cells[0]] = cage.target;
+        else labels[Math.min(...cage.cells)] = clue(cage, hidden);
+      });
+      const broken = (values) => cages.filter((cage) => cage.cells.every((c) => values[c]) && !cageMet(cage, cage.cells.map((c) => values[c]), hidden)).flatMap((cage) => cage.cells);
+      return { ...stored, givens, groups: rowsAndColumns(n), regions, labels, broken };
+    },
+    describe({ n, difficulty, hidden }) {
+      return `${n} \xD7 ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}. Fill each row and column with 1 to ${n}, so that the numbers in each cage make the number in its corner ` + (hidden ? "by +, \u2212, \xD7 or \xF7 (\u2212 and \xF7 only in cages of two cells)." : "with its operation (\u2212 and \xF7 take the larger number first).");
+    },
+    valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages) && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string") && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n
+  };
+  var VARIANTS = { sudoku, calcudoku };
+
+  // src/squares/worker.js
+  self.onmessage = ({ data: { id, variant, settings } }) => {
+    self.postMessage({ id, puzzle: VARIANTS[variant].generate(settings) });
+  };
+})();
+</script>
 <script>
 (() => {
   // src/squares/latin.js
@@ -196,12 +639,18 @@
   };
   var isSingle = (x) => x !== 0 && (x & x - 1) === 0;
   var digitOf = (bit) => 31 - Math.clz32(bit) + 1;
-  function solver(n, groups) {
+  function solver(n, groups, cages = []) {
     const cells = n * n;
     const all = (1 << n) - 1;
     const peers = peersOf(n, groups);
     const full = groups.filter((g) => g.length === n);
+    const cageBits = cages.map(({ cells: inCage, tuples }) => ({
+      cells: Int32Array.from(inCage),
+      bits: Int32Array.from(tuples.flat(), (d) => 1 << d - 1)
+    }));
+    const masks = new Int32Array(Math.max(0, ...cages.map((cage) => cage.cells.length)));
     function propagate(cands, done) {
+      const checked2 = new Int32Array(cells).fill(-1);
       for (let changed = true; changed; ) {
         changed = false;
         for (let cell = 0; cell < cells; cell++) {
@@ -232,6 +681,30 @@
             }
           }
         }
+        for (const { cells: inCage, bits } of cageBits) {
+          const k = inCage.length;
+          let dirty = false;
+          for (let i = 0; i < k; i++) if (cands[inCage[i]] !== checked2[inCage[i]]) dirty = true;
+          if (!dirty) continue;
+          masks.fill(0);
+          let fits = false;
+          for (let t = 0; t < bits.length; t += k) {
+            let ok = true;
+            for (let i = 0; i < k && ok; i++) ok = (cands[inCage[i]] & bits[t + i]) !== 0;
+            if (!ok) continue;
+            fits = true;
+            for (let i = 0; i < k; i++) masks[i] |= bits[t + i];
+          }
+          if (!fits) return false;
+          for (let i = 0; i < k; i++) {
+            const cell = inCage[i];
+            if ((cands[cell] & masks[i]) !== cands[cell]) {
+              cands[cell] &= masks[i];
+              changed = true;
+            }
+            checked2[cell] = cands[cell];
+          }
+        }
       }
       return true;
     }
@@ -240,10 +713,15 @@
       for (let cell = 0; cell < cells; cell++) if (grid[cell]) cands[cell] = 1 << grid[cell] - 1;
       return cands;
     }
-    function solve(grid, { limit = 2, random = null } = {}) {
+    function solve(grid, { limit = 2, random = null, steps = Infinity } = {}) {
       let count = 0;
-      let solution = null;
+      let gaveUp = false;
+      const solutions = [];
       function search(cands, done) {
+        if (--steps < 0) {
+          gaveUp = true;
+          return;
+        }
         if (!propagate(cands, done)) return;
         let best = -1;
         let fewest = Infinity;
@@ -256,7 +734,8 @@
           }
         }
         if (best < 0) {
-          if (count++ === 0) solution = cands.map(digitOf);
+          count++;
+          solutions.push(cands.map(digitOf));
           return;
         }
         const bits = [];
@@ -266,11 +745,11 @@
           const next = cands.slice();
           next[best] = bit;
           search(next, done.slice());
-          if (count >= limit) return;
+          if (count >= limit || gaveUp) return;
         }
       }
       search(start(grid), new Uint8Array(cells));
-      return { count, solution };
+      return { count, solution: solutions[0] ?? null, solutions, gaveUp };
     }
     function singlesSolve(grid) {
       const cands = start(grid);
@@ -324,6 +803,250 @@
     }
     return bad;
   }
+
+  // src/squares/calcudoku.js
+  var CALCUDOKU_SIZES = [3, 4, 5, 6, 7, 8, 9];
+  var OPS = ["+", "\u2212", "\xD7", "\xF7"];
+  function makes(op, numbers, target) {
+    const [a, b] = numbers;
+    switch (op) {
+      case "=":
+        return numbers.length === 1 && a === target;
+      case "+":
+        return numbers.reduce((x, y) => x + y, 0) === target;
+      case "\xD7":
+        return numbers.reduce((x, y) => x * y, 1) === target;
+      case "\u2212":
+        return numbers.length === 2 && Math.abs(a - b) === target;
+      case "\xF7":
+        return numbers.length === 2 && Math.max(a, b) === target * Math.min(a, b);
+    }
+    return false;
+  }
+  var opsFor = (cage, hidden) => cage.cells.length === 1 ? ["="] : !hidden ? [cage.op] : cage.cells.length === 2 ? OPS : ["+", "\xD7"];
+  var cageMet = (cage, numbers, hidden = false) => opsFor(cage, hidden).some((op) => makes(op, numbers, cage.target));
+  function cageTuples(n, cage, hidden = false) {
+    const { cells } = cage;
+    const tuples = [];
+    const tuple = [];
+    const clash = (i, d) => tuple.some((e, j) => e === d && (Math.floor(cells[i] / n) === Math.floor(cells[j] / n) || cells[i] % n === cells[j] % n));
+    (function fill(i) {
+      if (i === cells.length) {
+        if (cageMet(cage, tuple, hidden)) tuples.push(tuple.slice());
+        return;
+      }
+      for (let d = 1; d <= n; d++) {
+        if (clash(i, d)) continue;
+        tuple.push(d);
+        fill(i + 1);
+        tuple.pop();
+      }
+    })(0);
+    return tuples;
+  }
+  var clue = (cage, hidden = false) => cage.cells.length === 1 || hidden ? String(cage.target) : `${cage.target}${cage.op}`;
+  var CAGE_SIZES = {
+    easy: [0.12, 0.5, 0.3, 0.08, 0],
+    medium: [0, 0.45, 0.38, 0.17, 0],
+    hard: [0, 0.3, 0.4, 0.25, 0.05]
+  };
+  var HIDDEN_CAGE_SIZES = {
+    easy: [0.15, 0.55, 0.27, 0.03, 0],
+    medium: [0, 0.6, 0.32, 0.08, 0],
+    hard: [0, 0.45, 0.38, 0.17, 0]
+  };
+  function pick(weights, random) {
+    let r = random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < weights.length; i++) if ((r -= weights[i]) < 0) return i;
+    return weights.length - 1;
+  }
+  function cagesFor(n, sizes, random) {
+    const owner = new Array(n * n).fill(-1);
+    const cages = [];
+    const neighbours = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    for (const start of shuffle([...owner.keys()], random)) {
+      if (owner[start] >= 0) continue;
+      const size = pick(sizes, random) + 1;
+      const cage = [start];
+      owner[start] = cages.length;
+      while (cage.length < size) {
+        const free = cage.flatMap(neighbours).filter((c) => owner[c] < 0);
+        if (!free.length) break;
+        const next = free[Math.floor(random() * free.length)];
+        owner[next] = cages.length;
+        cage.push(next);
+      }
+      cages.push(cage);
+    }
+    if (sizes[0] === 0) {
+      for (let i = 0; i < cages.length; i++) {
+        if (cages[i].length !== 1) continue;
+        const near = shuffle(neighbours(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
+        cages[near].push(cages[i][0]);
+        owner[cages[i][0]] = near;
+        cages[i] = [];
+      }
+    }
+    return cages.filter((c) => c.length).map((c) => c.sort((a, b) => a - b));
+  }
+  function clueFor(cells, solution, random) {
+    const numbers = cells.map((c) => solution[c]);
+    if (cells.length === 1) return { op: "=", target: numbers[0] };
+    if (cells.length === 2) {
+      const [a, b] = [Math.max(...numbers), Math.min(...numbers)];
+      const r = random();
+      if (a % b === 0 && r < 0.4) return { op: "\xF7", target: a / b };
+      if (r < 0.7) return { op: "\u2212", target: a - b };
+    }
+    const product = numbers.reduce((x, y) => x * y, 1);
+    if (random() < 0.5 && product <= 5e3) return { op: "\xD7", target: product };
+    return { op: "+", target: numbers.reduce((x, y) => x + y, 0) };
+  }
+  function cluesFor(cells, solution) {
+    const numbers = cells.map((c) => solution[c]);
+    if (cells.length === 1) return [{ op: "=", target: numbers[0] }];
+    const clues = [{ op: "+", target: numbers.reduce((x, y) => x + y, 0) }, { op: "\xD7", target: numbers.reduce((x, y) => x * y, 1) }];
+    if (cells.length === 2) {
+      const [a, b] = [Math.max(...numbers), Math.min(...numbers)];
+      clues.push({ op: "\u2212", target: a - b });
+      if (a % b === 0) clues.push({ op: "\xF7", target: a / b });
+    }
+    return clues;
+  }
+  function split(n, cells, random) {
+    const inCage = new Set(cells);
+    const near = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c - n, c + n].filter((x) => x !== false && inCage.has(x));
+    const connected = (part) => {
+      const set = new Set(part);
+      const seen = /* @__PURE__ */ new Set([part[0]]);
+      for (const queue = [part[0]]; queue.length; ) for (const d of near(queue.pop())) if (set.has(d) && !seen.has(d)) seen.add(d), queue.push(d);
+      return seen.size === part.length;
+    };
+    let best = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const first = [cells[Math.floor(random() * cells.length)]];
+      const want = Math.floor(cells.length / 2);
+      while (first.length < want) {
+        const free = first.flatMap(near).filter((c) => !first.includes(c));
+        if (!free.length) break;
+        first.push(free[Math.floor(random() * free.length)]);
+      }
+      const rest = cells.filter((c) => !first.includes(c));
+      if (!rest.length || !connected(rest)) continue;
+      if (!best || Math.min(first.length, rest.length) > Math.min(best[0].length, best[1].length)) best = [first, rest];
+      if (Math.min(first.length, rest.length) === want) break;
+    }
+    return best && best.map((part) => part.sort((a, b) => a - b));
+  }
+  function makeUnique(n, cages, solution, { hidden, singles, random, until = Infinity }) {
+    const groups = rowsAndColumns(n);
+    const empty = new Array(n * n).fill(0);
+    const tuples = cages.map((cage) => cageTuples(n, cage, hidden));
+    for (let round = 0; round < 60; round++) {
+      if (Date.now() > until) return null;
+      const check = solver(n, groups, cages.map((cage, i) => ({ cells: cage.cells, tuples: tuples[i] })));
+      const { count, solutions, gaveUp } = check.solve(empty, { steps: 3e3 });
+      if (gaveUp || count === 0) return null;
+      if (count === 1) return check;
+      const differ = new Set(solutions[0].map((v, c) => v !== solutions[1][c] ? c : -1).filter((c) => c >= 0));
+      const touched = shuffle(cages.map((cage, i) => i).filter((i) => cages[i].cells.some((c) => differ.has(c))), random);
+      let changed = false;
+      for (const i of hidden ? [] : touched) {
+        const { cells } = cages[i];
+        const better = cluesFor(cells, solution).map((clue2) => ({ clue: clue2, tuples: cageTuples(n, { cells, ...clue2 }) })).filter((option) => option.tuples.length < tuples[i].length).sort((a, b) => a.tuples.length - b.tuples.length)[0];
+        if (!better) continue;
+        cages[i] = { cells, ...better.clue };
+        tuples[i] = better.tuples;
+        changed = true;
+        break;
+      }
+      if (changed) continue;
+      for (const i of touched.sort((a, b) => cages[b].cells.length - cages[a].cells.length)) {
+        const parts = cages[i].cells.length > 1 && split(n, cages[i].cells, random);
+        if (!parts || !singles && parts.some((part) => part.length === 1)) continue;
+        const made = parts.map((cells) => ({ cells, ...clueFor(cells, solution, random) }));
+        cages.splice(i, 1, ...made);
+        tuples.splice(i, 1, ...made.map((cage) => cageTuples(n, cage, hidden)));
+        changed = true;
+        break;
+      }
+      if (!changed) return null;
+    }
+    return null;
+  }
+  function generateCalcudoku(n, difficulty = "medium", { hidden = false, random = Math.random, time = 1500 } = {}) {
+    const latin = solver(n, rowsAndColumns(n));
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 1e3; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = latin.solve(empty, { limit: 1, random }).solution;
+      const sizes = (hidden ? HIDDEN_CAGE_SIZES : CAGE_SIZES)[difficulty];
+      const cages = cagesFor(n, sizes, random).map((cells) => ({ cells, ...clueFor(cells, solution, random) }));
+      const check = makeUnique(n, cages, solution, { hidden, singles: sizes[0] > 0, random, until: Math.min(Date.now() + 400, fallback ? until : Infinity) });
+      if (!check) continue;
+      cages.sort((a, b) => a.cells[0] - b.cells[0]);
+      const easy = check.singlesSolve(empty);
+      if (difficulty !== "hard" ? easy : !easy) return { cages, solution };
+      fallback ??= { cages, solution };
+    }
+    return fallback;
+  }
+
+  // src/squares/variants.js
+  var isGrid = (array, n, ok) => Array.isArray(array) && array.length === n * n && array.every(ok);
+  var isNumber = (n) => (v) => Number.isInteger(v) && v >= 0 && v <= n;
+  var validBasics = (p, sizes) => p && sizes.includes(p.n) && DIFFICULTIES.includes(p.difficulty) && isGrid(p.givens, p.n, isNumber(p.n)) && isGrid(p.solution, p.n, (v) => isNumber(p.n)(v) && v > 0);
+  var sudoku = {
+    name: "Sudoku",
+    sizes: Object.keys(SUDOKU_BOXES).map(Number),
+    size: 9,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generate(n, sudokuGroups(n), difficulty) };
+    },
+    layout(stored2) {
+      const regions = new Array(stored2.n * stored2.n);
+      sudokuBoxes(stored2.n).forEach((box, i) => box.forEach((cell) => regions[cell] = i));
+      return { ...stored2, groups: sudokuGroups(stored2.n), regions };
+    },
+    describe({ n, difficulty, givens }) {
+      const [w, h] = SUDOKU_BOXES[n];
+      return `${n} \xD7 ${n}, ${difficulty}, ${givens.filter(Boolean).length} numbers given. Fill the grid so that every row, column and ${w} \xD7 ${h} box holds each number from 1 to ${n} once.`;
+    },
+    valid: (p) => validBasics(p, sudoku.sizes)
+  };
+  var calcudoku = {
+    name: "Calcudoku",
+    sizes: CALCUDOKU_SIZES,
+    size: 6,
+    hidden: true,
+    // (it has the option of hidden operations)
+    generate({ n, difficulty, hidden = false }) {
+      const { cages, solution } = generateCalcudoku(n, difficulty, { hidden });
+      const givens = new Array(n * n).fill(0);
+      for (const cage of cages) if (cage.cells.length === 1) givens[cage.cells[0]] = cage.target;
+      return { n, difficulty, hidden, givens, solution, cages };
+    },
+    layout(stored2) {
+      const { n, cages, hidden } = stored2;
+      const regions = new Array(n * n);
+      const labels = {};
+      const givens = stored2.givens.slice();
+      cages.forEach((cage, i) => {
+        for (const cell of cage.cells) regions[cell] = i;
+        if (cage.cells.length === 1) givens[cage.cells[0]] = cage.target;
+        else labels[Math.min(...cage.cells)] = clue(cage, hidden);
+      });
+      const broken = (values) => cages.filter((cage) => cage.cells.every((c) => values[c]) && !cageMet(cage, cage.cells.map((c) => values[c]), hidden)).flatMap((cage) => cage.cells);
+      return { ...stored2, givens, groups: rowsAndColumns(n), regions, labels, broken };
+    },
+    describe({ n, difficulty, hidden }) {
+      return `${n} \xD7 ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}. Fill each row and column with 1 to ${n}, so that the numbers in each cage make the number in its corner ` + (hidden ? "by +, \u2212, \xD7 or \xF7 (\u2212 and \xF7 only in cages of two cells)." : "with its operation (\u2212 and \xF7 take the larger number first).");
+    },
+    valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages) && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string") && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n
+  };
+  var VARIANTS = { sudoku, calcudoku };
 
   // src/squares/board.js
   var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
@@ -396,6 +1119,7 @@
       const all = puzzle.givens.map((g, cell) => g || entries.values[cell]);
       const revealed = new Set(entries.revealed);
       const clashing = options2.clashes ? clashes(all, puzzle.groups) : /* @__PURE__ */ new Set();
+      if (options2.clashes && puzzle.broken) for (const cell of puzzle.broken(all)) clashing.add(cell);
       const related = new Set(options2.highlight && selected.size === 1 ? peers[[...selected][0]] : []);
       const chosen = new Set([...selected].map((c) => all[c]));
       const number = options2.highlight && chosen.size === 1 ? [...chosen][0] : 0;
@@ -412,13 +1136,15 @@
         el.classList.toggle("revealed", revealed.has(cell));
         el.classList.toggle("wrong", options2.errors && !given && value !== 0 && value !== puzzle.solution[cell]);
         el.style.background = colourFill(colours);
+        const label = puzzle.labels?.[cell];
+        let html = label ? `<span class="label">${label}</span>` : "";
         if (value) {
-          el.innerHTML = `<span class="value${given ? " given" : ""}">${value}</span>`;
+          el.innerHTML = html + `<span class="value${given ? " given" : ""}">${value}</span>`;
           continue;
         }
-        let html = "";
+        const places = label ? CORNER_PLACES.filter(([x, y]) => y > 0 || x === 2) : CORNER_PLACES;
         entries.corner[cell].forEach((d, i) => {
-          const [x, y] = CORNER_PLACES[i] || CORNER_PLACES[8];
+          const [x, y] = places[Math.min(i, places.length - 1)];
           html += `<span class="corner" style="left: ${x * 33.3}%; top: ${y * 33.3}%"><span${mark(d)}>${d}</span></span>`;
         });
         const centre = entries.centre[cell];
@@ -466,6 +1192,7 @@
       onChange();
     }
     function change(f) {
+      if (!puzzle) return;
       const before = { puzzle, entries: copyEntries(entries) };
       f(entries);
       entries.revealed = entries.revealed.filter((c) => entries.values[c] === puzzle.solution[c]);
@@ -476,6 +1203,7 @@
       onChange();
     }
     function enter(kind, d) {
+      if (!puzzle) return;
       if (kind !== "colour" && d > puzzle.n) return;
       if (kind === "colour" && d > COLOURS.length) return;
       let cells = [...selected];
@@ -566,6 +1294,7 @@
     cellsEl.addEventListener("pointerup", stop);
     cellsEl.addEventListener("pointercancel", stop);
     cellsEl.addEventListener("dblclick", (e) => {
+      if (!puzzle) return;
       const cell = cellAt(e);
       const value = cell >= 0 && (puzzle.givens[cell] || entries.values[cell]);
       if (!value) return;
@@ -639,6 +1368,28 @@
         options2 = { ...options2, ...next };
         render();
       },
+      // Show no puzzle (as while one is being made).
+      blank() {
+        puzzle = entries = null;
+        undoStack = [];
+        redoStack = [];
+        selected = /* @__PURE__ */ new Set();
+        cellsEl.replaceChildren();
+        svg.innerHTML = "";
+        onChange();
+      },
+      // Everything about the board's puzzle, to resume it later (as when switching tabs).
+      state: () => ({ puzzle, entries: copyEntries(entries), undoStack, redoStack }),
+      resume(state) {
+        ({ undoStack, redoStack } = state);
+        puzzle = state.puzzle;
+        entries = copyEntries(state.entries);
+        selected = /* @__PURE__ */ new Set();
+        cursor = -1;
+        build();
+        render();
+        onChange();
+      },
       undo,
       redo,
       canUndo: () => undoStack.length > 0,
@@ -654,6 +1405,7 @@
       },
       // How the numbers entered compare with the solution.
       progress() {
+        if (!puzzle) return { filled: 0, wrong: 0, empty: 0, solved: false, revealed: 0 };
         let filled = 0;
         let wrong = 0;
         let empty = 0;
@@ -672,25 +1424,45 @@
   }
 
   // src/squares/page.js
-  var STORAGE = "squares-sudoku";
   var $ = (id) => document.getElementById(id);
   var sizeEl = $("size");
   var difficultyEl = $("difficulty");
+  var hiddenEl = $("hidden-ops");
   var messageEl = $("message");
   var describeEl = $("puzzle-description");
   var errorsEl = $("show-errors");
   var clashesEl = $("show-clashes");
   var highlightEl = $("highlight");
   var multiEl = $("multi");
+  var newEl = $("new");
+  var tabEls = [...document.querySelectorAll("#tabs .tab")];
   var options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
-  for (const n of Object.keys(SUDOKU_BOXES)) sizeEl.add(new Option(`${n} \xD7 ${n}`, n));
   for (const d of DIFFICULTIES) difficultyEl.add(new Option(d[0].toUpperCase() + d.slice(1), d));
-  function withLayout(stored) {
-    const regions = new Array(stored.n * stored.n);
-    sudokuBoxes(stored.n).forEach((box, i) => box.forEach((cell) => regions[cell] = i));
-    return { ...stored, groups: sudokuGroups(stored.n), regions };
-  }
+  var load = (key) => {
+    try {
+      return JSON.parse(localStorage.getItem(key));
+    } catch (e) {
+      return null;
+    }
+  };
+  var store = (key, value) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+    }
+  };
+  var tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) => {
+    const saved = load(`squares-${kind}`);
+    const settings = {
+      n: variant.sizes.includes(saved?.settings?.n) ? saved.settings.n : variant.size,
+      difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium",
+      hidden: saved?.settings?.hidden === true
+    };
+    return [kind, { variant, settings, board: null }];
+  }));
+  var active = null;
   var checked = null;
+  var making = null;
   var board = createBoard($("board"), {
     modesEl: $("modes"),
     padEl: $("pad"),
@@ -700,37 +1472,116 @@
       save();
     }
   });
+  var stored = (puzzle) => {
+    const { groups, regions, labels, broken, ...rest } = puzzle;
+    return rest;
+  };
   function update() {
-    const { n, difficulty, givens } = board.puzzle;
-    const [w, h] = SUDOKU_BOXES[n];
-    describeEl.textContent = `${n} \xD7 ${n}, ${difficulty}, ${givens.filter(Boolean).length} numbers given. Fill the grid so that every row, column and ${w} \xD7 ${h} box holds each number from 1 to ${n} once.`;
+    const tab = tabs[active];
+    newEl.disabled = making !== null;
+    if (!board.puzzle) {
+      describeEl.textContent = "";
+      messageEl.className = "message";
+      messageEl.textContent = making ? "Making a puzzle\u2026" : "";
+      return;
+    }
+    describeEl.textContent = tab.variant.describe(board.puzzle);
     const { solved, revealed } = board.progress();
     messageEl.className = solved && !revealed ? "message solved" : "message";
-    messageEl.textContent = solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.` : solved ? "Solved!" : checked || "";
+    messageEl.textContent = making ? "Making a puzzle\u2026" : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.` : solved ? "Solved!" : checked || "";
     $("give-up").disabled = solved;
     $("check").disabled = solved;
     $("undo").disabled = !board.canUndo();
     $("redo").disabled = !board.canRedo();
   }
   function save() {
-    const { n, difficulty, givens, solution } = board.puzzle;
-    try {
-      localStorage.setItem(STORAGE, JSON.stringify({
-        puzzle: { n, difficulty, givens, solution },
-        entries: board.entries,
-        options: options(),
-        settings: { n: Number(sizeEl.value), difficulty: difficultyEl.value }
-      }));
-    } catch (e) {
+    const tab = tabs[active];
+    if (!board.puzzle) return;
+    store(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
+  }
+  var worker = null;
+  var nextId = 0;
+  function make(kind, settings) {
+    return new Promise((resolve) => {
+      if (worker !== false) {
+        try {
+          worker ??= new Worker(URL.createObjectURL(new Blob([$("maker").textContent], { type: "text/javascript" })));
+          const id = ++nextId;
+          const listen = ({ data }) => {
+            if (data.id !== id) return;
+            worker.removeEventListener("message", listen);
+            resolve(data.puzzle);
+          };
+          worker.addEventListener("message", listen);
+          worker.postMessage({ id, variant: kind, settings });
+          return;
+        } catch (e) {
+          worker = false;
+        }
+      }
+      setTimeout(() => resolve(VARIANTS[kind].generate(settings)), 20);
+    });
+  }
+  async function newPuzzle({ record = true } = {}) {
+    if (making) return;
+    const kind = active;
+    const tab = tabs[kind];
+    making = { kind };
+    update();
+    const puzzle = await make(kind, { ...tab.settings });
+    making = null;
+    if (active === kind) board.load(tab.variant.layout(puzzle), null, { record });
+    else {
+      tab.board = null;
+      store(`squares-${kind}`, { puzzle, entries: null, settings: tab.settings });
+      update();
     }
   }
-  function newPuzzle() {
-    const n = Number(sizeEl.value);
-    const difficulty = difficultyEl.value;
-    const { givens, solution } = generate(n, sudokuGroups(n), difficulty);
-    board.load(withLayout({ n, difficulty, givens, solution }), null, { record: true });
+  function showSettings(tab) {
+    sizeEl.replaceChildren(...tab.variant.sizes.map((n) => new Option(`${n} \xD7 ${n}`, n)));
+    sizeEl.value = String(tab.settings.n);
+    difficultyEl.value = tab.settings.difficulty;
+    hiddenEl.checked = tab.settings.hidden;
+    $("hidden-field").hidden = !tab.variant.hidden;
   }
-  $("new").addEventListener("click", newPuzzle);
+  function show(kind) {
+    if (kind === active) return;
+    if (active && board.puzzle) tabs[active].board = board.state();
+    active = kind;
+    for (const el of tabEls) el.ariaSelected = String(el.dataset.tab === kind);
+    history.replaceState(null, "", kind === "sudoku" ? location.pathname + location.search : `#${kind}`);
+    document.title = `${VARIANTS[kind].name} \xB7 Squares`;
+    const tab = tabs[kind];
+    showSettings(tab);
+    checked = null;
+    if (tab.board) return board.resume(tab.board);
+    const saved = load(`squares-${kind}`);
+    if (tab.variant.valid(saved?.puzzle)) {
+      const cells = saved.puzzle.n ** 2;
+      const e = saved.entries;
+      const ok = e && ["values", "corner", "centre", "colours"].every((k) => Array.isArray(e[k]) && e[k].length === cells);
+      board.load(tab.variant.layout(saved.puzzle), ok ? e : null);
+    } else {
+      board.blank();
+      newPuzzle({ record: false });
+    }
+  }
+  var fromAddress = () => location.hash.slice(1) in VARIANTS ? location.hash.slice(1) : "sudoku";
+  for (const el of tabEls) el.addEventListener("click", () => show(el.dataset.tab));
+  window.addEventListener("hashchange", () => show(fromAddress()));
+  sizeEl.addEventListener("change", () => {
+    tabs[active].settings.n = Number(sizeEl.value);
+    save();
+  });
+  difficultyEl.addEventListener("change", () => {
+    tabs[active].settings.difficulty = difficultyEl.value;
+    save();
+  });
+  hiddenEl.addEventListener("change", () => {
+    tabs[active].settings.hidden = hiddenEl.checked;
+    save();
+  });
+  newEl.addEventListener("click", () => newPuzzle());
   $("give-up").addEventListener("click", () => board.giveUp());
   $("restart").addEventListener("click", () => board.restart());
   $("undo").addEventListener("click", () => board.undo());
@@ -750,29 +1601,15 @@
   for (const el of [errorsEl, clashesEl, highlightEl]) {
     el.addEventListener("change", () => {
       board.setOptions(options());
-      save();
+      store("squares-options", options());
     });
   }
-  sizeEl.addEventListener("change", save);
-  difficultyEl.addEventListener("change", save);
-  var saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(STORAGE));
-  } catch (e) {
-  }
-  sizeEl.value = String(saved?.settings?.n ?? 9);
-  difficultyEl.value = saved?.settings?.difficulty ?? "medium";
-  errorsEl.checked = saved?.options?.errors ?? false;
-  clashesEl.checked = saved?.options?.clashes ?? true;
-  highlightEl.checked = saved?.options?.highlight ?? true;
+  var savedOptions = load("squares-options");
+  errorsEl.checked = savedOptions?.errors ?? false;
+  clashesEl.checked = savedOptions?.clashes ?? true;
+  highlightEl.checked = savedOptions?.highlight ?? true;
   board.setOptions(options());
-  var valid = (p) => p && SUDOKU_BOXES[p.n] && Array.isArray(p.givens) && p.givens.length === p.n * p.n && Array.isArray(p.solution) && p.solution.length === p.n * p.n;
-  if (valid(saved?.puzzle)) {
-    const cells = saved.puzzle.n ** 2;
-    const e = saved.entries;
-    const ok = e && ["values", "corner", "centre", "colours"].every((k) => Array.isArray(e[k]) && e[k].length === cells);
-    board.load(withLayout(saved.puzzle), ok ? e : null);
-  } else newPuzzle();
+  show(fromAddress());
 })();
 </script>
 <footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
