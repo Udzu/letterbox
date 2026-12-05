@@ -42,7 +42,7 @@ export function parseWriters(text) {
 export function matches(song, selection, skip = null) {
   const { language, nationality, q } = selection;
   if (language && skip !== "language" && song.language !== language) return false;
-  if (nationality && skip !== "nationality" && song.nationality !== nationality) return false;
+  if (nationality && skip !== "nationality" && !song.nationalities.includes(nationality)) return false;
   if (selection.decade && skip !== "decade" && decade(song.year) !== selection.decade) return false;
   if (selection.year && skip !== "decade" && skip !== "year" && String(song.year) !== selection.year) return false;
   if (selection.team && skip !== "team" && team(song, selection.list) !== selection.team) return false;
@@ -58,7 +58,7 @@ export const filterSongs = (songs, selection) => songs.filter((song) => matches(
 
 const VALUES = {
   language: (song) => [song.language],
-  nationality: (song) => [song.nationality],
+  nationality: (song) => [...new Set(song.nationalities)],
   decade: (song) => [decade(song.year)],
   year: (song) => [String(song.year)],
   team: (song, list) => [team(song, list)],

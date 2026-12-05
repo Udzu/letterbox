@@ -85,8 +85,11 @@ const flagLink = (name, changes, title) => flags[name] && el("button", { type: "
 const cards = new Map(); // song → card, made once and reused so playing videos survive filtering
 function card(song) {
   if (cards.has(song)) return cards.get(song);
-  // a ? after a name (as in the sheet) is shown as a superscript
-  const writers = song.writers.flatMap((w, i) => [i ? ", " : "", filterLink(w.replace(/\?$/, ""), { writer: w }, "Show this songwriter's songs"),
+  // a ? after a name (as in the sheet) is shown as a superscript; when the writers' nationalities differ, each has
+  // its own flag (American too)
+  const nationalityLink = (n) => flagLink(n, { nationality: n }, `${n} songwriters: show these songs`);
+  const each = song.nationalities.length > 1;
+  const writers = song.writers.flatMap((w, i) => [i ? ", " : "", each && nationalityLink(song.nationalities[i]), each && " ", filterLink(w.replace(/\?$/, ""), { writer: w }, "Show this songwriter's songs"),
     w.endsWith("?") && el("sup", {}, "?")]);
   const c = el("article", { className: "song" },
     thumbnail(song),
@@ -96,8 +99,8 @@ function card(song) {
       el("div", { className: "artist" }, song.artist),
       el("div", { className: "writers" },
         filterLink(yearText(song), { decade: decade(song.year), year: String(song.year) }, `Show songs from ${yearText(song)}`), " · ",
-        song.nationality !== "American" && flagLink(song.nationality, { nationality: song.nationality }, `${song.nationality} songwriters: show these songs`),
-        song.nationality !== "American" && " ",
+        !each && song.nationalities[0] !== "American" && nationalityLink(song.nationalities[0]),
+        !each && song.nationalities[0] !== "American" && " ",
         ...writers,
         song.note && ` ${song.note}`,
         song.mixed && " ", song.mixed && filterLink("+ others", { team: "mixed" }, `${teams(selection.list).mixed}: show these songs`))));
@@ -127,7 +130,7 @@ function render() {
   chips($("teams"), Object.entries(teams(selection.list)).map(([t, label]) => [t, label, teamCounts.get(t) ?? 0]), selection.team, (team) => select({ team }));
   const writers = byCount(counts(songs, selection, "writer")).filter(([, n]) => n > 1).slice(0, TOP_WRITERS);
   if (selection.writer && !writers.some(([w]) => w === selection.writer)) writers.unshift([selection.writer, counts(songs, selection, "writer").get(selection.writer) ?? 0]);
-  chips($("writers"), writers.map(([w, n]) => [w, w, n]), selection.writer, (writer) => select({ writer }));
+  chips($("writers"), writers.map(([w, n]) => [w, w.replace(/\?$/, ""), n]), selection.writer, (writer) => select({ writer }));
 
   $("summary").replaceChildren(el("b", {}, results.length === songs.length ? `All ${plural(songs.length, "song")}` : plural(results.length, "song")));
   $("clear").hidden = !KEYS.some((k) => selection[k]);

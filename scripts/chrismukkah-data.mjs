@@ -5,10 +5,12 @@
 // CHRISTMAS_CSV and HANUKKAH_CSV are the sheet's Jewish Christmas and Gentile Hanukkah tabs exported as
 // CSV (File > Download > CSV, from each tab). Their columns are the year the song was
 // written (or published), a flag for the song's language (none for English, 🎵 for instrumentals), the
-// song, the performer, a flag for the songwriters' nationality (none for American), a + if non-Jewish
+// song, the performer, a flag for the songwriters' nationality (none for American; or, when they differ, a flag for
+// each songwriter, in the same order, with 🇺🇸 for American), a + if non-Jewish
 // songwriters were involved too, the Jewish songwriters and a YouTube link (or "not found on YouTube").
 // Songs without a link are left out. Writes src/chrismukkah/data.json:
-// - songs: in the sheet's order, each with its year, language, song, artist, nationality, mixed (the +),
+// - songs: in the sheet's order, each with its year, language, song, artist, nationalities (one for all the
+//   writers, or one for each writer), mixed (the +),
 //   writers (a list of names: "Ryan & Jack Met" becomes Ryan Met and Jack Met), a note on the writers
 //   (any text in brackets, as in "Jack Antonoff (& St Vincent is ~20% Jewish)") and YouTube video ID
 // - flags: the flag for each language and nationality name
@@ -44,14 +46,21 @@ async function readSongs(csvPath) {
     const where = `row ${n + 2} (${song})`;
     if (!/^~?\d{4}$/.test(year)) throw new Error(`${where}: unrecognised year ${year}`);
     if (!(language in LANGUAGES)) throw new Error(`${where}: unknown language flag ${language}`);
-    if (!(nationality in NATIONALITIES)) throw new Error(`${where}: unknown nationality flag ${nationality}`);
+    const flags = nationality.match(/\p{Regional_Indicator}{2}/gu) ?? [""];
+    if (flags.join("") !== nationality) throw new Error(`${where}: unrecognised nationality flags ${nationality}`);
+    for (const flag of flags) if (!(flag in NATIONALITIES) && flag !== "🇺🇸") throw new Error(`${where}: unknown nationality flag ${flag}`);
+    const nationalities = flags.map((flag) => (flag === "🇺🇸" ? "American" : NATIONALITIES[flag]));
     if (!["", "+"].includes(plus)) throw new Error(`${where}: expected + or nothing, not ${plus}`);
     if (!link || link === "not found on YouTube") continue;
     const id = link.match(/youtu(?:\.be\/|be\.com\/watch\?v=)([\w-]{11})\b/);
     if (!id) throw new Error(`${where}: unrecognised YouTube link ${link}`);
     songs.push({ year: Number(year.replace("~", "")), ...(year.startsWith("~") && { approx: true }), language: LANGUAGES[language],
-      song, artist, nationality: NATIONALITIES[nationality], mixed: plus === "+",
+      song, artist, nationalities, mixed: plus === "+",
       ...(/^traditional\b/i.test(writers) ? { writers: [], note: writers } : parseWriters(writers)), video: id[1] });
+    const last = songs.at(-1);
+    if (flags.length > 1 && flags.length !== last.writers.length) {
+      throw new Error(`${where}: ${flags.length} nationality flags for ${last.writers.length} songwriters`);
+    }
   }
   console.log(`${csvPath}: ${songs.length} songs (${rows.filter((r) => r[2]?.trim()).length - songs.length} without a link left out)`);
   return songs;
