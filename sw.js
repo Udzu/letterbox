@@ -4,7 +4,7 @@ const FILES = {
   "aatozz.html": "a15435445acc",
   "anagrams.html": "ec58540fb3fb",
   "automata.html": "f0cf51993a5e",
-  "chrismukkah.html": "6a2be3ed6f6c",
+  "chrismukkah.html": "60e7d8e64552",
   "classical.html": "d34b1ab4e3b0",
   "countries.html": "c890a4d108c5",
   "dates.html": "1e9ba257b3d8",

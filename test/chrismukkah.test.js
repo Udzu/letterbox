@@ -4,11 +4,11 @@ import { readFileSync } from "node:fs";
 import { counts, decade, filterSongs, fromHash, parseWriters, toHash, yearText } from "../src/chrismukkah/filter.js";
 
 const SONGS = [
-  { year: 1855, language: "English", song: "Hark! The Herald Angels Sing", artist: "Frank Sinatra", nationality: "German", mixed: true, writers: ["Felix Mendelssohn"], note: null, video: "a" },
-  { year: 1942, language: "English", song: "White Christmas", artist: "Bing Crosby", nationality: "American", mixed: false, writers: ["Irving Berlin"], note: null, video: "b" },
-  { year: 1945, language: "English", song: "Let It Snow", artist: "Dean Martin", nationality: "American", mixed: false, writers: ["Sammy Cahn", "Jule Styne"], note: null, video: "c" },
-  { year: 1960, language: "French", song: "Noël, c'est l'amour", artist: "Tino Rossi", nationality: "French", mixed: false, writers: ["Norbert Glanzberg"], note: null, video: "d" },
-  { year: 2014, language: "English", song: "Cozy Little Christmas", artist: "Katy Perry", nationality: "American", mixed: true, writers: ["Greg Kurstin", "Jack Antonoff"], note: "(& St Vincent is ~20% Jewish)", video: "e" },
+  { year: 1855, language: "English", song: "Hark! The Herald Angels Sing", artist: "Frank Sinatra", nationalities: ["German"], mixed: true, writers: ["Felix Mendelssohn"], note: null, video: "a" },
+  { year: 1942, language: "English", song: "White Christmas", artist: "Bing Crosby", nationalities: ["American"], mixed: false, writers: ["Irving Berlin"], note: null, video: "b" },
+  { year: 1945, language: "English", song: "Let It Snow", artist: "Dean Martin", nationalities: ["American"], mixed: false, writers: ["Sammy Cahn", "Jule Styne"], note: null, video: "c" },
+  { year: 1960, language: "French", song: "Noël, c'est l'amour", artist: "Tino Rossi", nationalities: ["French"], mixed: false, writers: ["Norbert Glanzberg"], note: null, video: "d" },
+  { year: 2014, language: "English", song: "Cozy Little Christmas", artist: "Katy Perry", nationalities: ["American"], mixed: true, writers: ["Greg Kurstin", "Jack Antonoff"], note: "(& St Vincent is ~20% Jewish)", video: "e" },
 ];
 const none = { list: null, language: null, nationality: null, decade: null, year: null, team: null, writer: null, q: null };
 const names = (selection) => filterSongs(SONGS, { ...none, ...selection }).map((s) => s.song);
@@ -66,7 +66,7 @@ test("the data has a YouTube video for each song, and flags for the languages an
     assert.match(song.video, /^[\w-]{11}$/, song.song);
     assert.ok(song.writers.length > 0 || song.note, song.song);
     assert.ok(song.language === "English" || data.flags[song.language], song.language);
-    assert.ok(data.flags[song.nationality], song.nationality);
+    for (const n of song.nationalities) assert.ok(data.flags[n], n);
   }
 });
 
@@ -95,4 +95,11 @@ test("the Hanukkah list has its own hash and songwriter teams", () => {
 test("approximate years are shown with a ~", () => {
   assert.equal(yearText({ year: 1450, approx: true }), "~1450");
   assert.equal(yearText({ year: 1942 }), "1942");
+});
+
+test("a song whose writers' nationalities differ is under each", () => {
+  const window = { year: 2026, language: "English", song: "The Window", artist: "Rosi Golan", nationalities: ["Israeli", "American"], mixed: false, writers: ["Rosi Golan", "Scott Effman?"], note: null, video: "f" };
+  const songs = [...SONGS, window];
+  for (const nationality of ["Israeli", "American"]) assert.ok(filterSongs(songs, { ...none, nationality }).includes(window));
+  assert.equal(counts(songs, none, "nationality").get("Israeli"), 1);
 });
