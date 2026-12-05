@@ -88,6 +88,8 @@
   .cell .value.given { color: #000; }
   .cell.clash .value { color: #d00; }
   .cell.revealed .value { color: #d26a00; }
+  .cell.hinted .value { color: #7b3fbf; }
+  .cell.hint::before { content: ""; position: absolute; inset: 0; background: rgba(123, 63, 191, 0.14); }
   .cell.wrong .value { color: #d00; text-decoration: line-through; text-decoration-thickness: 2px; }
   .cell .label { position: absolute; left: 4%; top: 2%; font-size: calc(var(--cell) * 0.2); line-height: 1.1; color: #000; white-space: nowrap; z-index: 1; }
   .cell .corner { position: absolute; width: 33.3%; height: 33.3%; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); line-height: 1; color: #1757c2; }
@@ -130,6 +132,10 @@
     #puzzle-rules { font-size: 0.85rem; margin-bottom: 6px; }
     #puzzle-details { margin-top: 4px; font-size: 0.8rem; }
     .message { margin: 2px 0 4px; }
+    #tabs { gap: 3px; }
+    .tab { font-size: 0.9rem; padding: 6px 7px; white-space: nowrap; }
+    #actions { gap: 5px; }
+    #actions button { padding-left: 5px; padding-right: 5px; font-size: 0.9rem; }
   }
   nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
   nav a, nav b { white-space: nowrap; }
@@ -165,7 +171,8 @@
       <button type="button" id="multi" aria-pressed="false" title="While on, tapping or clicking a cell adds it to the selection, or takes it away (as Shift- or Ctrl-click does)">Select several</button>
       <button type="button" id="delete" title="Clear the selected cells (Delete or Backspace): in colour mode their colours; in corner or centre mode those marks first; otherwise numbers, then marks, then colours">Delete</button>
     </div>
-    <div class="row" style="margin-top: 12px">
+    <div class="row" id="actions" style="margin-top: 12px">
+      <button type="button" id="hint" title="Show the next step you could take, then (on a second click) fill it in">Hint</button>
       <button type="button" id="check" title="Count the numbers you've entered that are wrong">Check</button>
       <button type="button" id="give-up" title="Show the solution (you can undo this)">Give up</button>
       <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>

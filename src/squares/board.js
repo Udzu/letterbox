@@ -9,7 +9,8 @@
 //
 // What the player has entered (the "entries") is { values, corner, centre, colours }: a number for each cell (0 for
 // none), and for each cell a sorted array of corner marks, of centre marks, and of colours (1 to COLOURS.length);
-// and revealed, the cells whose numbers were filled in by giving up.
+// revealed, the cells whose numbers were filled in by giving up; hinted, the cells whose numbers were filled in by a
+// hint; and hints, how many hints have filled in a number.
 
 import { clashes, peersOf } from "./latin.js";
 
@@ -20,7 +21,7 @@ export const MODES = [
   ["centre", "Centre", "C"],
   ["colour", "Colour", "V"],
 ];
-const KINDS = ["values", "corner", "centre", "colours", "revealed"];
+const KINDS = ["values", "corner", "centre", "colours", "revealed", "hinted", "hints"];
 
 export const emptyEntries = (cells) => ({
   values: new Array(cells).fill(0),
@@ -28,8 +29,10 @@ export const emptyEntries = (cells) => ({
   centre: Array.from({ length: cells }, () => []),
   colours: Array.from({ length: cells }, () => []),
   revealed: [],
+  hinted: [],
+  hints: 0,
 });
-const copyEntries = (e) => ({ values: e.values.slice(), corner: e.corner.map((m) => m.slice()), centre: e.centre.map((m) => m.slice()), colours: e.colours.map((m) => m.slice()), revealed: (e.revealed || []).slice() });
+const copyEntries = (e) => ({ values: e.values.slice(), corner: e.corner.map((m) => m.slice()), centre: e.centre.map((m) => m.slice()), colours: e.colours.map((m) => m.slice()), revealed: (e.revealed || []).slice(), hinted: (e.hinted || []).slice(), hints: e.hints || 0 });
 const sameEntries = (a, b) => KINDS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 
 // Corner marks fill the corners first, then the middles of the edges, then the centre (as positions in a 3 × 3 grid).
@@ -45,6 +48,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   let mode = "number";
   let options = { errors: false, clashes: true, highlight: true, multi: false };
   let peers = []; // for each cell, the cells sharing a group with it
+  let hint = null; // { cell, area }: a hint being shown, while its cell is the one selected
   let undoStack = [];
   let redoStack = [];
 
@@ -108,7 +112,9 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     if (options.clashes && puzzle.broken) for (const cell of puzzle.broken(all)) clashing.add(cell);
     // highlighting: with one cell selected, the cells sharing a group with it; and when the selected cells all hold
     // the same number, the other cells holding it, and the marks for it
-    const related = new Set(options.highlight && selected.size === 1 ? peers[[...selected][0]] : []);
+    const hinting = hint && selected.size === 1 && selected.has(hint.cell);
+    const related = new Set(hinting ? hint.area : options.highlight && selected.size === 1 ? peers[[...selected][0]] : []);
+    const hinted = new Set(entries.hinted);
     const chosen = new Set([...selected].map((c) => all[c]));
     const number = options.highlight && chosen.size === 1 ? [...chosen][0] : 0;
     const mark = (d) => (d === number ? ' class="hit"' : "");
@@ -122,6 +128,8 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       el.classList.toggle("same", number !== 0 && value === number);
       el.classList.toggle("clash", clashing.has(cell));
       el.classList.toggle("revealed", revealed.has(cell));
+      el.classList.toggle("hinted", hinted.has(cell));
+      el.classList.toggle("hint", hinting && hint.area.includes(cell));
       el.classList.toggle("wrong", options.errors && !given && value !== 0 && value !== puzzle.solution[cell]);
       el.style.background = colourFill(colours);
       const label = puzzle.labels?.[cell];
@@ -196,8 +204,10 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     if (!puzzle) return;
     const before = { puzzle, entries: copyEntries(entries) };
     f(entries);
-    // a revealed number stays marked as revealed only while it's there
+    // a revealed or hinted number stays marked as such only while it's there
     entries.revealed = entries.revealed.filter((c) => entries.values[c] === puzzle.solution[c]);
+    entries.hinted = entries.hinted.filter((c) => entries.values[c] === puzzle.solution[c]);
+    hint = null;
     if (sameEntries(before.entries, entries)) return;
     undoStack.push(before);
     redoStack = [];
@@ -260,6 +270,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   }
 
   function restore(state) {
+    hint = null;
     const rebuild = state.puzzle !== puzzle;
     puzzle = state.puzzle;
     entries = state.entries;
@@ -376,6 +387,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
         redoStack = [];
       }
       puzzle = newPuzzle;
+      hint = null;
       entries = newEntries ? copyEntries(newEntries) : emptyEntries(puzzle.n * puzzle.n);
       selected = new Set();
       cursor = -1;
@@ -391,6 +403,22 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
         e.values[c] = v;
         e.revealed.push(c);
       });
+    }),
+    // Show a hint: select its cell, and shade the cells its reasoning is about (area) in place of the related cells,
+    // until another cell is selected or the entries change.
+    showHint(cell, area) {
+      hint = { cell, area };
+      selected = new Set([cell]);
+      cursor = cell;
+      render();
+    },
+    // Fill in a hint's number (which can be undone), counting the hint.
+    fillHint: (cell, value) => change((e) => {
+      e.values[cell] = value;
+      e.corner[cell] = [];
+      e.centre[cell] = [];
+      e.hinted.push(cell);
+      e.hints++;
     }),
     // Take away everything entered (which can be undone).
     restart: () => change((e) => Object.assign(e, emptyEntries(puzzle.n * puzzle.n))),
@@ -413,6 +441,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     resume(state) {
       ({ undoStack, redoStack } = state);
       puzzle = state.puzzle;
+      hint = null;
       entries = copyEntries(state.entries);
       selected = new Set();
       cursor = -1;
@@ -442,7 +471,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
           if (v !== puzzle.solution[c]) wrong++;
         }
       });
-      return { filled, wrong, empty, solved: empty === 0 && wrong === 0, revealed: entries.revealed.length };
+      return { filled, wrong, empty, solved: empty === 0 && wrong === 0, revealed: entries.revealed.length, hints: entries.hints };
     },
   };
 }

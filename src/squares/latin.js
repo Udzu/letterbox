@@ -193,7 +193,14 @@ export function solver(n, groups, cages = [], less = []) {
     return propagate(cands, new Uint8Array(cells)) && cands.every(isSingle);
   }
 
-  return { solve, singlesSolve, unique: (grid) => solve(grid).count === 1 };
+  // Each cell's candidates (as bit masks) once the simplest rules have narrowed them down, or null if they show
+  // the grid can't be finished.
+  function candidates(grid) {
+    const cands = start(grid);
+    return propagate(cands, new Uint8Array(cells)) ? cands : null;
+  }
+
+  return { solve, singlesSolve, candidates, unique: (grid) => solve(grid).count === 1 };
 }
 
 // Shuffle an array in place.

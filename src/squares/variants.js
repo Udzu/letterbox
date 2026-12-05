@@ -5,10 +5,12 @@
 // - layout(stored): the puzzle as the board shows it (see board.js);
 // - rules(stored): how to solve the puzzle;
 // - details(stored): a short line saying what the puzzle is (its size, difficulty and so on);
-// - valid(stored): whether a stored puzzle (e.g. from localStorage) can be shown.
+// - valid(stored): whether a stored puzzle (e.g. from localStorage) can be shown;
+// - logic(stored) (optional): the puzzle's cages (as { cells, tuples }) and signs (less), for hints.
+// Layouts name their groups other than rows and columns with groupName (e.g. "box"), for hints.
 
 import { DIFFICULTIES, SUDOKU_BOXES, generate, rowsAndColumns, sudokuBoxes, sudokuGroups } from "./latin.js";
-import { CALCUDOKU_SIZES, cageMet, clue, generateCalcudoku } from "./calcudoku.js";
+import { CALCUDOKU_SIZES, cageMet, cageTuples, clue, generateCalcudoku } from "./calcudoku.js";
 import { FUTOSHIKI_SIZES, generateFutoshiki } from "./futoshiki.js";
 import { CHAIN_SIZES, generateChains, touching } from "./chains.js";
 import { JIGSAW_SIZES, generateJigsaw, joined } from "./jigsaw.js";
@@ -38,7 +40,7 @@ const sudoku = {
     const boxes = stored.boxes || sudokuBoxes(stored.n);
     const regions = new Array(stored.n * stored.n);
     boxes.forEach((box, i) => box.forEach((cell) => (regions[cell] = i)));
-    return { ...stored, groups: [...rowsAndColumns(stored.n), ...boxes], regions };
+    return { ...stored, groups: [...rowsAndColumns(stored.n), ...boxes], regions, groupName: stored.boxes ? "region" : "box" };
   },
   rules({ n, boxes }) {
     if (boxes) return `Fill the grid so that every row, column and outlined region holds each number from 1 to ${n} once.`;
@@ -85,6 +87,7 @@ const calcudoku = {
       + (hidden ? "by +, −, × or ÷ (− and ÷ only in cages of two cells)." : "with its operation (− and ÷ take the larger number first).");
   },
   details: ({ n, difficulty, hidden }) => `${n} × ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}.`,
+  logic: ({ n, cages, hidden }) => ({ cages: cages.map((cage) => ({ cells: cage.cells, tuples: cageTuples(n, cage, hidden) })) }),
   valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages)
     && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string")
     && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n,
@@ -117,6 +120,7 @@ const futoshiki = {
     const broken = (values) => less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat();
     return { ...stored, groups: rowsAndColumns(n), regions: new Array(n * n).fill(0), marks: less.map((pair) => signPath(n, pair)).join(""), broken };
   },
+  logic: ({ less }) => ({ less }),
   rules: ({ n }) => `Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`,
   details: ({ n, difficulty, givens, less }) => `${n} × ${n}, ${difficulty}, ${givenCount(givens)} and ${less.length} ${less.length === 1 ? "sign" : "signs"} given.`,
   valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2
@@ -140,7 +144,7 @@ const chain = {
     chains.forEach((c, i) => c.forEach((cell) => (regions[cell] = i)));
     const at = (cell) => `${(cell % n) + 0.5} ${Math.floor(cell / n) + 0.5}`;
     const under = chains.map((c, i) => `<path class="chain" stroke="${CHAIN_COLOURS[i % CHAIN_COLOURS.length]}" d="M${c.map(at).join("L")}"/>`).join("");
-    return { ...stored, groups: [...rowsAndColumns(n), ...chains], regions, round: true, under };
+    return { ...stored, groups: [...rowsAndColumns(n), ...chains], regions, round: true, under, groupName: "chain" };
   },
   rules: ({ n }) => `Fill each row, column and chain (the circles joined by a line) with 1 to ${n}.`,
   details: ({ n, difficulty, givens }) => `${n} × ${n}, ${difficulty}, ${givenCount(givens)} given.`,
