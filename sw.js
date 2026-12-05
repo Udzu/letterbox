@@ -27,7 +27,7 @@ const FILES = {
   "squares.html": "7c81370ec98e",
   "stage.html": "ac240965db82",
   "tidy.html": "8d9eda68181d",
-  "unicode.html": "a3addb157335",
+  "unicode.html": "48ad830f6b9e",
   "women.html": "02f2f75ad4fa",
   "wordlists.html": "e690d9b39535",
   "words.html": "3a4c77b18079",

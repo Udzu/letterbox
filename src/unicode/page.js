@@ -186,7 +186,9 @@ function glyph(entry, cps) {
 
 // what a match on a label other than the name shown means
 function explanation(entry, label) {
-  if (!label || label.text === displayName(entry)) return "";
+  if (!label) return "";
+  if (label.kind === BOTH) return label.parts.map((part) => explanation(entry, part)).filter(Boolean).join(" · ");
+  if (label.text === displayName(entry)) return "";
   if (label.kind === READING) return label.text;
   if (label.kind === MEANING) return `meaning “${label.text}”`;
   if (label.kind === EMOJI) return `emoji name “${label.text}”`;
@@ -393,39 +395,35 @@ function show() {
     fillFilters(null);
   };
   if (!query.trim() && !active) return clear();
-  const rs = radicalQuery(query);
-  const reading = rs ? null : readingQuery(query);
-  if (reading && !reading.terms.length) return clear(`Type a ${LANGUAGES[reading.lang].name} reading after the colon.`);
-  if ((rs || reading) && !readings) {
+  // a search with parts joined by " & ", one of them for a reading or a radical, lists what all of them find
+  const parts = query.split(/\s+&\s+/).filter((part) => part.trim());
+  const combined = parts.length > 1 && parts.some((part) => radicalQuery(part) || readingQuery(part));
+  const needed = combined || radicalQuery(query) || readingQuery(query);
+  if (needed && !readings) {
     clear("Loading readings…");
     loadReadings().then(show, () => {
-      if (radicalQuery(input.value) || readingQuery(input.value)) summary.textContent = "Couldn't load the readings. Open this page once while online (in the app, if you've installed it) and they'll be kept for offline use.";
+      if (input.value === query) summary.textContent = "Couldn't load the readings. Open this page once while online (in the app, if you've installed it) and they'll be kept for offline use.";
     });
     return;
   }
   let all;
   let about = "";
-  if (rs) {
-    if (!rs.radical) return showRadicals();
-    const id = readings.radical(rs.radical);
-    if (!id) return clear(notRadical(rs.radical));
-    about = ` with radical ${radicalName(id)}${rs.extra === null ? "" : ` + ${strokes(rs.extra)}`}`;
-    all = readings.byRadical(id, rs.extra).map(({ cp, radical, extra }) =>
-      ({ entry: unicode.entryFor(cp), label: { kind: READING, text: `radical ${radical} + ${strokes(extra)}` } }));
-  } else if (reading) {
-    const { name } = LANGUAGES[reading.lang];
-    all = readings.search(reading.lang, reading.terms).map(({ cp, reading: r }) =>
-      ({ entry: unicode.entryFor(cp), label: { kind: READING, text: `${name} ${r}` } }));
-  } else {
-    all = unicode.search(query);
-    // then ideographs with the search as a definition (once the readings are loaded), unless it's a lookup
-    if (readings && unicode.lookup(query) === null) {
-      const listed = new Set(all.map((r) => r.entry));
-      for (const { cp, meaning } of readings.define(normalize(query))) {
-        const entry = unicode.entryFor(cp);
-        if (!listed.has(entry)) all.push({ entry, label: { kind: MEANING, text: meaning } });
-      }
+  if (combined) {
+    const found = [];
+    for (const part of parts) {
+      const result = resultsFor(part, true);
+      if (result.error) return clear(result.error);
+      found.push(result.all);
     }
+    // (in the first part's order, with each part's label)
+    const others = found.slice(1).map((list) => new Map(list.map((r) => [r.entry, r.label])));
+    all = found[0].filter((r) => others.every((m) => m.has(r.entry)))
+      .map((r) => ({ entry: r.entry, label: { kind: BOTH, parts: [r.label, ...others.map((m) => m.get(r.entry))] } }));
+  } else {
+    const result = resultsFor(query, false);
+    if (result.error) return clear(result.error);
+    if (result.radicals) return showRadicals();
+    ({ all, about } = result);
   }
   fillFilters(all.map((r) => r.entry));
   found = all.filter((r) => passes(r.entry));
@@ -434,6 +432,43 @@ function show() {
   summary.textContent = `${n === 0 ? "No" : n.toLocaleString("en")} result${n === 1 ? "" : "s"}${about}`;
   if (n) summary.append(" ", viewButtons());
   more();
+}
+
+// What a search (or one part of a combined search) finds: { all, about } (about saying more, after the
+// number of results), { error } with a message, or { radicals: true } for the table of radicals. In a
+// combined search (part), a radical must be named.
+function resultsFor(query, part) {
+  const rs = radicalQuery(query);
+  const reading = rs ? null : readingQuery(query);
+  if (reading && !reading.terms.length) return { error: `Type a ${LANGUAGES[reading.lang].name} reading after the colon.` };
+  if (rs) {
+    if (!rs.radical) return part ? { error: "Type a radical after rs:, like rs:85 or rs:水." } : { radicals: true };
+    const id = readings.radical(rs.radical);
+    if (!id) return { error: notRadical(rs.radical) };
+    return {
+      about: ` with radical ${radicalName(id)}${rs.extra === null ? "" : ` + ${strokes(rs.extra)}`}`,
+      all: readings.byRadical(id, rs.extra).map(({ cp, radical, extra }) =>
+        ({ entry: unicode.entryFor(cp), label: { kind: READING, text: `radical ${radical} + ${strokes(extra)}` } })),
+    };
+  }
+  if (reading) {
+    const { name } = LANGUAGES[reading.lang];
+    return {
+      about: "",
+      all: readings.search(reading.lang, reading.terms).map(({ cp, reading: r }) =>
+        ({ entry: unicode.entryFor(cp), label: { kind: READING, text: `${name} ${r}` } })),
+    };
+  }
+  const all = unicode.search(query);
+  // then ideographs with the search as a definition (once the readings are loaded), unless it's a lookup
+  if (readings && unicode.lookup(query) === null) {
+    const listed = new Set(all.map((r) => r.entry));
+    for (const { cp, meaning } of readings.define(normalize(query))) {
+      const entry = unicode.entryFor(cp);
+      if (!listed.has(entry)) all.push({ entry, label: { kind: MEANING, text: meaning } });
+    }
+  }
+  return { all, about: "" };
 }
 
 // --- Radicals
@@ -492,6 +527,7 @@ function showRadicals() {
 
 const READING = "reading"; // the kinds of label for a reading match and a definition match
 const MEANING = "meaning";
+const BOTH = "both"; // the kind of label for a combined search: { kind, parts } with each part's label
 const READINGS_URL = "unicode/readings.txt";
 let readings = null;
 let readingsLoad = null;
