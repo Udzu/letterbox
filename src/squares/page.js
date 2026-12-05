@@ -7,6 +7,7 @@
 import { DIFFICULTIES } from "./latin.js";
 import { VARIANTS } from "./variants.js";
 import { createBoard } from "./board.js";
+import { findHint } from "./hints.js";
 
 const $ = (id) => document.getElementById(id);
 const sizeEl = $("size");
@@ -55,12 +56,14 @@ const tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) =
 let active = null; // the kind of puzzle shown
 let checked = null; // the message from the last Check, shown until the next change
 let making = null; // { id, kind } while a puzzle is being made
+let pending = null; // a hint shown but not yet filled in (see hint below)
 
 const board = createBoard($("board"), {
   modesEl: $("modes"),
   padEl: $("pad"),
   onChange() {
     checked = null;
+    pending = null;
     update();
     save();
   },
@@ -68,7 +71,7 @@ const board = createBoard($("board"), {
 
 // the stored form of a puzzle the board shows (without what the layout added)
 const stored = (puzzle) => {
-  const { groups, regions, labels, broken, ...rest } = puzzle;
+  const { groups, regions, labels, broken, groupName, ...rest } = puzzle;
   return rest;
 };
 
@@ -83,12 +86,14 @@ function update() {
   }
   rulesEl.textContent = tab.variant.rules(board.puzzle);
   detailsEl.textContent = tab.variant.details(board.puzzle);
-  const { solved, revealed } = board.progress();
+  const { solved, revealed, hints } = board.progress();
   messageEl.className = solved && !revealed ? "message solved" : "message";
   messageEl.textContent = making ? "Making a puzzle…"
     : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.`
+    : solved && hints ? `Solved, with ${hints === 1 ? "1 hint" : `${hints} hints`}.`
     : solved ? "Solved!" : checked || "";
   $("give-up").disabled = solved;
+  $("hint").disabled = solved;
   $("check").disabled = solved;
   $("undo").disabled = !board.canUndo();
   $("redo").disabled = !board.canRedo();
@@ -220,6 +225,49 @@ $("check").addEventListener("click", () => {
   messageEl.textContent = checked;
 });
 $("delete").addEventListener("click", () => board.clear());
+
+// ---- hints: the first click on Hint selects a cell and shows why its number can be worked out, and the next fills
+// it in (see hints.js)
+
+// what a hint says: [before it's filled in, once it is]
+function hintText({ rule, value, group }, puzzle) {
+  const n = puzzle.n;
+  const name = group === undefined ? "" : group < n ? "row" : group < 2 * n ? "column" : puzzle.groupName;
+  const groups = puzzle.groupName ? `row, column or ${puzzle.groupName}` : "row or column";
+  return {
+    place: [`Look at this ${name}: one of the numbers it still needs can only go in the selected cell.`, `${value} can only go here in this ${name}.`],
+    single: [`Look at the selected cell: only one number isn't already in its ${groups}.`, `${value} is the only number not already in its ${groups}.`],
+    cage: ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
+    signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
+    steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
+    none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`],
+  }[rule];
+}
+
+$("hint").addEventListener("click", () => {
+  const puzzle = board.puzzle;
+  if (!puzzle || board.progress().solved) return;
+  if (pending) {
+    const { cell, value, text } = pending;
+    board.fillHint(cell, value);
+    checked = text;
+    update();
+    return;
+  }
+  const { values } = board.entries;
+  const wrong = values.findIndex((v, c) => v && !puzzle.givens[c] && v !== puzzle.solution[c]);
+  if (wrong >= 0) {
+    board.showHint(wrong, []);
+    checked = messageEl.textContent = "The selected number is wrong: fix it first.";
+    return;
+  }
+  const grid = puzzle.givens.map((g, c) => g || values[c]);
+  const hint = findHint({ ...puzzle, ...tabs[active].variant.logic?.(puzzle) }, grid);
+  const [before, after] = hintText(hint, puzzle);
+  board.showHint(hint.cell, hint.area);
+  pending = { cell: hint.cell, value: hint.value, text: after };
+  checked = messageEl.textContent = `${before} Click Hint again to fill it in.`;
+});
 multiEl.addEventListener("click", () => {
   multiEl.ariaPressed = String(multiEl.ariaPressed !== "true");
   board.setOptions({ multi: multiEl.ariaPressed === "true" });
