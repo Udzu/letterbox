@@ -92,20 +92,31 @@ function pieceSpan(text, details) {
   pieceDetails.set(span, details);
   if (details.braille !== undefined) {
     span.classList.add(details.braille ? "joined" : "joinable");
-    span.title = details.braille ? "Click to write in letters"
-      : details.options.length > 1 ? "Click the left or right half to use a contraction starting or ending on that side" : "Click to use a contraction";
+    // (naming the contraction a click would undo or use: for a letter in more than one, the one for each half)
+    if (details.braille) span.title = `Click to write “${details.letters}” in letters`;
+    else {
+      const [left, right] = [true, false].map((half) => pickContraction(details.options, half).letters);
+      span.title = left === right ? `Click to contract “${left}”` : `Click the left half to contract “${left}”, or the right half to contract “${right}”`;
+    }
     return span;
   }
-  const { pieces: lengths, at, left, right } = details;
+  const { digits, pieces: lengths, at, left, right } = details;
+  // (naming the digits a click would split or join)
+  const start = lengths.slice(0, at).reduce((a, b) => a + b, 0);
   if (lengths[at] > 1) {
     span.classList.add("joined");
-    span.title = "Click to split into digits";
+    span.title = `Click to split “${digits.slice(start, start + lengths[at])}” into digits`;
   } else if (left || right) {
     span.classList.add("joinable");
-    span.title = left && right ? "Click the left or right half to join with the digit on that side" : `Click to join with the ${left ? "digit before" : "next digit"}`;
+    const [before, after] = [digits.slice(start - 1, start + 1), digits.slice(start, start + 2)];
+    span.title = left && right ? `Click the left half to join “${before}”, or the right half to join “${after}”` : `Click to join “${left ? before : after}”`;
   }
   return span;
 }
+// the contraction a click on a letter uses: the one starting earliest for its left half, or ending latest for its
+// right half, the longest if there's a tie
+const pickContraction = (options, leftHalf) =>
+  [...options].sort((a, b) => (leftHalf ? a.start - b.start : b.end - a.end) || b.end - b.start - (a.end - a.start))[0];
 function clearChoices() {
   pieces.clear();
   contractions.forced.clear();
@@ -198,8 +209,7 @@ output.addEventListener("click", (event) => {
       refused.add(details.braille);
       forced.delete(details.braille);
     } else {
-      const options = [...details.options].sort((a, b) => (leftHalf ? a.start - b.start : b.end - a.end) || b.end - b.start - (a.end - a.start));
-      const { id, start, end } = options[0];
+      const { id, start, end } = pickContraction(details.options, leftHalf);
       for (const other of forced) {
         const [position, length] = other.split(":").map(Number);
         if (position < end && start < position + length) forced.delete(other);

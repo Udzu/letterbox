@@ -37,9 +37,9 @@ function runs() {
 // and the symbols in BRAILLE. Spaces are blank cells ⠀, and line breaks stay as they are.
 // Contracted (grade 2), the words' letters use the contractions chosen for them (see contractions.js), with
 // those forced and refused by clicking (by their ids: position in the text, length and cells). Then each
-// contraction is a run of its own, with a third item { braille: id }, as is each letter that could be part
-// of one, with { braille: null, options: [{ id, start, end }] } (the contractions it could be part of, by
-// position in the text).
+// contraction is a run of its own, with a third item { braille: id, letters }, as is each letter that could
+// be part of one, with { braille: null, options: [{ id, start, end, letters }] } (the contractions it could be
+// part of, by position in the text, and the letters each stands for).
 export function braille(text, { contracted = false, forced = new Set(), refused = new Set() } = {}) {
   const { list, push } = runs();
   const normalized = text.normalize("NFC");
@@ -205,11 +205,11 @@ export function braille(text, { contracted = false, forced = new Set(), refused 
       for (let i = 0; i < n; ) {
         const c = chosen.find((c) => c.start === i);
         if (c) {
-          plan.set(first + i, { length: c.length, cells: c.entry.cells, lower: c.entry.lower, details: { braille: absolute(c) } });
+          plan.set(first + i, { length: c.length, cells: c.entry.cells, lower: c.entry.lower, details: { braille: absolute(c), letters: letters.slice(c.start, c.start + c.length) } });
           i += c.length;
         } else {
           const options = possible.filter((o) => o.start <= i && i < o.start + o.length && !chosen.includes(o))
-            .map((o) => ({ id: absolute(o), start: runAt + o.start, end: runAt + o.start + o.length }));
+            .map((o) => ({ id: absolute(o), start: runAt + o.start, end: runAt + o.start + o.length, letters: letters.slice(o.start, o.start + o.length) }));
           plan.set(first + i, { length: 1, cells: LETTERS[word[i]], details: options.length > 0 ? { braille: null, options } : undefined });
           i++;
         }
