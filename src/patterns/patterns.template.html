@@ -236,7 +236,7 @@
   <div id="matches"></div>
 
   <div class="help" id="syntax">
-    <p>Patterns match whole strings, so there are no anchors: unlike in most regex dialects, <code>^</code> means interleaving (see below), not the start of the string. All ASCII punctuation except <code>'</code> is reserved, so write <code>\.</code>, <code>\-</code>, <code>\\</code> and so on to match it literally.</p>
+    <p>Patterns match whole strings, so they don't need anchors: unlike in most regex dialects, <code>^</code> means interleaving (see below), not the start of the string. All ASCII punctuation except <code>'</code> is reserved, so write <code>\.</code>, <code>\-</code>, <code>\\</code> and so on to match it literally.</p>
     <table>
       <tr class="heading"><th colspan="2">Characters</th></tr>
       <tr><td><code>a</code> <code>\*</code> <code>\n</code> <code>\u{e9}</code></td><td>a character</td></tr>
@@ -268,6 +268,7 @@
       <tr><td><code>(?=P)</code> <code>(?!P)</code></td><td>what follows starts with P; doesn't (<code>(?!the)[a-z]+</code> matches <i>tea</i> but not <i>then</i>)</td></tr>
       <tr><td><code>(?&lt;=P)</code> <code>(?&lt;!P)</code></td><td>what precedes ends with P; doesn't (<code>[a-z]+(?&lt;!ing)</code> matches <i>sang</i> but not <i>sing</i>)</td></tr>
       <tr><td><code>\b</code> <code>\B</code></td><td>a word boundary (<code>\w</code> on one side only); not one (<code>.*\bcat.*</code> matches <i>a cat</i> but not <i>concat</i>)</td></tr>
+      <tr><td><code>\A</code> <code>\z</code></td><td>the start of the whole string; its end, as in PCRE, for translating patterns with anchors inside (<code>(y|(?!\A)x)+</code> matches <i>yxx</i> but not <i>xyy</i>)</td></tr>
       <tr class="heading"><th colspan="2">Names</th></tr>
       <tr><td><code>(?&lt;v&gt;P)</code> <code>(?&amp;v)</code></td><td>P, named v; P again (the same pattern, not the same text). <code>(?&lt;v&gt;P){0}</code> names P without matching it (<code>(?&lt;c&gt;[^aeiou])[aeiou](?&amp;c)</code> matches <i>cat</i>)</td></tr>
       <tr class="heading"><th colspan="2">Modifiers and transformations</th></tr>
