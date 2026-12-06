@@ -302,6 +302,7 @@ function hintText({ rule, value, group, area }, puzzle) {
     cage: ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
     clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
     signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
+    dots: ["Look at the dots by the selected cell, and where there are none: with what the cells next to it can hold, they leave only one number.", `The dots, and the missing dots, leave only ${value} here.`],
     steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
     none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`],
   }[rule];

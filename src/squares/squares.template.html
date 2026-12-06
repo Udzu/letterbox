@@ -96,6 +96,10 @@
   .board .lines .cage { stroke: #555; stroke-width: 1.2; stroke-dasharray: 3 3; }
 
   .board .lines .sign-halo { stroke: #fff; stroke-width: 6; }
+  .board .lines .dot, .board .lines .dot-halo { vector-effect: non-scaling-stroke; }
+  .board .lines .dot { fill: #000; stroke: #fff; stroke-width: 2; }
+  .board .lines .dot-halo { fill: none; stroke: #fff; stroke-width: 5; }
+  .board .lines .dot.hollow { fill: #fff; stroke: #000; stroke-width: 1.6; }
   .cell { position: relative; overflow: hidden; }
   .cell.shaded { background: #e4ebf5; }
   .cell.related::before, .cell.same::before { content: ""; position: absolute; inset: 0; }
@@ -221,7 +225,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>

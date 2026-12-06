@@ -30,7 +30,8 @@ test("hints find the simplest step first", () => {
 test("hints always give a right number, and lead to the solution", () => {
   const random = seeded(4);
   for (const [kind, settings] of [["sudoku", { n: 9, difficulty: "hard" }], ["sudoku", { n: 7, difficulty: "hard", jigsaw: true }],
-    ["chain", { n: 7, difficulty: "hard" }], ["calcudoku", { n: 6, difficulty: "hard" }], ["futoshiki", { n: 6, difficulty: "hard" }]]) {
+    ["chain", { n: 7, difficulty: "hard" }], ["calcudoku", { n: 6, difficulty: "hard" }], ["futoshiki", { n: 6, difficulty: "hard" }],
+    ["renzoku", { n: 7, difficulty: "hard" }], ["renzoku", { n: 7, difficulty: "hard", kropki: true }]]) {
     const variant = VARIANTS[kind];
     const puzzle = variant.layout(variant.generate(settings));
     const grid = puzzle.givens.slice();
