@@ -169,6 +169,7 @@
   #l-toolbar .full-run { gap: 6px; align-items: center; flex-wrap: wrap; }
   #l-toolbar .full-run input[type="range"] { width: 7em; padding: 0; }
   .full-status { color: #666; font-size: 0.85rem; }
+  #l-status .behind, .full-status .behind { color: #c05a00; }
   #l-canvas { display: block; width: 100%; border: 1px solid #ccc; box-sizing: border-box; touch-action: none; }
   #l-canvas.move { cursor: grab; }
   #l-canvas.placing { cursor: copy; }
@@ -1261,11 +1262,33 @@
   var running = false;
   var view = { x: 0, y: 0, scale: 16 };
   var count = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+  var samples = [];
+  function rate() {
+    if (!running || samples.length < 2) return null;
+    const [t0, g0] = samples[0];
+    const [t1, g1] = samples.at(-1);
+    return t1 - t0 >= 250 ? (g1 - g0) * 1e3 / (t1 - t0) : null;
+  }
   function showStatus() {
     const box = bounds(cells);
     const size = box ? ` \xB7 ${(box.maxX - box.minX + 1).toLocaleString()} \xD7 ${(box.maxY - box.minY + 1).toLocaleString()}` : "";
-    status.textContent = `Generation ${generation.toLocaleString()} \xB7 ${count(cells.size, "live cell")}${size}`;
-    $("l-full-status").textContent = status.textContent;
+    const text = `Generation ${generation.toLocaleString()} \xB7 ${count(cells.size, "live cell")}${size}`;
+    const hz = rate();
+    const target = SPEEDS[speedBox.value];
+    for (const el of [status, $("l-full-status")]) {
+      if (hz === null) {
+        el.textContent = text;
+        continue;
+      }
+      const behind = target > 0 && hz < target * 0.9;
+      const shown = hz < 10 ? hz.toFixed(1) : Math.round(hz).toLocaleString();
+      const span = Object.assign(document.createElement("span"), {
+        textContent: `${shown} Hz`,
+        className: behind ? "behind" : "",
+        title: target ? `Generations a second: ${behind ? "short of" : "keeping up with"} the speed set, ${target.toLocaleString()} a second` : "Generations a second, as fast as it can go"
+      });
+      el.replaceChildren(`${text} \xB7 `, span);
+    }
     status.title = box ? "The generation, the number of live cells, and the width and height of the area they cover" : "";
   }
   var snapshot = () => ({ name: nameBox.value.trim(), rule: formatRule(rule), rle: toRLE(cells, formatRule(rule)), board });
@@ -1394,6 +1417,9 @@
       }
     }
     lastTime = time;
+    const now = performance.now();
+    samples.push([now, generation]);
+    while (samples.length > 2 && now - samples[0][0] > 1e3) samples.shift();
     showStatus();
     render();
     if (running) requestAnimationFrame(frame);
@@ -1405,12 +1431,14 @@
     playButton.textContent = $("l-full-play").textContent = "Stop";
     say("");
     lastTime = performance.now();
+    samples = [[lastTime, generation]];
     owed = 1;
     requestAnimationFrame(frame);
   }
   function stop() {
     running = false;
     playButton.textContent = $("l-full-play").textContent = "Play";
+    showStatus();
     storage.set(CURRENT_KEY, snapshot());
   }
   var playOrStop = () => running ? stop() : play();
@@ -1439,6 +1467,7 @@
     $("l-full-speed").value = speedBox.value;
     $("l-full-speed").ariaValueText = $("l-full-speed").title = `Speed: ${$("l-speed-label").textContent}, slower ([) or faster (])`;
     owed = Math.min(owed, 1);
+    if (running) samples = [[performance.now(), generation]];
   }
   speedBox.addEventListener("input", showSpeed);
   $("l-full-speed").addEventListener("input", () => {
