@@ -136,3 +136,15 @@ test("listed symbols and partial solutions", () => {
   assert.deepEqual(groupsOf(digits).map(([name]) => name), ["row", "row", "column", "column", "column", "column", "column", "column"]);
   assert.deepEqual(groupsOf(parsePuzzle("size: 3x1\nsolution:\n1 . 1").puzzle), []);
 });
+
+test("the format's example on the page reads without problems", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../src/squares/squares.template.html", import.meta.url), "utf8");
+  const text = /<pre id="format-example">([\s\S]*?)<\/pre>/.exec(html)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const { puzzle, errors } = parsePuzzle(text);
+  assert.deepEqual(errors, []);
+  assert.equal(puzzle.title, "Little Futoshiki");
+  assert.ok(checkPuzzle(puzzle).playable);
+  assert.deepEqual(checkPuzzle(puzzle).repeats, []);
+  assert.equal(groupsOf(puzzle).filter(([name]) => name === "region").length, 4);
+});

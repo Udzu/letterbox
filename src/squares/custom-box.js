@@ -103,10 +103,12 @@ function showPanelFor(kind) {
   panel.hidden = false;
   panel.dataset.kind = kind;
   $("box-text").readOnly = kind === "export";
+  $("box-text").classList.toggle("readonly", kind === "export");
   $("box-text").value = kind === "export" ? formatPuzzle(view.exported()) : "";
-  $("box-text").placeholder = kind === "import" ? "Paste a puzzle here, or choose a file" : "";
+  $("box-text").placeholder = kind === "import" ? "Paste a puzzle here in the text format (see below), or choose a file" : "";
   for (const item of panel.querySelectorAll("[data-for]")) item.hidden = item.dataset.for !== kind;
-  $("box-message").textContent = "";
+  // (exported text is to copy, not change: the Custom tab says where to change the puzzle)
+  $("box-message").textContent = kind === "export" && view.tab === "custom" ? "To change the puzzle, open it in the editor (✎)." : "";
   if (kind === "import") $("box-text").focus();
 }
 $("box-import").addEventListener("click", () => showPanelFor("import"));

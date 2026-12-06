@@ -158,6 +158,13 @@
   .file-button { cursor: pointer; }
   .file-button input { display: none; }
   #box-panel { max-width: 760px; margin-bottom: 10px; }
+  .format-help { margin-top: 4px; font-size: 0.85rem; color: #444; }
+  .format-help summary { cursor: pointer; color: #06c; }
+  .format-help pre { background: #f7f7f7; border: 1px solid #ddd; padding: 6px 8px; max-height: 16em; overflow: auto; font-size: 0.8rem; }
+  .format-help ul { padding-left: 1.2em; }
+  .format-help li { margin: 3px 0; }
+  .format-help code { font-size: 0.8rem; background: #f3f3f3; padding: 0 2px; }
+  #box-text.readonly { background: #f7f7f7; border: 1px solid #ddd; cursor: default; resize: none; white-space: pre; overflow-x: auto; } /* (unwrapped, so its lines are as they are) */
   #box-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 0.85rem; }
   .rules-field { display: flex; gap: 8px; align-items: start; max-width: 760px; }
   .rules-field textarea { flex: 1; font: inherit; font-size: 0.95rem; resize: vertical; }
@@ -294,6 +301,62 @@
           <button type="button" id="box-close">Close</button>
           <span id="box-message" class="editor-note" aria-live="polite"></span>
         </div>
+        <details class="format-help" data-for="import">
+          <summary>Text format</summary>
+          <p>A puzzle is written in sections, each starting with its name and a colon. Only <code>size</code> is needed; the rest can be left out, in any order. For example:</p>
+<pre id="format-example">Squares puzzle
+title: Little Futoshiki
+author: Uri
+rules: Fill each row, column and box with 1 to 4.
+Each sign points to the smaller number.
+size: 4x4
+
+solution:
+1 3 4 2
+4 2 1 3
+3 4 2 1
+2 1 3 4
+
+given:
+. . 4 .
+. . . .
+. . . .
+. . 3 .
+
+regions:
+a a b b
+a a b b
+c c d d
+c c d d
+
+edges:
+r1c1 r1c2 &lt;
+r2c1 r3c1 v
+
+labels:
+r3c3 3+
+
+cages:
+. . . .
+. . . .
+. . a a
+. . . .
+
+colours:
+. . . .
+. . . .
+. . . .
+. . . 6
+</pre>
+          <ul>
+            <li><code>title</code>, <code>author</code> and <code>rules</code>: text (the rules go on until a blank line). <code>size</code>: width x height, up to 16x16.</li>
+            <li><code>solution</code>: a character for each cell, a row a line, with <code>.</code> for none yet. <code>given</code>: the cells shown at the start (their solution, or any character but <code>.</code>).</li>
+            <li><code>regions</code>: thick lines go between cells with different letters. <code>cages</code>: dashed lines go round cells with the same letter. <code>colours</code>: 1 to 9 for each cell (several digits for a split cell).</li>
+            <li><code>edges</code>: text on the edge between two cells, by name (<code>r1c2</code> is row 1, column 2). <code>labels</code>: text in a cell's corner. <code>lines</code>: thick lines between two cells inside a region.</li>
+            <li><code>symbols</code>: the symbols players can enter, if the solution doesn't use them all yet, like <code>symbols: A B C D</code>.</li>
+            <li>Items in a row are separated by spaces (or not, if they're single characters). Other sections are kept as they are, and problems are listed after importing.</li>
+          </ul>
+        </details>
       </div>
       <ul id="box-list" class="box-list"></ul>
       <p id="box-empty" class="editor-note">Your puzzle box is empty. Puzzles added in the editor (✎), or imported, are kept here (in this browser).</p>
