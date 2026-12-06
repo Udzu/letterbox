@@ -88,7 +88,7 @@ let customState = null; // the Custom tab's board while another tab is shown
 
 // the stored form of a puzzle the board shows (without what the layout added)
 const stored = (puzzle) => {
-  const { groups, groupNames, regions, labels, broken, marks, under, round, shaded, ...rest } = puzzle;
+  const { groups, groupNames, regions, labels, broken, marks, under, round, shaded, outside, ...rest } = puzzle;
   return rest;
 };
 
@@ -290,8 +290,9 @@ $("delete").addEventListener("click", () => board.clear());
 // it in (see hints.js)
 
 // what a hint says: [before it's filled in, once it is]
-function hintText({ rule, value, group }, puzzle) {
+function hintText({ rule, value, group, area }, puzzle) {
   const n = puzzle.n;
+  const line = area.length > 1 && Math.floor(area[0] / n) === Math.floor(area[1] / n) ? "row" : "column";
   const name = group === undefined ? "" : puzzle.groupNames[group];
   const kinds = [...new Set(puzzle.groupNames)];
   const groups = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0];
@@ -299,6 +300,7 @@ function hintText({ rule, value, group }, puzzle) {
     place: [`Look at this ${name}: one of the numbers it still needs can only go in the selected cell.`, `${value} can only go here in this ${name}.`],
     single: [`Look at the selected cell: only one number isn't already in its ${groups}.`, `${value} is the only number not already in its ${groups}.`],
     cage: ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
+    clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
     signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
     steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
     none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`],

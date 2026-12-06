@@ -3,7 +3,8 @@
 // - "place": a number with only one place left in a group (a row, column, box and so on), not counting the
 //   cells where its row, column or other groups already have it;
 // - "single": a cell with only one number left, the others all being in its groups;
-// - "cage": a cell of a cage where only one number lets the cage make its target (Calcudoku);
+// - "cage": a cell of a cage where only one number lets the cage make its target (Calcudoku), or "clue", of a row
+//   or column where only one number fits the clues at its ends (Skyscrapers: cages of kind "clue");
 // - "signs": a cell where the signs next to it leave only one number (Futoshiki);
 // - "steps": a cell with only one number left once all those rules have been used over and over;
 // - "none": no step those rules find, so just a cell with as few numbers left as any, to fill in.
@@ -47,14 +48,14 @@ export function findHint({ n, groups, cages = [], less = [], solution }, grid) {
   for (let cell = 0; cell < cells; cell++) {
     if (empty(cell) && single(basic[cell])) return { rule: "single", cell, value: digitOf(basic[cell]), area: [] };
   }
-  for (const { cells: inCage, tuples } of cages) {
+  for (const { cells: inCage, tuples, kind } of cages) {
     if (!inCage.some(empty)) continue;
     const masks = inCage.map(() => 0);
     for (const t of tuples) {
       if (t.every((d, i) => basic[inCage[i]] & (1 << (d - 1)))) t.forEach((d, i) => (masks[i] |= 1 << (d - 1)));
     }
     const i = inCage.findIndex((c, i) => empty(c) && single(masks[i]));
-    if (i >= 0) return { rule: "cage", cell: inCage[i], value: digitOf(masks[i]), area: inCage };
+    if (i >= 0) return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf(masks[i]), area: inCage };
   }
   for (let cell = 0; cell < cells; cell++) {
     if (!empty(cell)) continue;

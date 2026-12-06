@@ -16,6 +16,8 @@
 //   lines:                    (more thick lines, inside regions: "r1c1 r1c2" for the edge between two cells)
 //   edges:                    (text on an edge: "r1c1 r1c2 <")
 //   labels:                   (text in a cell's top left corner: "r1c1 12+")
+//   outside:                  (text outside the grid, by a column, "top c2 3" or "bottom c2 3", or a row, "left r1 3"
+//                              or "right r1 3")
 //   colours:                  (colours 1 to 9 for each cell, several for a split cell: "26")
 //   cages:                    (dashed outlines round cells with the same letter, if they're joined up)
 //
@@ -25,7 +27,8 @@
 //
 // As an object, a puzzle is { title, author, rules, width, height, solution (a string for each cell, "" for
 // none), given (true for each cell given), lines (thick lines, as pairs of neighbouring cells [a, b], a < b),
-// symbols (more symbols players can enter, besides those in the solution), edges ([{ a, b, text }]), labels ({ cell: text }), colours (an array of colours for each cell), cages
+// symbols (more symbols players can enter, besides those in the solution), edges ([{ a, b, text }]), labels ({ cell: text }),
+// outside ({ top, bottom, left, right }: text for each column or row, "" for none; see outsideOf), colours (an array of colours for each cell), cages
 // (arrays of cells), extra (the
 // lines of sections it doesn't know) }. Cells are numbered across the rows from 0.
 
@@ -34,16 +37,31 @@ import { cageOutlines } from "./killer.js";
 export const MAX_SIZE = 16;
 const COLOUR_COUNT = 9;
 
+// No clues outside a width × height grid.
+const noOutside = (width, height) => ({ top: new Array(width).fill(""), bottom: new Array(width).fill(""), left: new Array(height).fill(""), right: new Array(height).fill("") });
+
 // A blank puzzle of the size given.
 export function blankPuzzle(width = 6, height = width) {
   const cells = width * height;
   return {
     title: "", author: "", rules: "", width, height, symbols: [],
     solution: new Array(cells).fill(""), given: new Array(cells).fill(false), lines: [], edges: [], labels: {},
+    outside: noOutside(width, height),
     colours: Array.from({ length: cells }, () => []), cages: [],
     extra: [],
   };
 }
+
+// A puzzle's clues outside the grid, in full (puzzles saved before there were any have none), and whether it has any.
+export function outsideOf(puzzle) {
+  const outside = noOutside(puzzle.width, puzzle.height);
+  for (const side of OUTSIDE_SIDES) outside[side] = outside[side].map((_, i) => puzzle.outside?.[side]?.[i] ?? "");
+  return outside;
+}
+export const OUTSIDE_SIDES = ["top", "bottom", "left", "right"];
+export const hasOutside = (puzzle) => OUTSIDE_SIDES.some((side) => puzzle.outside?.[side]?.some(Boolean));
+// a place outside the grid as named in the text (and the editor): "top c2", "left r1" and so on
+export const outsideName = (side, i) => `${side} ${side === "top" || side === "bottom" ? "c" : "r"}${i + 1}`;
 
 // A cell's name, like r1c2, and the cell a name stands for (or null).
 export const cellName = (width, cell) => `r${Math.floor(cell / width) + 1}c${(cell % width) + 1}`;
@@ -162,6 +180,8 @@ export function formatPuzzle(puzzle) {
   list("edges", puzzle.edges.map(({ a, b, text }) => `${cellName(width, a)} ${cellName(width, b)} ${text}`));
   list("labels", Object.entries(puzzle.labels).filter(([, text]) => text).sort(([a], [b]) => a - b)
     .map(([cell, text]) => `${cellName(width, Number(cell))} ${text}`));
+  const outside = outsideOf(puzzle);
+  list("outside", OUTSIDE_SIDES.flatMap((side) => outside[side].map((text, i) => (text ? `${outsideName(side, i)} ${text}` : "")).filter(Boolean)));
   grid("colours", puzzle.colours.map((c) => (c.length ? c.join("") : ".")));
   const cage = new Array(width * height).fill(-1);
   puzzle.cages.forEach((cells, i) => cells.forEach((c) => (cage[c] = i)));
@@ -172,7 +192,7 @@ export function formatPuzzle(puzzle) {
 
 // ---- reading
 
-const KNOWN = new Set(["title", "author", "rules", "size", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "colours", "cages"]);
+const KNOWN = new Set(["title", "author", "rules", "size", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "outside", "colours", "cages"]);
 
 // A puzzle from text (see the top of this file): { puzzle, errors }, with errors a list of problems (each a
 // message with a line number), and puzzle null if it has no size.
@@ -281,6 +301,16 @@ export function parsePuzzle(text) {
         if (cell === null || !rest.length) errors.push(`Line ${at}: expected a cell and its label, like “r1c1 12+”`);
         else puzzle.labels[cell] = rest.join(" ");
       }
+    } else if (key === "outside") {
+      for (const [at, row] of section.rows) {
+        const match = /^(top|bottom|left|right)\s+([rc])(\d+)\s+(.+)$/i.exec(row.trim());
+        const side = match?.[1].toLowerCase();
+        const across = side === "top" || side === "bottom";
+        const i = Number(match?.[3]) - 1;
+        if (!match || match[2].toLowerCase() !== (across ? "c" : "r") || i < 0 || i >= (across ? width : height)) {
+          errors.push(`Line ${at}: expected a side, a column or row and the text, like “top c2 3” or “left r1 3”`);
+        } else puzzle.outside[side][i] = match[4].trim();
+      }
     } else if (key === "colours") {
       puzzle.colours = gridOf(section).map((t, c) => {
         if (t === ".") return [];
@@ -362,6 +392,8 @@ export function resizePuzzle(puzzle, width, height) {
   puzzle.given.forEach((g, cell) => at(cell) >= 0 && (resized.given[at(cell)] = g));
   puzzle.colours.forEach((c, cell) => at(cell) >= 0 && (resized.colours[at(cell)] = c.slice()));
   for (const [cell, text] of Object.entries(puzzle.labels)) if (at(Number(cell)) >= 0) resized.labels[at(Number(cell))] = text;
+  const outside = outsideOf(puzzle);
+  for (const side of OUTSIDE_SIDES) resized.outside[side] = resized.outside[side].map((_, i) => outside[side][i] ?? "");
   const pair = (a, b) => (at(a) >= 0 && at(b) >= 0 ? [Math.min(at(a), at(b)), Math.max(at(a), at(b))] : null);
   resized.lines = puzzle.lines.map(([a, b]) => pair(a, b)).filter(Boolean);
   resized.edges = puzzle.edges.map(({ a, b, text }) => pair(a, b) && { a: pair(a, b)[0], b: pair(a, b)[1], text }).filter(Boolean);
@@ -376,7 +408,8 @@ const escapeText = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "
 // A puzzle as the board shows it (see board.js), to play, or while editing (with every digit as a symbol, its
 // solution in the cells, and rows and columns as groups, to show repeats). anySymbols says whether its symbols
 // can be any characters.
-export function layoutCustom(puzzle, { editing = false, anySymbols = usesOtherSymbols(puzzle) } = {}) {
+// With showOutside, the ring for clues outside the grid shows even with none.
+export function layoutCustom(puzzle, { editing = false, anySymbols = usesOtherSymbols(puzzle), showOutside = false } = {}) {
   const { width, height } = puzzle;
   const symbols = editing && !anySymbols ? [..."123456789"] : symbolsOf(puzzle, anySymbols);
   const solution = puzzle.solution.map((s) => symbols.indexOf(s) + 1);
@@ -400,6 +433,8 @@ export function layoutCustom(puzzle, { editing = false, anySymbols = usesOtherSy
     regions: new Array(width * height).fill(0),
     lines: puzzle.lines,
     labels: puzzle.labels,
+    outside: outsideOf(puzzle),
+    showOutside,
     fills: puzzle.colours,
     marks: marks.join(""),
   };
