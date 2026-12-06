@@ -3,7 +3,7 @@
 const FILES = {
   "aatozz.html": "a15435445acc",
   "anagrams.html": "ec58540fb3fb",
-  "automata.html": "f0cf51993a5e",
+  "automata.html": "6c04e98050a9",
   "chrismukkah.html": "60e7d8e64552",
   "classical.html": "d34b1ab4e3b0",
   "countries.html": "c890a4d108c5",

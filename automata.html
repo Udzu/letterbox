@@ -157,6 +157,18 @@
   #l-toolbar .zoom button { min-width: 2em; }
   #l-zoom-level { color: #666; font-size: 0.85rem; min-width: 7em; }
   #l-toolbar .mode { color: #444; display: flex; gap: 8px; align-items: center; }
+  /* full screen: the board and its toolbar fill the screen (or the window, where full screen isn't allowed) */
+  #l-toolbar { position: relative; padding-right: 2.8em; } /* (the full screen button in the top right) */
+  #l-toolbar .full-toggle { position: absolute; top: 0; right: 0; min-width: 2em; }
+  #l-toolbar .full-toggle svg { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; fill: none; stroke: currentColor; stroke-width: 2; }
+  .full-only { display: none; }
+  html.no-scroll { overflow: hidden; }
+  #l-drawing.full { position: fixed; inset: 0; z-index: 100; background: #fff; padding: 8px 10px; box-sizing: border-box; overflow: hidden; }
+  #l-drawing.full .full-only { display: flex; }
+  #l-drawing.full > .hint { display: none; }
+  #l-toolbar .full-run { gap: 6px; align-items: center; flex-wrap: wrap; }
+  #l-toolbar .full-run input[type="range"] { width: 7em; padding: 0; }
+  .full-status { color: #666; font-size: 0.85rem; }
   #l-canvas { display: block; width: 100%; border: 1px solid #ccc; box-sizing: border-box; touch-action: none; }
   #l-canvas.move { cursor: grab; }
   #l-canvas.placing { cursor: copy; }
@@ -287,6 +299,13 @@
       <span class="zoom"><button type="button" id="l-zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" id="l-zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" id="l-fit" title="Fit the pattern in view">Fit</button></span>
       <span id="l-zoom-level"></span>
       <span class="mode">Drag to <label><input type="radio" name="l-mode" value="draw" checked> draw</label><label><input type="radio" name="l-mode" value="move"> move</label></span>
+      <span class="full-only full-run">
+        <button type="button" id="l-full-play" title="Play or stop (Space)">Play</button>
+        <button type="button" id="l-full-step" title="Step (.)">Step</button>
+        <input id="l-full-speed" type="range" min="0" max="19" step="1" value="6" title="Speed: slower ([) or faster (])" aria-label="Speed">
+        <span id="l-full-status" class="full-status"></span>
+      </span>
+      <button type="button" id="l-full" class="full-toggle" title="Full screen (Esc to leave)" aria-label="Full screen" aria-pressed="false">&#8203;<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg></button>
     </div>
     <div id="l-board-wrap">
       <canvas id="l-canvas" class="draw" aria-label="Board"></canvas>
@@ -302,7 +321,7 @@
         <span class="hint" id="l-placing-hint"></span>
       </div>
     </div>
-    <p class="hint">Scroll or pinch to zoom. Right-drag or use two fingers to move.</p>
+    <p class="hint">Scroll or pinch to zoom. Right-drag or use two fingers to move. Space plays or stops, and . steps.</p>
   </section>
   <section class="attempts-section">
     <div class="attempts-header">
@@ -1213,6 +1232,7 @@
   var status = $("l-status");
   var message = $("l-message");
   var canvas = $("l-canvas");
+  var drawing = $("l-drawing");
   var attemptsList = $("l-attempts");
   var storage = {
     get(k) {
@@ -1245,6 +1265,7 @@
     const box = bounds(cells);
     const size = box ? ` \xB7 ${(box.maxX - box.minX + 1).toLocaleString()} \xD7 ${(box.maxY - box.minY + 1).toLocaleString()}` : "";
     status.textContent = `Generation ${generation.toLocaleString()} \xB7 ${count(cells.size, "live cell")}${size}`;
+    $("l-full-status").textContent = status.textContent;
     status.title = box ? "The generation, the number of live cells, and the width and height of the area they cover" : "";
   }
   var snapshot = () => ({ name: nameBox.value.trim(), rule: formatRule(rule), rle: toRLE(cells, formatRule(rule)), board });
@@ -1381,7 +1402,7 @@
     if (!checkRule()) return;
     if (!cells.size) return say("Draw or load a pattern first.", true);
     running = true;
-    playButton.textContent = "Stop";
+    playButton.textContent = $("l-full-play").textContent = "Stop";
     say("");
     lastTime = performance.now();
     owed = 1;
@@ -1389,17 +1410,21 @@
   }
   function stop() {
     running = false;
-    playButton.textContent = "Play";
+    playButton.textContent = $("l-full-play").textContent = "Play";
     storage.set(CURRENT_KEY, snapshot());
   }
-  playButton.addEventListener("click", () => running ? stop() : play());
-  $("l-step").addEventListener("click", () => {
+  var playOrStop = () => running ? stop() : play();
+  function stepOnce() {
     if (!checkRule()) return;
     if (running) stop();
     advance();
     showStatus();
     render();
-  });
+  }
+  playButton.addEventListener("click", playOrStop);
+  $("l-step").addEventListener("click", stepOnce);
+  $("l-full-play").addEventListener("click", playOrStop);
+  $("l-full-step").addEventListener("click", stepOnce);
   $("l-reset").addEventListener("click", () => {
     if (running) stop();
     cells = new Set(start);
@@ -1411,9 +1436,15 @@
     const speed = SPEEDS[speedBox.value];
     $("l-speed-label").textContent = speed ? `${speed.toLocaleString()} a second` : "fastest";
     speedBox.ariaValueText = $("l-speed-label").textContent;
+    $("l-full-speed").value = speedBox.value;
+    $("l-full-speed").ariaValueText = $("l-full-speed").title = `Speed: ${$("l-speed-label").textContent}, slower ([) or faster (])`;
     owed = Math.min(owed, 1);
   }
   speedBox.addEventListener("input", showSpeed);
+  $("l-full-speed").addEventListener("input", () => {
+    speedBox.value = $("l-full-speed").value;
+    showSpeed();
+  });
   showSpeed();
   document.addEventListener("keydown", (event) => {
     if (canvas.offsetParent === null || event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
@@ -1424,7 +1455,8 @@
   });
   function canvasSize() {
     const width = canvas.parentElement.clientWidth;
-    const height = Math.max(240, Math.min(Math.round(width * 0.85), window.innerHeight - 110));
+    const full = drawing.classList.contains("full");
+    const height = full ? Math.max(120, Math.floor(drawing.getBoundingClientRect().bottom - canvas.parentElement.getBoundingClientRect().top - parseFloat(getComputedStyle(drawing).paddingBottom))) : Math.max(240, Math.min(Math.round(width * 0.85), window.innerHeight - 110));
     return { width, height, wrap: boardBox.value === "wrap" };
   }
   function render() {
@@ -1709,6 +1741,33 @@
     if (event.key === "r" || event.key === "R") turn(event.shiftKey ? 3 : 1);
     else if (event.key === "f" || event.key === "F") turn(0, true);
     else if (event.key === "Escape") stopPlacing();
+    else return;
+    event.preventDefault();
+  });
+  function setFull(on) {
+    if (on === drawing.classList.contains("full")) return;
+    drawing.classList.toggle("full", on);
+    document.documentElement.classList.toggle("no-scroll", on);
+    $("l-full").ariaPressed = String(on);
+    $("l-full").title = on ? "Leave full screen (Esc)" : "Full screen (Esc to leave)";
+    $("l-full").querySelector("path").setAttribute("d", on ? "M5 1v4H1M11 1v4h4M15 11h-4v4M1 11h4v4" : "M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4");
+    if (on) drawing.requestFullscreen?.().catch(() => {
+    });
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {
+    });
+    render();
+  }
+  $("l-full").addEventListener("click", () => setFull(!drawing.classList.contains("full")));
+  $("l-toolbar").addEventListener("click", (event) => event.target.closest("button")?.blur());
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) setFull(false);
+    else render();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (canvas.offsetParent === null || event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY)$/.test(event.target.tagName)) return;
+    if (event.key === " ") playOrStop();
+    else if (event.key === ".") stepOnce();
+    else if (event.key === "Escape" && !placing && drawing.classList.contains("full")) setFull(false);
     else return;
     event.preventDefault();
   });

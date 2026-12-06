@@ -156,6 +156,18 @@
   #l-toolbar .zoom button { min-width: 2em; }
   #l-zoom-level { color: #666; font-size: 0.85rem; min-width: 7em; }
   #l-toolbar .mode { color: #444; display: flex; gap: 8px; align-items: center; }
+  /* full screen: the board and its toolbar fill the screen (or the window, where full screen isn't allowed) */
+  #l-toolbar { position: relative; padding-right: 2.8em; } /* (the full screen button in the top right) */
+  #l-toolbar .full-toggle { position: absolute; top: 0; right: 0; min-width: 2em; }
+  #l-toolbar .full-toggle svg { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; fill: none; stroke: currentColor; stroke-width: 2; }
+  .full-only { display: none; }
+  html.no-scroll { overflow: hidden; }
+  #l-drawing.full { position: fixed; inset: 0; z-index: 100; background: #fff; padding: 8px 10px; box-sizing: border-box; overflow: hidden; }
+  #l-drawing.full .full-only { display: flex; }
+  #l-drawing.full > .hint { display: none; }
+  #l-toolbar .full-run { gap: 6px; align-items: center; flex-wrap: wrap; }
+  #l-toolbar .full-run input[type="range"] { width: 7em; padding: 0; }
+  .full-status { color: #666; font-size: 0.85rem; }
   #l-canvas { display: block; width: 100%; border: 1px solid #ccc; box-sizing: border-box; touch-action: none; }
   #l-canvas.move { cursor: grab; }
   #l-canvas.placing { cursor: copy; }
@@ -286,6 +298,13 @@
       <span class="zoom"><button type="button" id="l-zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" id="l-zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" id="l-fit" title="Fit the pattern in view">Fit</button></span>
       <span id="l-zoom-level"></span>
       <span class="mode">Drag to <label><input type="radio" name="l-mode" value="draw" checked> draw</label><label><input type="radio" name="l-mode" value="move"> move</label></span>
+      <span class="full-only full-run">
+        <button type="button" id="l-full-play" title="Play or stop (Space)">Play</button>
+        <button type="button" id="l-full-step" title="Step (.)">Step</button>
+        <input id="l-full-speed" type="range" min="0" max="19" step="1" value="6" title="Speed: slower ([) or faster (])" aria-label="Speed">
+        <span id="l-full-status" class="full-status"></span>
+      </span>
+      <button type="button" id="l-full" class="full-toggle" title="Full screen (Esc to leave)" aria-label="Full screen" aria-pressed="false">&#8203;<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg></button>
     </div>
     <div id="l-board-wrap">
       <canvas id="l-canvas" class="draw" aria-label="Board"></canvas>
@@ -301,7 +320,7 @@
         <span class="hint" id="l-placing-hint"></span>
       </div>
     </div>
-    <p class="hint">Scroll or pinch to zoom. Right-drag or use two fingers to move.</p>
+    <p class="hint">Scroll or pinch to zoom. Right-drag or use two fingers to move. Space plays or stops, and . steps.</p>
   </section>
   <section class="attempts-section">
     <div class="attempts-header">
