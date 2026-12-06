@@ -1,13 +1,15 @@
 // The Squares page: a tab for each kind of puzzle (see variants.js), sharing one board. Each tab has its own
 // settings, puzzle, entries and undo history; its puzzle, entries and settings are kept between visits in
 // localStorage "squares-<kind>" (e.g. "squares-sudoku"), and the display options for all tabs in "squares-options".
-// #calcudoku in the address opens that tab (and Sudoku is the tab with none). Puzzles are made in a Web Worker
+// #calcudoku in the address opens that tab (and Sudoku is the tab with none). The Custom tab, for designing puzzles,
+// is in custom-page.js. Puzzles are made in a Web Worker
 // where there is one.
 
 import { DIFFICULTIES } from "./latin.js";
 import { VARIANTS } from "./variants.js";
 import { createBoard } from "./board.js";
 import { findHint } from "./hints.js";
+import { createCustom } from "./custom-page.js";
 
 const $ = (id) => document.getElementById(id);
 const sizeEl = $("size");
@@ -60,12 +62,15 @@ const board = createBoard($("board"), {
   modesEl: $("modes"),
   padEl: $("pad"),
   onChange() {
+    if (active === "custom") return;
     checked = null;
     pending = null;
     update();
     save();
   },
 });
+
+const custom = createCustom(board);
 
 // the stored form of a puzzle the board shows (without what the layout added)
 const stored = (puzzle) => {
@@ -173,10 +178,22 @@ function showSettings(tab) {
 
 function show(kind) {
   if (kind === active) return;
-  if (active && board.puzzle) tabs[active].board = board.state();
+  if (active && active !== "custom" && board.puzzle) tabs[active].board = board.state();
+  if (active === "custom") {
+    custom.hide();
+    board.setOptions(options());
+  }
   active = kind;
   for (const el of tabEls) el.ariaSelected = String(el.dataset.tab === kind);
   history.replaceState(null, "", kind === "sudoku" ? location.pathname + location.search : `#${kind}`);
+  const designing = kind === "custom";
+  for (const id of ["setup", "play-tools"]) $(id).hidden = designing;
+  for (const id of ["custom-setup", "editor"]) $(id).hidden = !designing;
+  rulesEl.hidden = detailsEl.hidden = messageEl.hidden = designing;
+  if (designing) {
+    document.title = "Custom · Squares";
+    return custom.show();
+  }
   document.title = `${VARIANTS[kind].name} · Squares`;
   const tab = tabs[kind];
   showSettings(tab);
@@ -195,7 +212,10 @@ function show(kind) {
   }
 }
 
-const fromAddress = () => (location.hash.slice(1) in VARIANTS ? location.hash.slice(1) : "sudoku");
+const fromAddress = () => {
+  const kind = location.hash.slice(1);
+  return kind in VARIANTS || kind === "custom" ? kind : "sudoku";
+};
 for (const el of tabEls) el.addEventListener("click", () => show(el.dataset.tab));
 window.addEventListener("hashchange", () => show(fromAddress()));
 

@@ -70,7 +70,7 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
-  .board .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); touch-action: none; cursor: pointer; }
+  .board .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); touch-action: none; cursor: pointer; }
   .board .lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   .board .lines path, .board .lines rect { fill: none; vector-effect: non-scaling-stroke; }
   .board .lines .thin { stroke: #aaa; stroke-width: 1; }
@@ -127,6 +127,25 @@
   #pad[data-mode="corner"] .label { position: absolute; top: 3px; left: 6px; font-size: 1rem; }
   #pad[data-mode="centre"] .label { font-size: 1rem; }
 
+  /* the Custom tab's editor */
+  #custom-setup { grid-area: setup; }
+  #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
+  .rules-field { display: flex; gap: 8px; align-items: start; max-width: 760px; }
+  .rules-field textarea { flex: 1; font: inherit; font-size: 0.95rem; resize: vertical; }
+  .editor-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; max-width: 420px; }
+  .editor-tools button, #editor-panel button, #editor .row button { padding: 6px 8px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; }
+  .editor-tools button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+  .editor-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; margin-bottom: 6px; }
+  #editor-panel .editor-pad button { height: 2.8rem; background: #fff; font-size: 1.3rem; }
+  #editor-panel .editor-pad.colours button { font-size: 0.9rem; color: #444; }
+  .sides { display: inline-flex; gap: 4px; }
+  #editor-panel .sides button { width: 2.4rem; }
+  .choosing-givens .cell .value:not(.given) { opacity: 0.3; }
+  .editor-note { color: #666; font-size: 0.85rem; margin: 4px 0; }
+  .board .lines .edge-text { text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #fff; stroke-linejoin: round; fill: #000; font-family: system-ui, sans-serif; }
+  .board .lines .edge-text { font-size: 0.32px; stroke-width: 0.08px; }
+  #pad button.symbol-only { background: #fff; }
+
   /* on phones, less space round the board, so it and the number pad fit on the screen together */
   @media (max-width: 599px) {
     main { gap: 10px; }
@@ -135,7 +154,7 @@
     #puzzle-rules { font-size: 0.85rem; margin-bottom: 6px; }
     #puzzle-details { margin-top: 4px; font-size: 0.8rem; }
     .message { margin: 2px 0 4px; }
-    #tabs { gap: 3px; }
+    #tabs { gap: 3px; overflow-x: auto; scrollbar-width: none; }
     .tab { font-size: 0.9rem; padding: 6px 7px; white-space: nowrap; }
     #actions { gap: 5px; }
     #actions button { padding-left: 5px; padding-right: 5px; font-size: 0.9rem; }
@@ -149,7 +168,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -160,6 +179,16 @@
       <button type="button" id="new">New puzzle</button>
     </div>
   </section>
+  <section id="custom-setup" hidden>
+    <p class="intro">Design a puzzle of your own: type its solution, choose the cells given at the start, and add any clues. The page doesn't know your rules, but it can check entries against the solution.</p>
+    <div class="row">
+      <label>Title <input type="text" id="custom-title" size="18"></label>
+      <label>Author <input type="text" id="custom-author" size="12"></label>
+      <label title="Width and height, up to 16">Size <input type="number" id="custom-width" min="1" max="16" style="width: 3.2em"> × <input type="number" id="custom-height" min="1" max="16" style="width: 3.2em"></label>
+      <label title="Let the solution use any characters, not just 1 to 9"><input type="checkbox" id="custom-any"> Any symbols</label>
+    </div>
+    <label class="rules-field">Rules <textarea id="custom-rules" rows="2" placeholder="e.g. Fill each row and column with 1 to 6."></textarea></label>
+  </section>
   <section id="play">
     <p id="puzzle-rules"></p>
     <div id="board"></div>
@@ -167,6 +196,18 @@
     <div id="message" class="message" aria-live="polite"></div>
   </section>
   <section id="tools">
+    <div id="editor" hidden>
+      <div id="editor-tools" class="editor-tools" role="group" aria-label="What to change"></div>
+      <div id="editor-panel"></div>
+      <div class="row" style="margin-top: 10px">
+        <button type="button" id="editor-delete" title="Clear what the current tool put in the selected cells (Delete or Backspace)">Delete</button>
+        <button type="button" id="editor-clear">Clear</button>
+        <button type="button" id="editor-undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button type="button" id="editor-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
+      </div>
+      <p id="editor-status" class="editor-note" aria-live="polite"></p>
+    </div>
+    <div id="play-tools">
     <div id="modes" role="group" aria-label="What the number pad and keys enter"></div>
     <div id="pad"></div>
     <div id="pad-row">
@@ -192,6 +233,7 @@
       <li><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> switch mode; arrows move (with <kbd>Shift</kbd> to add cells); <kbd>Delete</kbd> clears; <kbd>Esc</kbd> deselects.</li>
       <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>
     </ul>
+    </div>
   </section>
 </main>
 <!-- @worker worker.js maker -->
