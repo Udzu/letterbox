@@ -2,12 +2,15 @@
 // settings, puzzle, entries and undo history; its puzzle, entries and settings are kept between visits in
 // localStorage "squares-<kind>" (e.g. "squares-sudoku"), and the display options for all tabs in "squares-options".
 // #calcudoku in the address opens that tab (and Sudoku is the tab with none). Puzzles are made in a Web Worker
-// where there is one.
+// where there is one. The Custom tab, for playing puzzles people design, is in custom-play.js, and the Editor tab,
+// for designing them, in editor.js; they share the puzzle box (custom-box.js).
 
 import { DIFFICULTIES } from "./latin.js";
 import { VARIANTS } from "./variants.js";
 import { createBoard } from "./board.js";
 import { findHint } from "./hints.js";
+import { createEditor } from "./editor.js";
+import { createPlay } from "./custom-play.js";
 
 const $ = (id) => document.getElementById(id);
 const sizeEl = $("size");
@@ -60,12 +63,28 @@ const board = createBoard($("board"), {
   modesEl: $("modes"),
   padEl: $("pad"),
   onChange() {
+    if (active === "editor") return;
     checked = null;
     pending = null;
     update();
     save();
   },
 });
+
+const editor = createEditor(board, {
+  onPlay(puzzle) {
+    show("custom");
+    custom.play(puzzle);
+    update();
+  },
+});
+const custom = createPlay(board, {
+  onEdit(entry, answers) {
+    show("editor");
+    editor.edit(entry, answers);
+  },
+});
+let customState = null; // the Custom tab's board while another tab is shown
 
 // the stored form of a puzzle the board shows (without what the layout added)
 const stored = (puzzle) => {
@@ -74,19 +93,22 @@ const stored = (puzzle) => {
 };
 
 function update() {
+  if (active === "editor") return; // (a puzzle made for another tab may finish while the editor is open)
   const tab = tabs[active];
   newEl.disabled = making !== null;
   if (!board.puzzle) {
     rulesEl.textContent = detailsEl.textContent = "";
     messageEl.className = "message";
-    messageEl.textContent = making ? "Making a puzzle…" : "";
+    messageEl.textContent = making ? "Making a puzzle…" : active === "custom" ? "Choose a puzzle from the puzzle box to play it." : "";
     return;
   }
-  rulesEl.textContent = tab.variant.rules(board.puzzle);
-  detailsEl.textContent = tab.variant.details(board.puzzle);
-  const { solved, revealed, hints } = board.progress();
-  messageEl.className = solved && !revealed ? "message solved" : "message";
+  rulesEl.textContent = active === "custom" ? custom.rules() : tab.variant.rules(board.puzzle);
+  detailsEl.textContent = active === "custom" ? custom.details() : tab.variant.details(board.puzzle);
+  const { solved, revealed, hints, unchecked } = board.progress();
+  messageEl.className = solved && !revealed && !unchecked ? "message solved" : "message";
   messageEl.textContent = making ? "Making a puzzle…"
+    // (a custom puzzle whose solution isn't complete)
+    : solved && unchecked ? `Every cell is filled, and matches the solution where there is one (${unchecked === 1 ? "1 cell has" : `${unchecked} cells have`} none yet).`
     : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.`
     : solved && hints ? `Solved, with ${hints === 1 ? "1 hint" : `${hints} hints`}.`
     : solved ? "Solved!" : checked || "";
@@ -98,6 +120,7 @@ function update() {
 }
 
 function save() {
+  if (active === "custom") return custom.save();
   const tab = tabs[active];
   if (!board.puzzle) return;
   store(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
@@ -173,14 +196,39 @@ function showSettings(tab) {
 
 function show(kind) {
   if (kind === active) return;
-  if (active && board.puzzle) tabs[active].board = board.state();
+  if (active in VARIANTS && board.puzzle) tabs[active].board = board.state();
+  if (active === "custom") {
+    customState = board.puzzle ? board.state() : null;
+    custom.hide();
+  }
+  if (active === "editor") {
+    editor.hide();
+    board.setOptions(options());
+  }
   active = kind;
   for (const el of tabEls) el.ariaSelected = String(el.dataset.tab === kind);
   history.replaceState(null, "", kind === "sudoku" ? location.pathname + location.search : `#${kind}`);
+  const designing = kind === "editor";
+  $("setup").hidden = !(kind in VARIANTS);
+  $("play-setup").hidden = kind !== "custom";
+  $("play-tools").hidden = designing;
+  for (const id of ["custom-setup", "editor"]) $(id).hidden = !designing;
+  $("box-section").hidden = kind in VARIANTS;
+  rulesEl.hidden = detailsEl.hidden = messageEl.hidden = designing;
+  checked = null;
+  pending = null;
+  if (designing) {
+    document.title = "Editor · Squares";
+    return editor.show();
+  }
+  if (kind === "custom") {
+    document.title = "Custom · Squares";
+    custom.show(customState);
+    return update();
+  }
   document.title = `${VARIANTS[kind].name} · Squares`;
   const tab = tabs[kind];
   showSettings(tab);
-  checked = null;
   if (tab.board) return board.resume(tab.board);
   const saved = load(`squares-${kind}`);
   if (tab.variant.valid(saved?.puzzle)) {
@@ -195,7 +243,10 @@ function show(kind) {
   }
 }
 
-const fromAddress = () => (location.hash.slice(1) in VARIANTS ? location.hash.slice(1) : "sudoku");
+const fromAddress = () => {
+  const kind = location.hash.slice(1);
+  return kind in VARIANTS || kind === "custom" || kind === "editor" ? kind : "sudoku";
+};
 for (const el of tabEls) el.addEventListener("click", () => show(el.dataset.tab));
 window.addEventListener("hashchange", () => show(fromAddress()));
 
@@ -210,16 +261,26 @@ difficultyEl.addEventListener("change", () => {
   save();
 });
 newEl.addEventListener("click", () => newPuzzle());
-$("give-up").addEventListener("click", () => board.giveUp());
+$("give-up").addEventListener("click", () => {
+  board.giveUp();
+  // (a custom puzzle whose solution isn't complete shows what it has)
+  const missing = board.puzzle?.solution.filter((v, c) => !v && !board.puzzle.givens[c]).length;
+  if (missing) {
+    checked = messageEl.textContent = `Here's the solution, where there is one: ${missing === 1 ? "1 cell has" : `${missing} cells have`} none yet.`;
+  }
+});
 $("restart").addEventListener("click", () => board.restart());
 $("undo").addEventListener("click", () => board.undo());
 $("redo").addEventListener("click", () => board.redo());
 $("check").addEventListener("click", () => {
-  const { filled, wrong, empty, solved } = board.progress();
+  const { filled, wrong, empty, unchecked, solved } = board.progress();
   if (solved) return;
   const cells = (k) => `${k.toLocaleString()} ${k === 1 ? "number" : "numbers"}`;
+  // (in a custom puzzle, numbers in cells with no solution yet can't be checked)
+  const can = unchecked ? `the ${cells(filled - unchecked)} that can be checked (${unchecked.toLocaleString()} can't: their cells have no solution yet)` : `the ${cells(filled)} you've entered`;
   checked = !filled ? "You haven't entered any numbers yet."
-    : wrong ? `${wrong === 1 ? "1 error" : `${wrong} errors`} in the ${cells(filled)} you've entered.`
+    : wrong ? `${wrong === 1 ? "1 error" : `${wrong} errors`} in ${can}.`
+    : unchecked ? `No errors in ${can}; ${empty.toLocaleString()} to go.`
     : `No errors so far: ${cells(filled)} entered, ${empty.toLocaleString()} to go.`;
   messageEl.textContent = checked;
 });
@@ -255,10 +316,25 @@ $("hint").addEventListener("click", () => {
     return;
   }
   const { values } = board.entries;
-  const wrong = values.findIndex((v, c) => v && !puzzle.givens[c] && v !== puzzle.solution[c]);
+  const wrong = values.findIndex((v, c) => v && !puzzle.givens[c] && puzzle.solution[c] && v !== puzzle.solution[c]);
   if (wrong >= 0) {
     board.showHint(wrong, []);
     checked = messageEl.textContent = "The selected number is wrong: fix it first.";
+    return;
+  }
+  // (custom puzzles: the selected cell's number, if it's empty, or else a random empty cell's)
+  if (active === "custom") {
+    // (only cells with a solution)
+    const empty = puzzle.givens.map((g, c) => (g || values[c] || !puzzle.solution[c] ? -1 : c)).filter((c) => c >= 0);
+    const chosen = board.selected.length === 1 && empty.includes(board.selected[0]) ? board.selected[0] : empty[Math.floor(Math.random() * empty.length)];
+    if (chosen === undefined) {
+      checked = messageEl.textContent = "No hint: the empty cells have no solution yet.";
+      return;
+    }
+    board.showHint(chosen, []);
+    board.fillHint(chosen, puzzle.solution[chosen]);
+    checked = "Here's a number to help.";
+    update();
     return;
   }
   const grid = puzzle.givens.map((g, c) => g || values[c]);

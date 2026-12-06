@@ -120,27 +120,30 @@ export function generateKiller(n, groups, difficulty = "medium", { random = Math
 }
 
 // The cages' outlines, as SVG (in units of a cell): dashed lines a little inside each cage's edge, broken in each
-// cage's first cell to leave room for its total (of the length given, in characters) in the top left.
-export function cageOutlines(n, cages) {
+// cage's first cell to leave room for its label (by default its total) in the top left. n is the grid's width,
+// and height its height.
+export function cageOutlines(n, cages, { height = n, label = (cage) => String(cage.total) } = {}) {
   const e = 0.1; // how far in from the cell's edge
-  const owner = new Array(n * n);
+  const owner = new Array(n * height);
   cages.forEach((cage, i) => cage.cells.forEach((c) => (owner[c] = i)));
   const segments = [];
-  for (const [i, { cells, total }] of cages.entries()) {
+  for (const [i, cage] of cages.entries()) {
+    const { cells } = cage;
+    const text = label(cage) ?? "";
     for (const cell of cells) {
       const [r, c] = [Math.floor(cell / n), cell % n];
-      const has = (dr, dc) => r + dr >= 0 && r + dr < n && c + dc >= 0 && c + dc < n && owner[(r + dr) * n + c + dc] === i;
+      const has = (dr, dc) => r + dr >= 0 && r + dr < height && c + dc >= 0 && c + dc < n && owner[(r + dr) * n + c + dc] === i;
       // where a side's line ends at a corner: inside this cell if the cage turns there, at the cell's edge if it
       // goes straight on, and just into the next cell if it turns the other way (round an inside corner)
       const end = (along, across, sign) => (!has(...along) ? sign * e : has(...along) && has(along[0] + across[0], along[1] + across[1]) ? -sign * e : 0);
-      const label = cell === cells[0];
-      const labelWidth = 0.06 + 0.11 * String(total).length; // (past the total, in the first cell)
+      const labelled = cell === cells[0] && text.length > 0;
+      const labelWidth = Math.min(0.06 + 0.11 * [...text].length, 1); // (past the label, in the first cell)
       // top and bottom
       for (const [dr, y] of [[-1, r + e], [1, r + 1 - e]]) {
         if (has(dr, 0)) continue;
         let x0 = c + end([0, -1], [dr, 0], 1);
         const x1 = c + 1 - end([0, 1], [dr, 0], 1);
-        if (label && dr < 0) x0 = Math.max(x0, c + labelWidth);
+        if (labelled && dr < 0) x0 = Math.max(x0, c + labelWidth);
         segments.push(`M${x0.toFixed(2)} ${y.toFixed(2)}H${x1.toFixed(2)}`);
       }
       // left and right
@@ -148,7 +151,7 @@ export function cageOutlines(n, cages) {
         if (has(0, dc)) continue;
         let y0 = r + end([-1, 0], [0, dc], 1);
         const y1 = r + 1 - end([1, 0], [0, dc], 1);
-        if (label && dc < 0) y0 = Math.max(y0, r + 0.28);
+        if (labelled && dc < 0) y0 = Math.max(y0, r + 0.28);
         segments.push(`M${x.toFixed(2)} ${y0.toFixed(2)}V${y1.toFixed(2)}`);
       }
     }

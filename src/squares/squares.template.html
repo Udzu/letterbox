@@ -70,7 +70,7 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
-  .board .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); touch-action: none; cursor: pointer; }
+  .board .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); touch-action: none; cursor: pointer; }
   .board .lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   .board .lines path, .board .lines rect { fill: none; vector-effect: non-scaling-stroke; }
   .board .lines .thin { stroke: #aaa; stroke-width: 1; }
@@ -127,6 +127,62 @@
   #pad[data-mode="corner"] .label { position: absolute; top: 3px; left: 6px; font-size: 1rem; }
   #pad[data-mode="centre"] .label { font-size: 1rem; }
 
+  /* the Custom tab's editor */
+  #custom-setup { grid-area: setup; }
+  #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
+  .save-row { margin-top: 10px; }
+  .save-row button, .box-header button, #box-panel button, .file-button { padding: 4px 10px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; color: #000; font-size: 0.95rem; }
+  .save-row button.unsaved { background: #1757c2; border-color: #1757c2; color: #fff; }
+  .save-row button:disabled, .box-header button:disabled, #box-panel button:disabled { color: #aaa; border-color: #ddd; cursor: default; }
+  .link-button { border: none !important; background: none !important; padding: 0 !important; color: #06c !important; text-decoration: underline; font-size: inherit !important; cursor: pointer; }
+  .box-section { margin-top: 18px; max-width: 420px; }
+  .box-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .box-header .row { margin: 0; gap: 6px; }
+  .box-header h2 { margin: 0; font-size: 1.1rem; }
+  .box-list { list-style: none; margin: 0; padding: 0; border: 1px solid #999; }
+  .box-list:empty { display: none; }
+  .box-list li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid #ddd; }
+  .box-list li:last-child { border-bottom: none; }
+  .box-list li:hover { background: #f3f3f3; }
+  .box-list li.current { background: #e8f0fb; box-shadow: inset 4px 0 #1757c2; }
+  .box-list li.current .name { font-weight: 600; }
+  .box-list .text { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+  .box-list li.current .text { cursor: default; }
+  .box-list .summary { display: block; color: #777; font-size: 0.85rem; }
+  .box-list .unfinished { color: #c05a00; }
+  .box-list .remove { border: none; background: none; color: #888; font-size: 1.1rem; line-height: 1; padding: 0 4px; cursor: pointer; }
+  .box-list .remove:hover { color: #d00; }
+  .box-list .row-action { border: 1px solid #bbb; border-radius: 5px; background: #fff; padding: 2px 7px; font-size: 0.95rem; cursor: pointer; }
+  .box-list .row-action:disabled { color: #bbb; border-color: #e2e2e2; cursor: default; }
+  #box-status:empty { display: none; }
+  .file-button { cursor: pointer; }
+  .file-button input { display: none; }
+  #box-panel { max-width: 760px; margin-bottom: 10px; }
+  .format-help { margin-top: 4px; font-size: 0.85rem; color: #444; }
+  .format-help summary { cursor: pointer; color: #06c; }
+  .format-help pre { background: #f7f7f7; border: 1px solid #ddd; padding: 6px 8px; max-height: 16em; overflow: auto; font-size: 0.8rem; }
+  .format-help ul { padding-left: 1.2em; }
+  .format-help li { margin: 3px 0; }
+  .format-help code { font-size: 0.8rem; background: #f3f3f3; padding: 0 2px; }
+  #box-text.readonly { background: #f7f7f7; border: 1px solid #ddd; cursor: default; resize: none; white-space: pre; overflow-x: auto; } /* (unwrapped, so its lines are as they are) */
+  #box-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+  .rules-field { display: flex; gap: 8px; align-items: start; max-width: 760px; }
+  .rules-field textarea { flex: 1; font: inherit; font-size: 0.95rem; resize: vertical; }
+  .editor-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; max-width: 420px; }
+  .editor-tools button, #editor-panel button, #editor .row button { padding: 6px 8px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; }
+  .editor-tools button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+  .editor-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; margin-bottom: 6px; }
+  #editor-panel .editor-pad button { height: 2.8rem; background: #fff; font-size: 1.3rem; }
+  #editor-panel .editor-pad button.unused { border-style: dashed; color: #666; }
+  #editor-panel .editor-pad.colours button { font-size: 0.9rem; color: #444; }
+  .sides { display: inline-flex; gap: 4px; }
+  #editor-panel .sides button { width: 2.4rem; }
+  .choosing-givens .cell .value:not(.given) { opacity: 0.3; }
+  .editor-note { color: #666; font-size: 0.85rem; margin: 4px 0; }
+  .board .lines .edge-text { text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #fff; stroke-linejoin: round; fill: #000; font-family: system-ui, sans-serif; }
+  .board .lines .edge-text { font-size: 0.32px; stroke-width: 0.08px; }
+  #pad button.symbol-only { background: #fff; }
+
   /* on phones, less space round the board, so it and the number pad fit on the screen together */
   @media (max-width: 599px) {
     main { gap: 10px; }
@@ -135,7 +191,7 @@
     #puzzle-rules { font-size: 0.85rem; margin-bottom: 6px; }
     #puzzle-details { margin-top: 4px; font-size: 0.8rem; }
     .message { margin: 2px 0 4px; }
-    #tabs { gap: 3px; }
+    #tabs { gap: 3px; overflow-x: auto; scrollbar-width: none; }
     .tab { font-size: 0.9rem; padding: 6px 7px; white-space: nowrap; }
     #actions { gap: 5px; }
     #actions button { padding-left: 5px; padding-right: 5px; font-size: 0.9rem; }
@@ -149,7 +205,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -160,6 +216,27 @@
       <button type="button" id="new">New puzzle</button>
     </div>
   </section>
+  <section id="play-setup" hidden>
+    <p class="intro">Play puzzles from your puzzle box: design them in the editor (✎), or import them.</p>
+  </section>
+  <section id="custom-setup" hidden>
+    <p class="intro">Design a puzzle of your own: type its solution, choose the cells given at the start, and add any clues. The page doesn't know your rules, but it can check entries against the solution. Play it in the Custom tab.</p>
+    <div class="row">
+      <label>Title <input type="text" id="custom-title" size="18"></label>
+      <label>Author <input type="text" id="custom-author" size="12"></label>
+      <label title="Width and height, up to 16">Size <input type="number" id="custom-width" min="1" max="16" style="width: 3.2em"> × <input type="number" id="custom-height" min="1" max="16" style="width: 3.2em"></label>
+      <label title="Let the solution use any characters, not just 1 to 9"><input type="checkbox" id="custom-any"> Any symbols</label>
+    </div>
+    <label class="rules-field">Rules <textarea id="custom-rules" rows="2" placeholder="e.g. Fill each row and column with 1 to 6."></textarea></label>
+    <div class="row save-row">
+      <button type="button" id="box-new" title="Start a new puzzle (you can undo this)">New</button>
+      <button type="button" id="custom-save" title="Add this puzzle to the puzzle box as a new puzzle">Add</button>
+      <button type="button" id="custom-update" title="Save over the puzzle in the box this one was opened from or added as, picked out there (a new title renames it)">Update</button>
+      <button type="button" id="custom-play" title="Play this puzzle in the Custom tab (where its solution is incomplete, entries can't be checked)">▶ Play</button>
+      <span id="save-cue" class="editor-note"></span>
+      <span id="save-status" class="editor-note" aria-live="polite"></span>
+    </div>
+  </section>
   <section id="play">
     <p id="puzzle-rules"></p>
     <div id="board"></div>
@@ -167,6 +244,18 @@
     <div id="message" class="message" aria-live="polite"></div>
   </section>
   <section id="tools">
+    <div id="editor" hidden>
+      <div id="editor-tools" class="editor-tools" role="group" aria-label="What to change"></div>
+      <div id="editor-panel"></div>
+      <div class="row" style="margin-top: 10px">
+        <button type="button" id="editor-delete" title="Clear what the current tool put in the selected cells (Delete or Backspace)">Delete</button>
+        <button type="button" id="editor-clear">Clear</button>
+        <button type="button" id="editor-undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button type="button" id="editor-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
+      </div>
+      <p id="editor-status" class="editor-note" aria-live="polite"></p>
+    </div>
+    <div id="play-tools">
     <div id="modes" role="group" aria-label="What the number pad and keys enter"></div>
     <div id="pad"></div>
     <div id="pad-row">
@@ -192,6 +281,86 @@
       <li><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> switch mode; arrows move (with <kbd>Shift</kbd> to add cells); <kbd>Delete</kbd> clears; <kbd>Esc</kbd> deselects.</li>
       <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>
     </ul>
+    </div>
+    <section class="box-section" id="box-section" hidden>
+      <div class="box-header">
+        <h2>Puzzle box</h2>
+        <div class="row">
+          <button type="button" id="box-import" title="A puzzle written as text, pasted or from a file">Import</button>
+          <button type="button" id="box-export" title="The puzzle open or being played, as text, to copy or download">Export</button>
+        </div>
+      </div>
+      <p id="box-status" class="editor-note" aria-live="polite"></p>
+      <div id="box-panel" hidden>
+        <textarea id="box-text" rows="10" spellcheck="false"></textarea>
+        <div class="row">
+          <label data-for="import" class="file-button">Choose file <input type="file" id="box-file" accept=".txt,text/plain"></label>
+          <button type="button" id="box-load" data-for="import">Import</button>
+          <button type="button" id="box-copy-text" data-for="export">Copy</button>
+          <button type="button" id="box-download" data-for="export">Download</button>
+          <button type="button" id="box-close">Close</button>
+          <span id="box-message" class="editor-note" aria-live="polite"></span>
+        </div>
+        <details class="format-help" data-for="import">
+          <summary>Text format</summary>
+          <p>A puzzle is written in sections, each starting with its name and a colon. Only <code>size</code> is needed; the rest can be left out, in any order. For example:</p>
+<pre id="format-example">Squares puzzle
+title: Little Futoshiki
+author: Uri
+rules: Fill each row, column and box with 1 to 4.
+Each sign points to the smaller number.
+size: 4x4
+
+solution:
+1 3 4 2
+4 2 1 3
+3 4 2 1
+2 1 3 4
+
+given:
+. . 4 .
+. . . .
+. . . .
+. . 3 .
+
+regions:
+a a b b
+a a b b
+c c d d
+c c d d
+
+edges:
+r1c1 r1c2 &lt;
+r2c1 r3c1 v
+
+labels:
+r3c3 3+
+
+cages:
+. . . .
+. . . .
+. . a a
+. . . .
+
+colours:
+. . . .
+. . . .
+. . . .
+. . . 6
+</pre>
+          <ul>
+            <li><code>title</code>, <code>author</code> and <code>rules</code>: text (the rules go on until a blank line). <code>size</code>: width x height, up to 16x16.</li>
+            <li><code>solution</code>: a character for each cell, a row a line, with <code>.</code> for none yet. <code>given</code>: the cells shown at the start (their solution, or any character but <code>.</code>).</li>
+            <li><code>regions</code>: thick lines go between cells with different letters. <code>cages</code>: dashed lines go round cells with the same letter. <code>colours</code>: 1 to 9 for each cell (several digits for a split cell).</li>
+            <li><code>edges</code>: text on the edge between two cells, by name (<code>r1c2</code> is row 1, column 2). <code>labels</code>: text in a cell's corner. <code>lines</code>: thick lines between two cells inside a region.</li>
+            <li><code>symbols</code>: the symbols players can enter, if the solution doesn't use them all yet, like <code>symbols: A B C D</code>.</li>
+            <li>Items in a row are separated by spaces (or not, if they're single characters). Other sections are kept as they are, and problems are listed after importing.</li>
+          </ul>
+        </details>
+      </div>
+      <ul id="box-list" class="box-list"></ul>
+      <p id="box-empty" class="editor-note">Your puzzle box is empty. Puzzles added in the editor (✎), or imported, are kept here (in this browser).</p>
+    </section>
   </section>
 </main>
 <!-- @worker worker.js maker -->
