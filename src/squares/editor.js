@@ -2,8 +2,8 @@
 // "draft", kept between visits in localStorage "squares-custom-draft"), shown on the page's board, with tools to
 // change it and undo, and buttons to add it to the puzzle box (see custom-box.js) or update it there.
 
-import { PALE_COLOURS, emptyEntries } from "./board.js";
-import { MAX_SIZE, blankPuzzle, cellName, checkPuzzle, layoutCustom, resizePuzzle, symbolsOf, usesOtherSymbols } from "./custom.js";
+import { PALE_COLOURS, emptyEntries, outsideSlots } from "./board.js";
+import { MAX_SIZE, blankPuzzle, cellName, checkPuzzle, hasOutside, layoutCustom, outsideName, outsideOf, resizePuzzle, symbolsOf, usesOtherSymbols } from "./custom.js";
 import { button, el, loadBox, nameOf, newId, note, show as showList, storeBox } from "./custom-box.js";
 
 const DRAFT_KEY = "squares-custom-draft";
@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 export const TOOLS = [
   ["solution", "Solution", "Type the solution into the selected cells"],
   ["given", "Given", "Choose the cells shown at the start"],
-  ["label", "Label", "Put text in the top left corner of a cell, such as a cage's total"],
+  ["label", "Label", "Put text in the top left corner of a cell, such as a cage's total, or outside the grid"],
   ["colour", "Colour", "Colour cells"],
   ["lines", "Lines", "Draw thick lines between cells"],
   ["edges", "Edges", "Put text on the edges between cells, such as < or >"],
@@ -30,8 +30,8 @@ export function createEditor(board, { onPlay }) {
   let redoStack = [];
   let painting = null; // while dragging with the given tool: whether cells are being made given, and the draft before
 
-  // The draft is { puzzle, anySymbols, id }, with id that of the puzzle in the box it was opened from or saved
-  // as (or none).
+  // The draft is { puzzle, anySymbols, id, outside }, with id that of the puzzle in the box it was opened from or
+  // saved as (or none), and outside whether the ring for clues outside the grid is shown (as it is, while there are any).
   function loadDraft() {
     try {
       const saved = JSON.parse(localStorage.getItem(DRAFT_KEY));
@@ -76,7 +76,8 @@ export function createEditor(board, { onPlay }) {
   function replace(next, { keep = true } = {}) {
     const old = draft.puzzle.width;
     const { width, height } = next.puzzle;
-    const kept = !keep ? [] : board.selected.map((c) => [Math.floor(c / old), c % old]).filter(([r, c]) => r < height && c < width);
+    const oldCells = old * draft.puzzle.height;
+    const kept = !keep ? [] : board.selected.filter((c) => c < oldCells).map((c) => [Math.floor(c / old), c % old]).filter(([r, c]) => r < height && c < width);
     draft = next;
     board.select([]);
     changed(true);
@@ -101,7 +102,7 @@ export function createEditor(board, { onPlay }) {
 
   function draw() {
     const { puzzle, anySymbols } = draft;
-    const layout = layoutCustom(puzzle, { editing: true, anySymbols });
+    const layout = layoutCustom(puzzle, { editing: true, anySymbols, showOutside: ringShown() });
     // (the solution shows as entries, but the givens as givens)
     const entries = emptyEntries(puzzle.width * puzzle.height);
     entries.values = layout.solution.map((v, c) => (puzzle.given[c] ? 0 : v));
@@ -154,11 +155,17 @@ export function createEditor(board, { onPlay }) {
       edit((p) => toggleLine(p, a, b));
       return true;
     },
+    // (the places outside the grid can be selected with the label tool)
+    outside: () => tool === "label" && ringShown(),
   };
+  const ringShown = () => Boolean(draft.outside) || hasOutside(draft.puzzle);
 
   // ---- what the tools do to the selected cells
 
-  const cells = () => board.selected;
+  // the selected cells, and the selected places outside the grid (as [side, index])
+  const cellTotal = () => draft.puzzle.width * draft.puzzle.height;
+  const cells = () => board.selected.filter((c) => c < cellTotal());
+  const slots = () => board.selected.filter((c) => c >= cellTotal()).map((c) => outsideSlots(draft.puzzle.width, draft.puzzle.height)[c - cellTotal()]);
   function setSolution(symbol) {
     edit((p) => {
       for (const c of cells()) {
@@ -234,18 +241,26 @@ export function createEditor(board, { onPlay }) {
       if (!existing) p.cages.push(chosen.slice().sort((a, b) => a - b));
     });
   }
-  // Change each selected cell's label with f (as one change with the typing before it on the same cells, unless merge is null).
+  // the selected cells' labels and the text in the selected places outside the grid
+  const labelsShown = () => [...cells().map((c) => draft.puzzle.labels[c] ?? ""), ...slots().map(([side, i]) => outsideOf(draft.puzzle)[side][i])];
+  // Change each selected cell's label (and each selected place outside the grid) with f (as one change with the
+  // typing before it on the same cells, unless merge is null).
   function typeLabel(f, merge = "label") {
-    const chosen = cells();
-    if (!chosen.length) return;
+    const [chosen, places] = [cells(), slots()];
+    if (!chosen.length && !places.length) return;
     edit((p) => {
       for (const c of chosen) {
         const text = f(p.labels[c] ?? "");
         if (text.trim()) p.labels[c] = text;
         else delete p.labels[c];
       }
+      if (places.length) p.outside = outsideOf(p);
+      for (const [side, i] of places) {
+        const text = f(p.outside[side][i]);
+        p.outside[side][i] = text.trim() ? text : "";
+      }
     }, merge);
-    const shared = new Set(chosen.map((c) => draft.puzzle.labels[c] ?? ""));
+    const shared = new Set(labelsShown());
     if ($("label-text") && document.activeElement?.id !== "label-text") $("label-text").value = shared.size === 1 ? [...shared][0] : "";
   }
   // Delete: what the tool puts in the selected cells
@@ -256,7 +271,11 @@ export function createEditor(board, { onPlay }) {
       const touches = (a, b) => chosen.has(a) || chosen.has(b);
       if (tool === "solution") for (const c of chosen) [p.solution[c], p.given[c]] = ["", false];
       else if (tool === "given") for (const c of chosen) p.given[c] = false;
-      else if (tool === "label") for (const c of chosen) delete p.labels[c];
+      else if (tool === "label") {
+        for (const c of chosen) delete p.labels[c];
+        p.outside = outsideOf(p);
+        for (const [side, i] of all ? outsideSlots(p.width, p.height) : slots()) p.outside[side][i] = "";
+      }
       else if (tool === "colour") for (const c of chosen) p.colours[c] = [];
       else if (tool === "lines") p.lines = p.lines.filter(([a, b]) => !touches(a, b));
       else if (tool === "edges") p.edges = p.edges.filter(({ a, b }) => !touches(a, b));
@@ -303,7 +322,7 @@ export function createEditor(board, { onPlay }) {
       ],
       label: () => {
         // (the selected cells' label, if they share one)
-        const shared = new Set(cells().map((c) => puzzle.labels[c] ?? ""));
+        const shared = new Set(labelsShown());
         const input = el("input", { type: "text", id: "label-text", placeholder: "e.g. 12+", value: shared.size === 1 ? [...shared][0] : "" });
         // (the box's text replaces the selected cells' labels on Enter: an empty box clears them)
         const set = () => {
@@ -314,6 +333,19 @@ export function createEditor(board, { onPlay }) {
         return [
           el("div", { className: "row" }, el("label", {}, "Label ", input), button("Set", "Replace the selected cells' labels with this (Enter); with nothing here, clear them", set)),
           el("p", { className: "editor-note" }, "Select cells and type to add to their labels (the text in the top left corner, such as a cage's total), or put a label in the box and click Set to replace them."),
+          el("label", { className: "row", title: "Show places for clues outside the grid, by each row and column: select them and type, as with labels" },
+            el("input", { type: "checkbox", id: "outside-shown", checked: ringShown(), onchange: (e) => {
+              // (the places stay while there are clues in them)
+              if (!e.target.checked && hasOutside(puzzle)) {
+                e.target.checked = true;
+                $("editor-status").textContent = "There are clues outside the grid: clear them first (Clear labels clears them too).";
+                return;
+              }
+              draft.outside = e.target.checked;
+              if (!draft.outside) board.select(cells());
+              saveDraft();
+              draw();
+            } }), " Clues outside the grid"),
         ];
       },
       colour: () => [el("div", { className: "editor-pad colours" }, ...PALE_COLOURS.map((colour, i) =>
@@ -353,6 +385,8 @@ export function createEditor(board, { onPlay }) {
 
   $("editor-tools").replaceChildren(...TOOLS.map(([name, label, title]) => button(label, title, () => {
     tool = name;
+    // (places outside the grid can only be selected with the label tool)
+    board.select(tool === "label" ? board.selected : cells());
     showPanel();
   }, { dataset: { tool: name } })));
   $("editor-undo").onclick = undo;
@@ -364,7 +398,8 @@ export function createEditor(board, { onPlay }) {
     const { missing, repeats } = checkPuzzle(draft.puzzle);
     const total = draft.puzzle.width * draft.puzzle.height;
     const parts = [missing ? `Solution: ${(total - missing).toLocaleString()} of ${total.toLocaleString()} cells` : "Solution complete"];
-    const clipped = board.clippedLabels.map((c) => cellName(draft.puzzle.width, c));
+    const { width, height } = draft.puzzle;
+    const clipped = board.clippedLabels.map((c) => (c < width * height ? cellName(width, c) : outsideName(...outsideSlots(width, height)[c - width * height])));
     if (clipped.length) parts.push(`the label${clipped.length > 1 ? "s" : ""} in ${clipped.join(", ")} ${clipped.length > 1 ? "are" : "is"} too long to show in full`);
     if (repeats.length) parts.push(repeats.slice(0, 3).join(", ") + (repeats.length > 3 ? `, and ${repeats.length - 3} more` : ""));
     $("editor-status").textContent = parts.join(" · ");
@@ -435,7 +470,7 @@ export function createEditor(board, { onPlay }) {
     // (a cue to save: changes to a puzzle in the box, or a puzzle with something in it that isn't there)
     const changed = Boolean(entry) && !sameAs(entry);
     const p = draft.puzzle;
-    const blank = !p.solution.some(Boolean) && !p.colours.some((c) => c.length) && !Object.keys(p.labels).length
+    const blank = !p.solution.some(Boolean) && !p.colours.some((c) => c.length) && !Object.keys(p.labels).length && !hasOutside(p)
       && !p.lines.length && !p.edges.length && !p.cages.length && !(p.symbols ?? []).length && !(p.title + p.author + p.rules).trim();
     const unsaved = !entry && !blank;
     $("custom-update").classList.toggle("unsaved", changed);

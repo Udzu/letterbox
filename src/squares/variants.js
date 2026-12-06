@@ -17,6 +17,7 @@ import { CHAIN_SIZES, generateChains, touching } from "./chains.js";
 import { JIGSAW_SIZES, joined, makeJigsaw } from "./jigsaw.js";
 import { cageOutlines, generateKiller, killerCages } from "./killer.js";
 import { fitGroups } from "./regions.js";
+import { SIDES, SKYSCRAPERS_SIZES, brokenClues, clueCages, generateSkyscrapers } from "./skyscrapers.js";
 
 const givenCount = (givens) => {
   const count = givens.filter(Boolean).length;
@@ -198,4 +199,28 @@ const chain = {
     && new Set(p.chains.flat()).size === p.n * p.n && p.chains.flat().every((cell) => cell >= 0 && cell < p.n * p.n),
 };
 
-export const VARIANTS = { sudoku, chain, calcudoku, futoshiki };
+// Skyscrapers, stored with clues ({ top, bottom, left, right }: a number for each column or row, 0 for none),
+// shown outside the grid.
+const skyscrapers = {
+  name: "Skyscrapers",
+  sizes: SKYSCRAPERS_SIZES,
+  size: 5,
+  generate({ n, difficulty }) {
+    return { n, difficulty, ...generateSkyscrapers(n, difficulty) };
+  },
+  layout(stored) {
+    const { n, clues } = stored;
+    const outside = Object.fromEntries(SIDES.map((side) => [side, clues[side].map((v) => (v ? String(v) : ""))]));
+    return { ...stored, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), outside, broken: (values) => brokenClues(n, clues, values) };
+  },
+  logic: ({ n, clues }) => ({ cages: clueCages(n, clues) }),
+  rules: ({ n }) => `Fill each row and column with buildings of heights 1 to ${n}. Each number outside the grid says how many buildings you'd see looking in from there: a building hides the lower ones behind it.`,
+  details: ({ n, difficulty, givens, clues }) => {
+    const count = SIDES.reduce((sum, side) => sum + clues[side].filter(Boolean).length, 0);
+    return `${n} × ${n}, ${difficulty}, ${count} ${count === 1 ? "clue" : "clues"}${givens.some(Boolean) ? ` and ${givenCount(givens)}` : ""} given.`;
+  },
+  valid: (p) => validBasics(p, skyscrapers.sizes) && p.clues && SIDES.every((side) => Array.isArray(p.clues[side]) && p.clues[side].length === p.n
+    && p.clues[side].every(isNumber(p.n))),
+};
+
+export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, skyscrapers };

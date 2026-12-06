@@ -70,8 +70,24 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
-  .board .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); touch-action: none; cursor: pointer; }
-  .board .lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .board .cells { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); touch-action: none; cursor: pointer; }
+  /* clues outside the grid, in a ring round it (in the editor, its places can be selected) */
+  .board .outside { position: absolute; inset: 0; pointer-events: none; }
+  .board .slot { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; }
+  .board .slot.top { align-items: flex-end; padding-bottom: calc(var(--cell) * 0.08); }
+  .board .slot.bottom { align-items: flex-start; padding-top: calc(var(--cell) * 0.08); }
+  .board .slot.left { justify-content: flex-end; padding-right: calc(var(--cell) * 0.1); }
+  .board .slot.right { justify-content: flex-start; padding-left: calc(var(--cell) * 0.1); }
+  .board .clue { font-size: calc(var(--cell) * 0.45); line-height: 1; white-space: normal; overflow-wrap: normal; text-align: center; max-width: 100%; color: #000; }
+  .board .slot.top .clue, .board .slot.bottom .clue { max-width: 95%; } /* (as measured for the ring's depth) */
+  .board .slot.left .clue { text-align: right; }
+  .board .slot.right .clue { text-align: left; }
+  .board .clue.probe { position: absolute; display: inline-block; visibility: hidden; left: 0; top: 0; max-width: none; }
+  .board .slot.open { border: 1px dashed #ccc; border-radius: 3px; background-clip: padding-box; }
+  .board .slot.open.top { border-bottom: none; } .board .slot.open.bottom { border-top: none; }
+  .board .slot.open.left { border-right: none; } .board .slot.open.right { border-left: none; }
+  .board .slot.selected { background: rgba(60, 140, 255, 0.32); box-shadow: inset 0 0 0 2px rgba(30, 110, 230, 0.6); }
+  .board .lines { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   .board .lines path, .board .lines rect { fill: none; vector-effect: non-scaling-stroke; }
   .board .lines .thin { stroke: #aaa; stroke-width: 1; }
   .board .lines .thick { stroke: #000; stroke-width: 2.5; }
@@ -205,7 +221,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -336,6 +352,10 @@ r2c1 r3c1 v
 labels:
 r3c3 3+
 
+outside:
+top c1 4
+left r2 1
+
 cages:
 . . . .
 . . . .
@@ -353,6 +373,7 @@ colours:
             <li><code>solution</code>: a character for each cell, a row a line, with <code>.</code> for none yet. <code>given</code>: the cells shown at the start (their solution, or any character but <code>.</code>).</li>
             <li><code>regions</code>: thick lines go between cells with different letters. <code>cages</code>: dashed lines go round cells with the same letter. <code>colours</code>: 1 to 9 for each cell (several digits for a split cell).</li>
             <li><code>edges</code>: text on the edge between two cells, by name (<code>r1c2</code> is row 1, column 2). <code>labels</code>: text in a cell's corner. <code>lines</code>: thick lines between two cells inside a region.</li>
+            <li><code>outside</code>: text outside the grid, by a column (<code>top c1</code>, <code>bottom c1</code>) or a row (<code>left r2</code>, <code>right r2</code>).</li>
             <li><code>symbols</code>: the symbols players can enter, if the solution doesn't use them all yet, like <code>symbols: A B C D</code>.</li>
             <li>Items in a row are separated by spaces (or not, if they're single characters). Other sections are kept as they are, and problems are listed after importing.</li>
           </ul>

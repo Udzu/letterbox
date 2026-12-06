@@ -71,8 +71,24 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
-  .board .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); touch-action: none; cursor: pointer; }
-  .board .lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .board .cells { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); touch-action: none; cursor: pointer; }
+  /* clues outside the grid, in a ring round it (in the editor, its places can be selected) */
+  .board .outside { position: absolute; inset: 0; pointer-events: none; }
+  .board .slot { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; }
+  .board .slot.top { align-items: flex-end; padding-bottom: calc(var(--cell) * 0.08); }
+  .board .slot.bottom { align-items: flex-start; padding-top: calc(var(--cell) * 0.08); }
+  .board .slot.left { justify-content: flex-end; padding-right: calc(var(--cell) * 0.1); }
+  .board .slot.right { justify-content: flex-start; padding-left: calc(var(--cell) * 0.1); }
+  .board .clue { font-size: calc(var(--cell) * 0.45); line-height: 1; white-space: normal; overflow-wrap: normal; text-align: center; max-width: 100%; color: #000; }
+  .board .slot.top .clue, .board .slot.bottom .clue { max-width: 95%; } /* (as measured for the ring's depth) */
+  .board .slot.left .clue { text-align: right; }
+  .board .slot.right .clue { text-align: left; }
+  .board .clue.probe { position: absolute; display: inline-block; visibility: hidden; left: 0; top: 0; max-width: none; }
+  .board .slot.open { border: 1px dashed #ccc; border-radius: 3px; background-clip: padding-box; }
+  .board .slot.open.top { border-bottom: none; } .board .slot.open.bottom { border-top: none; }
+  .board .slot.open.left { border-right: none; } .board .slot.open.right { border-left: none; }
+  .board .slot.selected { background: rgba(60, 140, 255, 0.32); box-shadow: inset 0 0 0 2px rgba(30, 110, 230, 0.6); }
+  .board .lines { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   .board .lines path, .board .lines rect { fill: none; vector-effect: non-scaling-stroke; }
   .board .lines .thin { stroke: #aaa; stroke-width: 1; }
   .board .lines .thick { stroke: #000; stroke-width: 2.5; }
@@ -206,7 +222,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -337,6 +353,10 @@ r2c1 r3c1 v
 labels:
 r3c3 3+
 
+outside:
+top c1 4
+left r2 1
+
 cages:
 . . . .
 . . . .
@@ -354,6 +374,7 @@ colours:
             <li><code>solution</code>: a character for each cell, a row a line, with <code>.</code> for none yet. <code>given</code>: the cells shown at the start (their solution, or any character but <code>.</code>).</li>
             <li><code>regions</code>: thick lines go between cells with different letters. <code>cages</code>: dashed lines go round cells with the same letter. <code>colours</code>: 1 to 9 for each cell (several digits for a split cell).</li>
             <li><code>edges</code>: text on the edge between two cells, by name (<code>r1c2</code> is row 1, column 2). <code>labels</code>: text in a cell's corner. <code>lines</code>: thick lines between two cells inside a region.</li>
+            <li><code>outside</code>: text outside the grid, by a column (<code>top c1</code>, <code>bottom c1</code>) or a row (<code>left r2</code>, <code>right r2</code>).</li>
             <li><code>symbols</code>: the symbols players can enter, if the solution doesn't use them all yet, like <code>symbols: A B C D</code>.</li>
             <li>Items in a row are separated by spaces (or not, if they're single characters). Other sections are kept as they are, and problems are listed after importing.</li>
           </ul>
@@ -1021,6 +1042,100 @@ colours:
     return `<path class="cage" d="${segments.join("")}"/>`;
   }
 
+  // src/squares/skyscrapers.js
+  var SKYSCRAPERS_SIZES = [4, 5, 6, 7];
+  var SIDES = ["top", "bottom", "left", "right"];
+  function visible(heights) {
+    let seen = 0;
+    let tallest = 0;
+    for (const h of heights) {
+      if (h > tallest) {
+        seen++;
+        tallest = h;
+      }
+    }
+    return seen;
+  }
+  var orderings = /* @__PURE__ */ new Map();
+  function permutations(n) {
+    if (orderings.has(n)) return orderings.get(n);
+    const all = [];
+    const walk = (prefix, left) => {
+      if (!left.length) return all.push(prefix);
+      left.forEach((d, i) => walk([...prefix, d], [...left.slice(0, i), ...left.slice(i + 1)]));
+    };
+    walk([], Array.from({ length: n }, (_, i) => i + 1));
+    orderings.set(n, all);
+    return all;
+  }
+  function lineCells(n, side, i) {
+    const cells = Array.from({ length: n }, (_, k) => side === "top" || side === "bottom" ? k * n + i : i * n + k);
+    return side === "bottom" || side === "right" ? cells.reverse() : cells;
+  }
+  function cluesOf(n, solution) {
+    return Object.fromEntries(SIDES.map((side) => [side, Array.from({ length: n }, (_, i) => visible(lineCells(n, side, i).map((c) => solution[c])))]));
+  }
+  function clueCages(n, clues) {
+    const cages = [];
+    for (const [front, back] of [["top", "bottom"], ["left", "right"]]) {
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [clues[front][i], clues[back][i]];
+        if (!a && !b) continue;
+        const tuples = permutations(n).filter((p) => (!a || visible(p) === a) && (!b || visible(p.slice().reverse()) === b));
+        cages.push({ cells: lineCells(n, front, i), tuples, kind: "clue" });
+      }
+    }
+    return cages;
+  }
+  function brokenClues(n, clues, values) {
+    const bad = [];
+    for (const side of SIDES) {
+      for (let i = 0; i < n; i++) {
+        const cells = lineCells(n, side, i);
+        if (clues[side][i] && cells.every((c) => values[c]) && visible(cells.map((c) => values[c])) !== clues[side][i]) bad.push(...cells);
+      }
+    }
+    return bad;
+  }
+  var EASY_CLUES2 = 0.75;
+  function generateSkyscrapers(n, difficulty = "medium", { random = Math.random, time = 1500 } = {}) {
+    const groups = rowsAndColumns(n);
+    const latin = solver(n, groups);
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = latin.solve(empty, { limit: 1, random }).solution;
+      const clues = cluesOf(n, solution);
+      const givens = solution.slice();
+      const check = () => solver(n, groups, clueCages(n, clues));
+      const settled = (s) => {
+        const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
+        return count2 === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
+      };
+      const withClues = check();
+      for (const cell of shuffle([...empty.keys()], random)) {
+        givens[cell] = 0;
+        if (!settled(withClues)) givens[cell] = solution[cell];
+      }
+      const places = SIDES.flatMap((side) => clues[side].map((_, i) => [side, i]));
+      const keep = difficulty === "easy" ? Math.ceil(places.length * EASY_CLUES2) : 0;
+      let count = places.length;
+      for (const [side, i] of shuffle(places, random)) {
+        if (count <= keep) break;
+        const clue2 = clues[side][i];
+        clues[side][i] = 0;
+        if (settled(check())) count--;
+        else clues[side][i] = clue2;
+      }
+      const result = { clues, givens, solution };
+      if (difficulty !== "hard" || !check().singlesSolve(givens)) return result;
+      fallback ??= result;
+    }
+    return fallback;
+  }
+
   // src/squares/variants.js
   var givenCount = (givens) => {
     const count = givens.filter(Boolean).length;
@@ -1160,7 +1275,27 @@ colours:
     details: ({ n, difficulty, givens }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} given.`,
     valid: (p) => validBasics(p, chain.sizes) && Array.isArray(p.chains) && p.chains.length === p.n && p.chains.every((c) => Array.isArray(c) && c.length === p.n && c.every((cell, i) => Number.isInteger(cell) && (i === 0 || touching(p.n, c[i - 1], cell)))) && new Set(p.chains.flat()).size === p.n * p.n && p.chains.flat().every((cell) => cell >= 0 && cell < p.n * p.n)
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki };
+  var skyscrapers = {
+    name: "Skyscrapers",
+    sizes: SKYSCRAPERS_SIZES,
+    size: 5,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generateSkyscrapers(n, difficulty) };
+    },
+    layout(stored) {
+      const { n, clues } = stored;
+      const outside = Object.fromEntries(SIDES.map((side) => [side, clues[side].map((v) => v ? String(v) : "")]));
+      return { ...stored, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), outside, broken: (values) => brokenClues(n, clues, values) };
+    },
+    logic: ({ n, clues }) => ({ cages: clueCages(n, clues) }),
+    rules: ({ n }) => `Fill each row and column with buildings of heights 1 to ${n}. Each number outside the grid says how many buildings you'd see looking in from there: a building hides the lower ones behind it.`,
+    details: ({ n, difficulty, givens, clues }) => {
+      const count = SIDES.reduce((sum, side) => sum + clues[side].filter(Boolean).length, 0);
+      return `${n} \xD7 ${n}, ${difficulty}, ${count} ${count === 1 ? "clue" : "clues"}${givens.some(Boolean) ? ` and ${givenCount(givens)}` : ""} given.`;
+    },
+    valid: (p) => validBasics(p, skyscrapers.sizes) && p.clues && SIDES.every((side) => Array.isArray(p.clues[side]) && p.clues[side].length === p.n && p.clues[side].every(isNumber(p.n)))
+  };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, skyscrapers };
 
   // src/squares/worker.js
   self.onmessage = ({ data: { id, variant, settings } }) => {
@@ -1840,6 +1975,100 @@ colours:
     return `<path class="cage" d="${segments.join("")}"/>`;
   }
 
+  // src/squares/skyscrapers.js
+  var SKYSCRAPERS_SIZES = [4, 5, 6, 7];
+  var SIDES = ["top", "bottom", "left", "right"];
+  function visible(heights) {
+    let seen = 0;
+    let tallest = 0;
+    for (const h of heights) {
+      if (h > tallest) {
+        seen++;
+        tallest = h;
+      }
+    }
+    return seen;
+  }
+  var orderings = /* @__PURE__ */ new Map();
+  function permutations(n) {
+    if (orderings.has(n)) return orderings.get(n);
+    const all = [];
+    const walk = (prefix, left) => {
+      if (!left.length) return all.push(prefix);
+      left.forEach((d, i) => walk([...prefix, d], [...left.slice(0, i), ...left.slice(i + 1)]));
+    };
+    walk([], Array.from({ length: n }, (_, i) => i + 1));
+    orderings.set(n, all);
+    return all;
+  }
+  function lineCells(n, side, i) {
+    const cells = Array.from({ length: n }, (_, k) => side === "top" || side === "bottom" ? k * n + i : i * n + k);
+    return side === "bottom" || side === "right" ? cells.reverse() : cells;
+  }
+  function cluesOf(n, solution) {
+    return Object.fromEntries(SIDES.map((side) => [side, Array.from({ length: n }, (_, i) => visible(lineCells(n, side, i).map((c) => solution[c])))]));
+  }
+  function clueCages(n, clues) {
+    const cages = [];
+    for (const [front, back] of [["top", "bottom"], ["left", "right"]]) {
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [clues[front][i], clues[back][i]];
+        if (!a && !b) continue;
+        const tuples = permutations(n).filter((p) => (!a || visible(p) === a) && (!b || visible(p.slice().reverse()) === b));
+        cages.push({ cells: lineCells(n, front, i), tuples, kind: "clue" });
+      }
+    }
+    return cages;
+  }
+  function brokenClues(n, clues, values) {
+    const bad = [];
+    for (const side of SIDES) {
+      for (let i = 0; i < n; i++) {
+        const cells = lineCells(n, side, i);
+        if (clues[side][i] && cells.every((c) => values[c]) && visible(cells.map((c) => values[c])) !== clues[side][i]) bad.push(...cells);
+      }
+    }
+    return bad;
+  }
+  var EASY_CLUES2 = 0.75;
+  function generateSkyscrapers(n, difficulty = "medium", { random = Math.random, time = 1500 } = {}) {
+    const groups = rowsAndColumns(n);
+    const latin = solver(n, groups);
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = latin.solve(empty, { limit: 1, random }).solution;
+      const clues = cluesOf(n, solution);
+      const givens = solution.slice();
+      const check = () => solver(n, groups, clueCages(n, clues));
+      const settled = (s) => {
+        const { count: count3, gaveUp } = s.solve(givens, { steps: 3e3 });
+        return count3 === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
+      };
+      const withClues = check();
+      for (const cell of shuffle([...empty.keys()], random)) {
+        givens[cell] = 0;
+        if (!settled(withClues)) givens[cell] = solution[cell];
+      }
+      const places = SIDES.flatMap((side) => clues[side].map((_, i) => [side, i]));
+      const keep = difficulty === "easy" ? Math.ceil(places.length * EASY_CLUES2) : 0;
+      let count2 = places.length;
+      for (const [side, i] of shuffle(places, random)) {
+        if (count2 <= keep) break;
+        const clue2 = clues[side][i];
+        clues[side][i] = 0;
+        if (settled(check())) count2--;
+        else clues[side][i] = clue2;
+      }
+      const result = { clues, givens, solution };
+      if (difficulty !== "hard" || !check().singlesSolve(givens)) return result;
+      fallback ??= result;
+    }
+    return fallback;
+  }
+
   // src/squares/variants.js
   var givenCount = (givens) => {
     const count2 = givens.filter(Boolean).length;
@@ -1979,7 +2208,27 @@ colours:
     details: ({ n, difficulty, givens }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} given.`,
     valid: (p) => validBasics(p, chain.sizes) && Array.isArray(p.chains) && p.chains.length === p.n && p.chains.every((c) => Array.isArray(c) && c.length === p.n && c.every((cell, i) => Number.isInteger(cell) && (i === 0 || touching(p.n, c[i - 1], cell)))) && new Set(p.chains.flat()).size === p.n * p.n && p.chains.flat().every((cell) => cell >= 0 && cell < p.n * p.n)
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki };
+  var skyscrapers = {
+    name: "Skyscrapers",
+    sizes: SKYSCRAPERS_SIZES,
+    size: 5,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generateSkyscrapers(n, difficulty) };
+    },
+    layout(stored2) {
+      const { n, clues } = stored2;
+      const outside = Object.fromEntries(SIDES.map((side) => [side, clues[side].map((v) => v ? String(v) : "")]));
+      return { ...stored2, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), outside, broken: (values) => brokenClues(n, clues, values) };
+    },
+    logic: ({ n, clues }) => ({ cages: clueCages(n, clues) }),
+    rules: ({ n }) => `Fill each row and column with buildings of heights 1 to ${n}. Each number outside the grid says how many buildings you'd see looking in from there: a building hides the lower ones behind it.`,
+    details: ({ n, difficulty, givens, clues }) => {
+      const count2 = SIDES.reduce((sum, side) => sum + clues[side].filter(Boolean).length, 0);
+      return `${n} \xD7 ${n}, ${difficulty}, ${count2} ${count2 === 1 ? "clue" : "clues"}${givens.some(Boolean) ? ` and ${givenCount(givens)}` : ""} given.`;
+    },
+    valid: (p) => validBasics(p, skyscrapers.sizes) && p.clues && SIDES.every((side) => Array.isArray(p.clues[side]) && p.clues[side].length === p.n && p.clues[side].every(isNumber(p.n)))
+  };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, skyscrapers };
 
   // src/squares/board.js
   var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
@@ -2010,6 +2259,12 @@ colours:
   var heightOf = (p) => p.height ?? p.n;
   var cellCount = (p) => widthOf(p) * heightOf(p);
   var symbolCount = (p) => p.symbols?.length ?? p.n;
+  var SIDES2 = ["top", "bottom", "left", "right"];
+  var outsideSlots = (width, height) => SIDES2.flatMap((side) => Array.from({ length: side === "top" || side === "bottom" ? width : height }, (_, i) => [side, i]));
+  var hasRing = (p) => Boolean(p.showOutside || p.outside && SIDES2.some((side) => p.outside[side]?.some(Boolean)));
+  var RING = 0.8;
+  var RING_MOST = 3;
+  var CLUE_SIZE = 0.45;
   var CORNER_PLACES = [[0, 0], [2, 0], [0, 2], [2, 2], [1, 0], [1, 2], [0, 1], [2, 1], [1, 1]];
   var LABEL_PLACES = [[0, 2], [2, 2], [1, 2], [0, 1], [2, 1], [1, 1], [2, 0], [1, 0], [0, 0]];
   function createBoard(root, { modesEl, padEl, onChange = () => {
@@ -2032,19 +2287,77 @@ colours:
     svg.classList.add("lines");
     const underSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     underSvg.classList.add("lines", "under");
-    root.append(underSvg, cellsEl, svg);
+    const outsideEl = document.createElement("div");
+    outsideEl.className = "outside";
+    root.append(underSvg, cellsEl, svg, outsideEl);
     let cellEls = [];
-    new ResizeObserver(() => root.style.setProperty("--cell", `${root.clientWidth / (puzzle ? widthOf(puzzle) : 9)}px`)).observe(root);
+    let slotEls = [];
+    let across = 9;
+    let depths = null;
+    let unmeasured = false;
+    new ResizeObserver(() => {
+      if (!puzzle) return;
+      if (unmeasured && root.offsetParent !== null) {
+        build();
+        render();
+        return;
+      }
+      root.style.setProperty("--cell", `${root.clientWidth / across}px`);
+      fitLabels();
+    }).observe(root);
+    function ringDepths() {
+      const depth = { top: RING, bottom: RING, left: RING, right: RING };
+      if (root.offsetParent === null) {
+        unmeasured = true;
+        return depth;
+      }
+      unmeasured = false;
+      const probe = document.createElement("span");
+      probe.className = "clue probe";
+      probe.style.fontSize = `${CLUE_SIZE * 100}px`;
+      outsideEl.append(probe);
+      for (const side of SIDES2) {
+        const horizontal = side === "top" || side === "bottom";
+        probe.style.width = horizontal ? "95px" : "";
+        probe.style.whiteSpace = horizontal ? "normal" : "nowrap";
+        for (const text of puzzle.outside?.[side] ?? []) {
+          if (!text) continue;
+          probe.textContent = text;
+          const { width, height } = probe.getBoundingClientRect();
+          const need = horizontal ? height / 100 + 0.2 : width / 100 + 0.25;
+          depth[side] = Math.min(RING_MOST, Math.max(depth[side], need));
+        }
+      }
+      probe.remove();
+      return depth;
+    }
     const symbol = (d) => escape(puzzle.symbols?.[d - 1] ?? d);
     function build() {
       const [w, h] = [widthOf(puzzle), heightOf(puzzle)];
       root.style.setProperty("--cols", w);
       root.style.setProperty("--rows", h);
-      const plain = w === h;
-      root.style.aspectRatio = plain ? "" : `${w} / ${h}`;
-      root.style.width = plain ? "" : `calc(min(100%, 560px, 100svh - 70px) * ${w / Math.max(w, h)})`;
+      depths = hasRing(puzzle) ? ringDepths() : null;
+      const ring = depths ?? { top: 0, bottom: 0, left: 0, right: 0 };
+      const [W, H] = [w + ring.left + ring.right, h + ring.top + ring.bottom];
+      across = W;
+      const place = depths ? { left: `${ring.left / W * 100}%`, top: `${ring.top / H * 100}%`, width: `${w / W * 100}%`, height: `${h / H * 100}%` } : { left: "", top: "", width: "", height: "" };
+      for (const el2 of [cellsEl, svg, underSvg]) Object.assign(el2.style, place);
+      const plain = W === H;
+      root.style.aspectRatio = plain ? "" : `${W} / ${H}`;
+      root.style.width = plain ? "" : `calc(min(100%, 560px, 100svh - 70px) * ${W / Math.max(W, H)})`;
       root.style.minWidth = plain ? "" : "0";
-      root.style.setProperty("--cell", `${root.clientWidth / w}px`);
+      root.style.setProperty("--cell", `${root.clientWidth / W}px`);
+      slotEls = !depths ? [] : outsideSlots(w, h).map(([side, i], k) => {
+        const el2 = document.createElement("div");
+        el2.className = `slot ${side}`;
+        el2.dataset.slot = w * h + k;
+        const horizontal = side === "top" || side === "bottom";
+        const [x, y] = horizontal ? [ring.left + i, side === "top" ? 0 : ring.top + h] : [side === "left" ? 0 : ring.left + w, ring.top + i];
+        const [sw, sh] = horizontal ? [1, ring[side]] : [ring[side], 1];
+        Object.assign(el2.style, { left: `${x / W * 100}%`, top: `${y / H * 100}%`, width: `${sw / W * 100}%`, height: `${sh / H * 100}%` });
+        return el2;
+      });
+      outsideEl.replaceChildren(...slotEls);
       cellsEl.replaceChildren();
       cellEls = [];
       peers = Array.from({ length: w * h }, () => /* @__PURE__ */ new Set());
@@ -2058,7 +2371,7 @@ colours:
         cellsEl.append(el2);
         cellEls.push(el2);
       }
-      selected = new Set([...selected].filter((c) => c < w * h));
+      selected = new Set([...selected].filter((c) => c < w * h + slotEls.length));
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
       underSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
       underSvg.innerHTML = puzzle.under || "";
@@ -2124,6 +2437,14 @@ colours:
         if (centre.length) html += `<span class="centre" data-count="${Math.min(centre.length, 9)}">${centre.map((d) => `<span${mark(d)}>${symbol(d)}</span>`).join("")}</span>`;
         el2.innerHTML = html;
       }
+      const editing = Boolean(editor2?.outside?.());
+      slotEls.forEach((el2, k) => {
+        const [side, i] = outsideSlots(widthOf(puzzle), heightOf(puzzle))[k];
+        const text = puzzle.outside?.[side]?.[i] ?? "";
+        el2.innerHTML = text ? `<span class="clue">${escape(text)}</span>` : "";
+        el2.classList.toggle("selected", selected.has(Number(el2.dataset.slot)));
+        el2.classList.toggle("open", editing);
+      });
       fitLabels();
       for (const button2 of modesEl.querySelectorAll("button")) button2.ariaPressed = String(button2.dataset.mode === mode);
       padEl.classList.toggle("colours", mode === "colour");
@@ -2133,14 +2454,22 @@ colours:
     let clipped = [];
     function fitLabels() {
       clipped = [];
-      const room = cellsEl.clientWidth / widthOf(puzzle) * 0.92;
-      if (!room) return;
-      for (const el2 of cellsEl.querySelectorAll(".label")) {
-        const wide = el2.scrollWidth;
-        if (wide <= room) continue;
-        const scale = Math.max(2 / 3, room / wide);
-        el2.style.fontSize = `calc(var(--cell) * ${(0.2 * scale).toFixed(4)})`;
-        if (wide * scale > room + 0.5) clipped.push(Number(el2.parentElement.dataset.cell));
+      const cell = cellsEl.clientWidth / widthOf(puzzle);
+      if (!cell) return;
+      const fit = (el2, room, size, place, tall = Infinity, least = 2 / 3) => {
+        el2.style.fontSize = "";
+        const [wide, high] = [el2.scrollWidth, el2.scrollHeight];
+        if (wide <= room + 1.5 && high <= tall + 1.5) return;
+        const scale = Math.max(least, Math.min(room / wide, tall / high));
+        el2.style.fontSize = `calc(var(--cell) * ${(size * scale).toFixed(4)})`;
+        if (el2.scrollWidth > room + 1.5 || el2.scrollHeight > tall + 1.5) clipped.push(place);
+      };
+      for (const el2 of cellsEl.querySelectorAll(".label")) fit(el2, cell * 0.92, 0.2, Number(el2.parentElement.dataset.cell));
+      for (const el2 of outsideEl.querySelectorAll(".clue:not(.probe)")) {
+        const slot = el2.parentElement;
+        const across2 = slot.matches(".top, .bottom");
+        const [room, tall] = across2 ? [cell * 0.95, slot.clientHeight - cell * 0.08] : [slot.clientWidth - cell * 0.1, cell];
+        fit(el2, room, CLUE_SIZE, Number(slot.dataset.slot), tall, 1 / 2);
       }
     }
     function colourFill(colours, palette = COLOURS) {
@@ -2198,7 +2527,7 @@ colours:
       if (!puzzle) return;
       if (kind !== "colour" && d > symbolCount(puzzle)) return;
       if (kind === "colour" && d > COLOURS.length) return;
-      let cells = [...selected];
+      let cells = [...selected].filter((c) => c < cellCount(puzzle));
       if (kind !== "colour") cells = cells.filter((c) => !puzzle.givens[c]);
       if (kind === "corner" || kind === "centre") cells = cells.filter((c) => !entries.values[c]);
       if (!cells.length) return;
@@ -2216,7 +2545,7 @@ colours:
       });
     }
     function clearSelected() {
-      const cells = [...selected];
+      const cells = [...selected].filter((c) => c < cellCount(puzzle));
       const free = cells.filter((c) => !puzzle.givens[c]);
       change((e) => {
         if (mode === "colour") for (const c of cells) e.colours[c] = [];
@@ -2258,20 +2587,28 @@ colours:
       const x = (e.clientX - rect.left) / rect.width * w;
       const y = (e.clientY - rect.top) / rect.height * h;
       const [c, r] = [Math.floor(x), Math.floor(y)];
-      return { cell: c >= 0 && r >= 0 && c < w && r < h ? r * w + c : -1, x: x - c, y: y - r };
+      if (c >= 0 && r >= 0 && c < w && r < h) return { cell: r * w + c, x: x - c, y: y - r };
+      let cell = -1;
+      if (slotEls.length && editor2?.outside?.()) {
+        const inside = (v, n) => v >= 0 && v < n;
+        const [top, bottom, left, right] = [y < 0 && y >= -depths.top && inside(c, w), y >= h && y < h + depths.bottom && inside(c, w), x < 0 && x >= -depths.left && inside(r, h), x >= w && x < w + depths.right && inside(r, h)];
+        const k = top ? c : bottom ? w + c : left ? 2 * w + r : right ? 2 * w + h + r : -1;
+        if (k >= 0) cell = w * h + k;
+      }
+      return { cell, x: 0, y: 0 };
     };
     const cellAt2 = (e) => pointAt(e).cell;
     const NEAR = 0.2;
     function edgeAt(e) {
       const { cell, x, y } = pointAt(e);
-      if (cell < 0) return null;
+      if (cell < 0 || cell >= cellCount(puzzle)) return null;
       const w = widthOf(puzzle);
       const [r, c] = [Math.floor(cell / w), cell % w];
       const sides2 = [[x, c > 0 && cell - 1], [1 - x, c < w - 1 && cell + 1], [y, r > 0 && cell - w], [1 - y, r < heightOf(puzzle) - 1 && cell + w]];
       const [distance, other] = sides2.reduce((best, side) => side[0] < best[0] ? side : best);
       return distance < NEAR && other !== false ? [Math.min(cell, other), Math.max(cell, other)] : null;
     }
-    cellsEl.addEventListener("pointerdown", (e) => {
+    root.addEventListener("pointerdown", (e) => {
       if (!puzzle || e.button > 0) return;
       const cell = cellAt2(e);
       if (cell < 0) return;
@@ -2283,11 +2620,11 @@ colours:
         editor2.edge(...edge);
         return;
       }
-      if (editor2?.paint?.(cell, true)) {
+      if (cell < cellCount(puzzle) && editor2?.paint?.(cell, true)) {
         selected = /* @__PURE__ */ new Set([cell]);
         cursor = cell;
         dragging = { paint: true, last: cell };
-        cellsEl.setPointerCapture(e.pointerId);
+        root.setPointerCapture(e.pointerId);
         render();
         return;
       }
@@ -2298,16 +2635,16 @@ colours:
       else selected.delete(cell);
       cursor = cell;
       dragging = { add, last: cell };
-      cellsEl.setPointerCapture(e.pointerId);
+      root.setPointerCapture(e.pointerId);
       render();
     });
-    cellsEl.addEventListener("pointermove", (e) => {
+    root.addEventListener("pointermove", (e) => {
       if (!dragging) return;
       const cell = cellAt2(e);
       if (cell < 0 || cell === dragging.last) return;
       dragging.last = cell;
       if (dragging.paint) {
-        editor2?.paint?.(cell, false);
+        if (cell < cellCount(puzzle)) editor2?.paint?.(cell, false);
         return;
       }
       if (dragging.add) selected.add(cell);
@@ -2316,8 +2653,8 @@ colours:
       render();
     });
     const stop = () => dragging = null;
-    cellsEl.addEventListener("pointerup", stop);
-    cellsEl.addEventListener("pointercancel", stop);
+    root.addEventListener("pointerup", stop);
+    root.addEventListener("pointercancel", stop);
     cellsEl.addEventListener("dblclick", (e) => {
       if (!puzzle) return;
       const cell = cellAt2(e);
@@ -2328,7 +2665,8 @@ colours:
     });
     function move(dx, dy, extend) {
       const [w, h] = [widthOf(puzzle), heightOf(puzzle)];
-      if (cursor < 0) cursor = selected.size ? [...selected].at(-1) : 0;
+      const cells = [...selected].filter((c) => c < w * h);
+      if (cursor < 0 || cursor >= w * h) cursor = cells.length ? cells.at(-1) : 0;
       else cursor = (Math.floor(cursor / w) + dy + h) % h * w + (cursor % w + dx + w) % w;
       if (!extend) selected = /* @__PURE__ */ new Set();
       selected.add(cursor);
@@ -2455,6 +2793,8 @@ colours:
         redoStack = [];
         selected = /* @__PURE__ */ new Set();
         cellsEl.replaceChildren();
+        outsideEl.replaceChildren();
+        slotEls = [];
         svg.innerHTML = underSvg.innerHTML = "";
         onChange();
       },
@@ -2537,14 +2877,14 @@ colours:
     for (let cell2 = 0; cell2 < cells; cell2++) {
       if (empty(cell2) && single(basic[cell2])) return { rule: "single", cell: cell2, value: digitOf2(basic[cell2]), area: [] };
     }
-    for (const { cells: inCage, tuples } of cages) {
+    for (const { cells: inCage, tuples, kind } of cages) {
       if (!inCage.some(empty)) continue;
       const masks = inCage.map(() => 0);
       for (const t of tuples) {
         if (t.every((d, i2) => basic[inCage[i2]] & 1 << d - 1)) t.forEach((d, i2) => masks[i2] |= 1 << d - 1);
       }
       const i = inCage.findIndex((c, i2) => empty(c) && single(masks[i2]));
-      if (i >= 0) return { rule: "cage", cell: inCage[i], value: digitOf2(masks[i]), area: inCage };
+      if (i >= 0) return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf2(masks[i]), area: inCage };
     }
     for (let cell2 = 0; cell2 < cells; cell2++) {
       if (!empty(cell2)) continue;
@@ -2575,6 +2915,7 @@ colours:
   // src/squares/custom.js
   var MAX_SIZE = 16;
   var COLOUR_COUNT = 9;
+  var noOutside = (width, height) => ({ top: new Array(width).fill(""), bottom: new Array(width).fill(""), left: new Array(height).fill(""), right: new Array(height).fill("") });
   function blankPuzzle(width = 6, height = width) {
     const cells = width * height;
     return {
@@ -2589,11 +2930,20 @@ colours:
       lines: [],
       edges: [],
       labels: {},
+      outside: noOutside(width, height),
       colours: Array.from({ length: cells }, () => []),
       cages: [],
       extra: []
     };
   }
+  function outsideOf(puzzle) {
+    const outside = noOutside(puzzle.width, puzzle.height);
+    for (const side of OUTSIDE_SIDES) outside[side] = outside[side].map((_, i) => puzzle.outside?.[side]?.[i] ?? "");
+    return outside;
+  }
+  var OUTSIDE_SIDES = ["top", "bottom", "left", "right"];
+  var hasOutside = (puzzle) => OUTSIDE_SIDES.some((side) => puzzle.outside?.[side]?.some(Boolean));
+  var outsideName = (side, i) => `${side} ${side === "top" || side === "bottom" ? "c" : "r"}${i + 1}`;
   var cellName = (width, cell) => `r${Math.floor(cell / width) + 1}c${cell % width + 1}`;
   function cellAt(width, height, name) {
     const match = /^r(\d+)c(\d+)$/i.exec(name);
@@ -2692,6 +3042,8 @@ colours:
     list("lines", inside.map(([a, b]) => `${cellName(width, a)} ${cellName(width, b)}`));
     list("edges", puzzle.edges.map(({ a, b, text }) => `${cellName(width, a)} ${cellName(width, b)} ${text}`));
     list("labels", Object.entries(puzzle.labels).filter(([, text]) => text).sort(([a], [b]) => a - b).map(([cell, text]) => `${cellName(width, Number(cell))} ${text}`));
+    const outside = outsideOf(puzzle);
+    list("outside", OUTSIDE_SIDES.flatMap((side) => outside[side].map((text, i) => text ? `${outsideName(side, i)} ${text}` : "").filter(Boolean)));
     grid("colours", puzzle.colours.map((c) => c.length ? c.join("") : "."));
     const cage = new Array(width * height).fill(-1);
     puzzle.cages.forEach((cells, i) => cells.forEach((c) => cage[c] = i));
@@ -2700,7 +3052,7 @@ colours:
     return `${out.join("\n")}
 `;
   }
-  var KNOWN = /* @__PURE__ */ new Set(["title", "author", "rules", "size", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "colours", "cages"]);
+  var KNOWN = /* @__PURE__ */ new Set(["title", "author", "rules", "size", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "outside", "colours", "cages"]);
   function parsePuzzle(text) {
     const errors = [];
     const lines = text.replace(/\r/g, "").split("\n");
@@ -2800,6 +3152,16 @@ colours:
           if (cell === null || !rest.length) errors.push(`Line ${at}: expected a cell and its label, like \u201Cr1c1 12+\u201D`);
           else puzzle.labels[cell] = rest.join(" ");
         }
+      } else if (key === "outside") {
+        for (const [at, row] of section.rows) {
+          const match2 = /^(top|bottom|left|right)\s+([rc])(\d+)\s+(.+)$/i.exec(row.trim());
+          const side = match2?.[1].toLowerCase();
+          const across = side === "top" || side === "bottom";
+          const i = Number(match2?.[3]) - 1;
+          if (!match2 || match2[2].toLowerCase() !== (across ? "c" : "r") || i < 0 || i >= (across ? width : height)) {
+            errors.push(`Line ${at}: expected a side, a column or row and the text, like \u201Ctop c2 3\u201D or \u201Cleft r1 3\u201D`);
+          } else puzzle.outside[side][i] = match2[4].trim();
+        }
       } else if (key === "colours") {
         puzzle.colours = gridOf(section).map((t, c) => {
           if (t === ".") return [];
@@ -2862,6 +3224,8 @@ colours:
     puzzle.given.forEach((g, cell) => at(cell) >= 0 && (resized.given[at(cell)] = g));
     puzzle.colours.forEach((c, cell) => at(cell) >= 0 && (resized.colours[at(cell)] = c.slice()));
     for (const [cell, text] of Object.entries(puzzle.labels)) if (at(Number(cell)) >= 0) resized.labels[at(Number(cell))] = text;
+    const outside = outsideOf(puzzle);
+    for (const side of OUTSIDE_SIDES) resized.outside[side] = resized.outside[side].map((_, i) => outside[side][i] ?? "");
     const pair = (a, b) => at(a) >= 0 && at(b) >= 0 ? [Math.min(at(a), at(b)), Math.max(at(a), at(b))] : null;
     resized.lines = puzzle.lines.map(([a, b]) => pair(a, b)).filter(Boolean);
     resized.edges = puzzle.edges.map(({ a, b, text }) => pair(a, b) && { a: pair(a, b)[0], b: pair(a, b)[1], text }).filter(Boolean);
@@ -2869,7 +3233,7 @@ colours:
     return resized;
   }
   var escapeText = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  function layoutCustom(puzzle, { editing = false, anySymbols = usesOtherSymbols(puzzle) } = {}) {
+  function layoutCustom(puzzle, { editing = false, anySymbols = usesOtherSymbols(puzzle), showOutside = false } = {}) {
     const { width, height } = puzzle;
     const symbols = editing && !anySymbols ? [..."123456789"] : symbolsOf(puzzle, anySymbols);
     const solution = puzzle.solution.map((s) => symbols.indexOf(s) + 1);
@@ -2895,6 +3259,8 @@ colours:
       regions: new Array(width * height).fill(0),
       lines: puzzle.lines,
       labels: puzzle.labels,
+      outside: outsideOf(puzzle),
+      showOutside,
       fills: puzzle.colours,
       marks: marks.join("")
     };
@@ -3039,14 +3405,14 @@ colours:
   var TOOLS = [
     ["solution", "Solution", "Type the solution into the selected cells"],
     ["given", "Given", "Choose the cells shown at the start"],
-    ["label", "Label", "Put text in the top left corner of a cell, such as a cage's total"],
+    ["label", "Label", "Put text in the top left corner of a cell, such as a cage's total, or outside the grid"],
     ["colour", "Colour", "Colour cells"],
     ["lines", "Lines", "Draw thick lines between cells"],
     ["edges", "Edges", "Put text on the edges between cells, such as < or >"],
     ["cages", "Cages", "Draw dashed cages round cells"]
   ];
   var CLEARS = { solution: "solution", given: "givens", label: "labels", colour: "colours", lines: "lines", edges: "edges", cages: "cages" };
-  var SIDES = [["\u2191", "top", 0, -1], ["\u2192", "right", 1, 0], ["\u2193", "bottom", 0, 1], ["\u2190", "left", -1, 0]];
+  var SIDES3 = [["\u2191", "top", 0, -1], ["\u2192", "right", 1, 0], ["\u2193", "bottom", 0, 1], ["\u2190", "left", -1, 0]];
   function createEditor(board2, { onPlay }) {
     let draft = loadDraft();
     let tool = "solution";
@@ -3093,7 +3459,8 @@ colours:
     function replace(next, { keep = true } = {}) {
       const old = draft.puzzle.width;
       const { width, height } = next.puzzle;
-      const kept = !keep ? [] : board2.selected.map((c) => [Math.floor(c / old), c % old]).filter(([r, c]) => r < height && c < width);
+      const oldCells = old * draft.puzzle.height;
+      const kept = !keep ? [] : board2.selected.filter((c) => c < oldCells).map((c) => [Math.floor(c / old), c % old]).filter(([r, c]) => r < height && c < width);
       draft = next;
       board2.select([]);
       changed(true);
@@ -3114,7 +3481,7 @@ colours:
     }
     function draw() {
       const { puzzle, anySymbols } = draft;
-      const layout = layoutCustom(puzzle, { editing: true, anySymbols });
+      const layout = layoutCustom(puzzle, { editing: true, anySymbols, showOutside: ringShown() });
       const entries = emptyEntries(puzzle.width * puzzle.height);
       entries.values = layout.solution.map((v, c) => puzzle.given[c] ? 0 : v);
       board2.refresh(layout, entries);
@@ -3163,9 +3530,14 @@ colours:
         if (tool !== "lines") return false;
         edit((p) => toggleLine(p, a, b));
         return true;
-      }
+      },
+      // (the places outside the grid can be selected with the label tool)
+      outside: () => tool === "label" && ringShown()
     };
-    const cells = () => board2.selected;
+    const ringShown = () => Boolean(draft.outside) || hasOutside(draft.puzzle);
+    const cellTotal = () => draft.puzzle.width * draft.puzzle.height;
+    const cells = () => board2.selected.filter((c) => c < cellTotal());
+    const slots = () => board2.selected.filter((c) => c >= cellTotal()).map((c) => outsideSlots(draft.puzzle.width, draft.puzzle.height)[c - cellTotal()]);
     function setSolution(symbol) {
       edit((p) => {
         for (const c of cells()) {
@@ -3201,7 +3573,7 @@ colours:
     function outline() {
       edit((p) => {
         const chosen = new Set(cells());
-        const pairs = [...chosen].flatMap((c) => SIDES.map(([, , dx, dy]) => [c, beside(p, c, dx, dy)])).filter(([, b]) => b >= 0 && !chosen.has(b));
+        const pairs = [...chosen].flatMap((c) => SIDES3.map(([, , dx, dy]) => [c, beside(p, c, dx, dy)])).filter(([, b]) => b >= 0 && !chosen.has(b));
         const have = new Set(p.lines.map(([a, b]) => key(a, b)));
         const on = !pairs.every(([a, b]) => have.has(key(a, b)));
         for (const [a, b] of pairs) if (have.has(key(a, b)) !== on) toggleLine(p, a, b);
@@ -3235,17 +3607,23 @@ colours:
         if (!existing) p.cages.push(chosen.slice().sort((a, b) => a - b));
       });
     }
+    const labelsShown = () => [...cells().map((c) => draft.puzzle.labels[c] ?? ""), ...slots().map(([side2, i]) => outsideOf(draft.puzzle)[side2][i])];
     function typeLabel(f, merge = "label") {
-      const chosen = cells();
-      if (!chosen.length) return;
+      const [chosen, places] = [cells(), slots()];
+      if (!chosen.length && !places.length) return;
       edit((p) => {
         for (const c of chosen) {
           const text = f(p.labels[c] ?? "");
           if (text.trim()) p.labels[c] = text;
           else delete p.labels[c];
         }
+        if (places.length) p.outside = outsideOf(p);
+        for (const [side2, i] of places) {
+          const text = f(p.outside[side2][i]);
+          p.outside[side2][i] = text.trim() ? text : "";
+        }
       }, merge);
-      const shared = new Set(chosen.map((c) => draft.puzzle.labels[c] ?? ""));
+      const shared = new Set(labelsShown());
       if ($2("label-text") && document.activeElement?.id !== "label-text") $2("label-text").value = shared.size === 1 ? [...shared][0] : "";
     }
     function clear(all = false) {
@@ -3254,8 +3632,11 @@ colours:
         const touches = (a, b) => chosen.has(a) || chosen.has(b);
         if (tool === "solution") for (const c of chosen) [p.solution[c], p.given[c]] = ["", false];
         else if (tool === "given") for (const c of chosen) p.given[c] = false;
-        else if (tool === "label") for (const c of chosen) delete p.labels[c];
-        else if (tool === "colour") for (const c of chosen) p.colours[c] = [];
+        else if (tool === "label") {
+          for (const c of chosen) delete p.labels[c];
+          p.outside = outsideOf(p);
+          for (const [side2, i] of all ? outsideSlots(p.width, p.height) : slots()) p.outside[side2][i] = "";
+        } else if (tool === "colour") for (const c of chosen) p.colours[c] = [];
         else if (tool === "lines") p.lines = p.lines.filter(([a, b]) => !touches(a, b));
         else if (tool === "edges") p.edges = p.edges.filter(({ a, b }) => !touches(a, b));
         else if (tool === "cages") p.cages = p.cages.map((cage) => cage.filter((c) => !chosen.has(c))).filter((cage) => cage.length);
@@ -3264,7 +3645,7 @@ colours:
     function showPanel() {
       const panel2 = $2("editor-panel");
       const { puzzle } = draft;
-      const sideButtons = () => el("div", { className: "sides" }, ...SIDES.map(([arrow, name, dx, dy]) => button(arrow, `The ${name} side of the selected cells`, () => side(dx, dy))));
+      const sideButtons = () => el("div", { className: "sides" }, ...SIDES3.map(([arrow, name, dx, dy]) => button(arrow, `The ${name} side of the selected cells`, () => side(dx, dy))));
       const parts = {
         solution: () => {
           const symbols = draft.anySymbols ? symbolsOf(puzzle, true) : [..."123456789"];
@@ -3298,7 +3679,7 @@ colours:
           el("p", { className: "editor-note" }, "Click or tap a cell to show its solution at the start (or not), or drag across several. Given cells are in black; the rest are faded.")
         ],
         label: () => {
-          const shared = new Set(cells().map((c) => puzzle.labels[c] ?? ""));
+          const shared = new Set(labelsShown());
           const input = el("input", { type: "text", id: "label-text", placeholder: "e.g. 12+", value: shared.size === 1 ? [...shared][0] : "" });
           const set = () => {
             typeLabel(() => input.value, null);
@@ -3307,7 +3688,23 @@ colours:
           input.addEventListener("keydown", (e) => e.key === "Enter" && set());
           return [
             el("div", { className: "row" }, el("label", {}, "Label ", input), button("Set", "Replace the selected cells' labels with this (Enter); with nothing here, clear them", set)),
-            el("p", { className: "editor-note" }, "Select cells and type to add to their labels (the text in the top left corner, such as a cage's total), or put a label in the box and click Set to replace them.")
+            el("p", { className: "editor-note" }, "Select cells and type to add to their labels (the text in the top left corner, such as a cage's total), or put a label in the box and click Set to replace them."),
+            el(
+              "label",
+              { className: "row", title: "Show places for clues outside the grid, by each row and column: select them and type, as with labels" },
+              el("input", { type: "checkbox", id: "outside-shown", checked: ringShown(), onchange: (e) => {
+                if (!e.target.checked && hasOutside(puzzle)) {
+                  e.target.checked = true;
+                  $2("editor-status").textContent = "There are clues outside the grid: clear them first (Clear labels clears them too).";
+                  return;
+                }
+                draft.outside = e.target.checked;
+                if (!draft.outside) board2.select(cells());
+                saveDraft();
+                draw();
+              } }),
+              " Clues outside the grid"
+            )
           ];
         },
         colour: () => [el("div", { className: "editor-pad colours" }, ...PALE_COLOURS.map((colour, i) => button(String(i + 1), `Colour ${i + 1} (${i + 1})`, () => toggleColour(i + 1), { style: `background: ${colour}` })))],
@@ -3344,6 +3741,7 @@ colours:
     }
     $2("editor-tools").replaceChildren(...TOOLS.map(([name, label, title]) => button(label, title, () => {
       tool = name;
+      board2.select(tool === "label" ? board2.selected : cells());
       showPanel();
     }, { dataset: { tool: name } })));
     $2("editor-undo").onclick = undo;
@@ -3354,7 +3752,8 @@ colours:
       const { missing, repeats } = checkPuzzle(draft.puzzle);
       const total = draft.puzzle.width * draft.puzzle.height;
       const parts = [missing ? `Solution: ${(total - missing).toLocaleString()} of ${total.toLocaleString()} cells` : "Solution complete"];
-      const clipped = board2.clippedLabels.map((c) => cellName(draft.puzzle.width, c));
+      const { width, height } = draft.puzzle;
+      const clipped = board2.clippedLabels.map((c) => c < width * height ? cellName(width, c) : outsideName(...outsideSlots(width, height)[c - width * height]));
       if (clipped.length) parts.push(`the label${clipped.length > 1 ? "s" : ""} in ${clipped.join(", ")} ${clipped.length > 1 ? "are" : "is"} too long to show in full`);
       if (repeats.length) parts.push(repeats.slice(0, 3).join(", ") + (repeats.length > 3 ? `, and ${repeats.length - 3} more` : ""));
       $2("editor-status").textContent = parts.join(" \xB7 ");
@@ -3412,7 +3811,7 @@ colours:
       $2("custom-update").disabled = !entry;
       const changed2 = Boolean(entry) && !sameAs(entry);
       const p = draft.puzzle;
-      const blank = !p.solution.some(Boolean) && !p.colours.some((c) => c.length) && !Object.keys(p.labels).length && !p.lines.length && !p.edges.length && !p.cages.length && !(p.symbols ?? []).length && !(p.title + p.author + p.rules).trim();
+      const blank = !p.solution.some(Boolean) && !p.colours.some((c) => c.length) && !Object.keys(p.labels).length && !hasOutside(p) && !p.lines.length && !p.edges.length && !p.cages.length && !(p.symbols ?? []).length && !(p.title + p.author + p.rules).trim();
       const unsaved = !entry && !blank;
       $2("custom-update").classList.toggle("unsaved", changed2);
       $2("custom-save").classList.toggle("unsaved", unsaved);
@@ -3727,7 +4126,7 @@ ${puzzle.author.trim()}`;
   });
   var customState = null;
   var stored = (puzzle) => {
-    const { groups, groupNames: groupNames2, regions, labels, broken, marks, under, round, shaded, ...rest } = puzzle;
+    const { groups, groupNames: groupNames2, regions, labels, broken, marks, under, round, shaded, outside, ...rest } = puzzle;
     return rest;
   };
   function update() {
@@ -3896,8 +4295,9 @@ ${puzzle.author.trim()}`;
     messageEl.textContent = checked;
   });
   $3("delete").addEventListener("click", () => board.clear());
-  function hintText({ rule, value, group }, puzzle) {
+  function hintText({ rule, value, group, area }, puzzle) {
     const n = puzzle.n;
+    const line = area.length > 1 && Math.floor(area[0] / n) === Math.floor(area[1] / n) ? "row" : "column";
     const name = group === void 0 ? "" : puzzle.groupNames[group];
     const kinds = [...new Set(puzzle.groupNames)];
     const groups = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0];
@@ -3905,6 +4305,7 @@ ${puzzle.author.trim()}`;
       place: [`Look at this ${name}: one of the numbers it still needs can only go in the selected cell.`, `${value} can only go here in this ${name}.`],
       single: [`Look at the selected cell: only one number isn't already in its ${groups}.`, `${value} is the only number not already in its ${groups}.`],
       cage: ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
+      clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
       signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
       steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
       none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`]

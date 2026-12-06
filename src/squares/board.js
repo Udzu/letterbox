@@ -12,8 +12,12 @@
 // (symbols, the text for each number from 1); give thick lines of its own (lines, pairs of neighbouring cells
 // [a, b]) and fixed colours for cells (fills, like the colours entered, which show over them).
 //
+// A puzzle may also give clues outside the grid (outside: { top, bottom, left, right }, text for each column or
+// row, "" for none), drawn in a ring round it; the ring is also shown, empty, with showOutside.
+//
 // For a puzzle being designed, an editor ({ key(event), edge(a, b) }, see setEditor) takes the keys the board
-// doesn't use for moving round, and clicks near the edges between cells (if it has edge).
+// doesn't use for moving round, and clicks near the edges between cells (if it has edge). If its outside() is
+// true, the places in the ring can be selected too: they're numbered on from the cells (see outsideSlots).
 //
 // What the player has entered (the "entries") is { values, corner, centre, colours }: a number for each cell (0 for
 // none), and for each cell a sorted array of corner marks, of centre marks, and of colours (1 to COLOURS.length);
@@ -55,6 +59,18 @@ const heightOf = (p) => p.height ?? p.n;
 const cellCount = (p) => widthOf(p) * heightOf(p);
 const symbolCount = (p) => p.symbols?.length ?? p.n;
 
+// The places for clues outside a width × height grid, as [side, index] (a column for top and bottom, a row for left
+// and right), in the order they're numbered after the cells: the top, the bottom, the left and the right.
+export const SIDES = ["top", "bottom", "left", "right"];
+export const outsideSlots = (width, height) => SIDES.flatMap((side) => Array.from({ length: side === "top" || side === "bottom" ? width : height }, (_, i) => [side, i]));
+// whether a puzzle shows the ring of clues outside its grid
+const hasRing = (p) => Boolean(p.showOutside || (p.outside && SIDES.some((side) => p.outside[side]?.some(Boolean))));
+// the ring's depth on each side, in cells: enough for its longest clue (wrapped at spaces across a column, on one
+// line beside a row), from RING up to RING_MOST
+const RING = 0.8;
+const RING_MOST = 3;
+const CLUE_SIZE = 0.45; // (the clues' font size, in cells)
+
 // Corner marks fill the corners first, then the middles of the edges, then the centre (as positions in a 3 × 3 grid).
 const CORNER_PLACES = [[0, 0], [2, 0], [0, 2], [2, 2], [1, 0], [1, 2], [0, 1], [2, 1], [1, 1]];
 // in a puzzle with labels: the same, but from the bottom left (so the first two marks are side by side), keeping
@@ -83,10 +99,54 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   svg.classList.add("lines");
   const underSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   underSvg.classList.add("lines", "under");
-  root.append(underSvg, cellsEl, svg);
+  const outsideEl = document.createElement("div");
+  outsideEl.className = "outside";
+  root.append(underSvg, cellsEl, svg, outsideEl);
   let cellEls = [];
+  let slotEls = []; // the places in the ring of clues outside the grid (if it's shown)
+  let across = 9; // the board's width, in cells (with the ring, if it's shown)
+  let depths = null; // the ring's depth on each side, in cells (null with no ring)
+  let unmeasured = false; // whether the ring was sized while the board wasn't shown (so its clues couldn't be measured)
 
-  new ResizeObserver(() => root.style.setProperty("--cell", `${root.clientWidth / (puzzle ? widthOf(puzzle) : 9)}px`)).observe(root);
+  new ResizeObserver(() => {
+    if (!puzzle) return;
+    if (unmeasured && root.offsetParent !== null) {
+      build();
+      render();
+      return;
+    }
+    root.style.setProperty("--cell", `${root.clientWidth / across}px`);
+    fitLabels();
+  }).observe(root);
+
+  // The ring's depth on each side, in cells, for the puzzle's clues outside the grid.
+  function ringDepths() {
+    const depth = { top: RING, bottom: RING, left: RING, right: RING };
+    if (root.offsetParent === null) {
+      unmeasured = true;
+      return depth;
+    }
+    unmeasured = false;
+    // (measured at a cell of 100px)
+    const probe = document.createElement("span");
+    probe.className = "clue probe";
+    probe.style.fontSize = `${CLUE_SIZE * 100}px`;
+    outsideEl.append(probe);
+    for (const side of SIDES) {
+      const horizontal = side === "top" || side === "bottom";
+      probe.style.width = horizontal ? "95px" : "";
+      probe.style.whiteSpace = horizontal ? "normal" : "nowrap";
+      for (const text of puzzle.outside?.[side] ?? []) {
+        if (!text) continue;
+        probe.textContent = text;
+        const { width, height } = probe.getBoundingClientRect();
+        const need = horizontal ? height / 100 + 0.2 : width / 100 + 0.25;
+        depth[side] = Math.min(RING_MOST, Math.max(depth[side], need));
+      }
+    }
+    probe.remove();
+    return depth;
+  }
 
   // a number as shown: its symbol
   const symbol = (d) => escape(puzzle.symbols?.[d - 1] ?? d);
@@ -97,12 +157,31 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     const [w, h] = [widthOf(puzzle), heightOf(puzzle)];
     root.style.setProperty("--cols", w);
     root.style.setProperty("--rows", h);
+    // (with clues outside the grid, a ring round it holds them)
+    depths = hasRing(puzzle) ? ringDepths() : null;
+    const ring = depths ?? { top: 0, bottom: 0, left: 0, right: 0 };
+    const [W, H] = [w + ring.left + ring.right, h + ring.top + ring.bottom];
+    across = W;
+    // (the grid inside the ring: its place and size as shares of the board's)
+    const place = depths ? { left: `${(ring.left / W) * 100}%`, top: `${(ring.top / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` } : { left: "", top: "", width: "", height: "" };
+    for (const el of [cellsEl, svg, underSvg]) Object.assign(el.style, place);
     // (a board that isn't square fits in the same square space as the others)
-    const plain = w === h;
-    root.style.aspectRatio = plain ? "" : `${w} / ${h}`;
-    root.style.width = plain ? "" : `calc(min(100%, 560px, 100svh - 70px) * ${w / Math.max(w, h)})`;
+    const plain = W === H;
+    root.style.aspectRatio = plain ? "" : `${W} / ${H}`;
+    root.style.width = plain ? "" : `calc(min(100%, 560px, 100svh - 70px) * ${W / Math.max(W, H)})`;
     root.style.minWidth = plain ? "" : "0";
-    root.style.setProperty("--cell", `${root.clientWidth / w}px`);
+    root.style.setProperty("--cell", `${root.clientWidth / W}px`);
+    slotEls = !depths ? [] : outsideSlots(w, h).map(([side, i], k) => {
+      const el = document.createElement("div");
+      el.className = `slot ${side}`;
+      el.dataset.slot = w * h + k;
+      const horizontal = side === "top" || side === "bottom";
+      const [x, y] = horizontal ? [ring.left + i, side === "top" ? 0 : ring.top + h] : [side === "left" ? 0 : ring.left + w, ring.top + i];
+      const [sw, sh] = horizontal ? [1, ring[side]] : [ring[side], 1];
+      Object.assign(el.style, { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(sw / W) * 100}%`, height: `${(sh / H) * 100}%` });
+      return el;
+    });
+    outsideEl.replaceChildren(...slotEls);
     cellsEl.replaceChildren();
     cellEls = [];
     peers = Array.from({ length: w * h }, () => new Set());
@@ -116,7 +195,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       cellsEl.append(el);
       cellEls.push(el);
     }
-    selected = new Set([...selected].filter((c) => c < w * h));
+    selected = new Set([...selected].filter((c) => c < w * h + slotEls.length));
     // thin lines between all cells, thick ones between regions (and any others given) and round the edge
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     underSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
@@ -189,6 +268,14 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       if (centre.length) html += `<span class="centre" data-count="${Math.min(centre.length, 9)}">${centre.map((d) => `<span${mark(d)}>${symbol(d)}</span>`).join("")}</span>`;
       el.innerHTML = html;
     }
+    const editing = Boolean(editor?.outside?.());
+    slotEls.forEach((el, k) => {
+      const [side, i] = outsideSlots(widthOf(puzzle), heightOf(puzzle))[k];
+      const text = puzzle.outside?.[side]?.[i] ?? "";
+      el.innerHTML = text ? `<span class="clue">${escape(text)}</span>` : "";
+      el.classList.toggle("selected", selected.has(Number(el.dataset.slot)));
+      el.classList.toggle("open", editing);
+    });
     fitLabels();
     for (const button of modesEl.querySelectorAll("button")) button.ariaPressed = String(button.dataset.mode === mode);
     padEl.classList.toggle("colours", mode === "colour");
@@ -196,19 +283,30 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     editor?.selectionShown?.();
   }
 
-  // Labels too long for their cell's width shrink to fit, down to two thirds of their size, past which they're cut
-  // off (and listed in clipped).
+  // Labels (and clues outside the grid) too long for their place shrink to fit, down to two thirds of their size
+  // (clues, a half), past which they're cut off (and listed in clipped, by cell or place).
   let clipped = [];
   function fitLabels() {
     clipped = [];
-    const room = cellsEl.clientWidth / widthOf(puzzle) * 0.92;
-    if (!room) return; // (while the board isn't shown)
-    for (const el of cellsEl.querySelectorAll(".label")) {
-      const wide = el.scrollWidth;
-      if (wide <= room) continue;
-      const scale = Math.max(2 / 3, room / wide);
-      el.style.fontSize = `calc(var(--cell) * ${(0.2 * scale).toFixed(4)})`;
-      if (wide * scale > room + 0.5) clipped.push(Number(el.parentElement.dataset.cell));
+    const cell = cellsEl.clientWidth / widthOf(puzzle);
+    if (!cell) return; // (while the board isn't shown)
+    const fit = (el, room, size, place, tall = Infinity, least = 2 / 3) => {
+      el.style.fontSize = "";
+      const [wide, high] = [el.scrollWidth, el.scrollHeight];
+      // (allowing for widths rounded to whole pixels)
+      if (wide <= room + 1.5 && high <= tall + 1.5) return;
+      const scale = Math.max(least, Math.min(room / wide, tall / high));
+      el.style.fontSize = `calc(var(--cell) * ${(size * scale).toFixed(4)})`;
+      if (el.scrollWidth > room + 1.5 || el.scrollHeight > tall + 1.5) clipped.push(place);
+    };
+    for (const el of cellsEl.querySelectorAll(".label")) fit(el, cell * 0.92, 0.2, Number(el.parentElement.dataset.cell));
+    // (clues outside the grid wrap at spaces, within their place)
+    for (const el of outsideEl.querySelectorAll(".clue:not(.probe)")) {
+      const slot = el.parentElement;
+      const across = slot.matches(".top, .bottom");
+      // (the room inside the padding: see the CSS for .slot)
+      const [room, tall] = across ? [cell * 0.95, slot.clientHeight - cell * 0.08] : [slot.clientWidth - cell * 0.1, cell];
+      fit(el, room, CLUE_SIZE, Number(slot.dataset.slot), tall, 1 / 2);
     }
   }
 
@@ -282,7 +380,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     if (!puzzle) return;
     if (kind !== "colour" && d > symbolCount(puzzle)) return;
     if (kind === "colour" && d > COLOURS.length) return;
-    let cells = [...selected];
+    let cells = [...selected].filter((c) => c < cellCount(puzzle));
     if (kind !== "colour") cells = cells.filter((c) => !puzzle.givens[c]);
     if (kind === "corner" || kind === "centre") cells = cells.filter((c) => !entries.values[c]);
     if (!cells.length) return;
@@ -304,7 +402,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   // corner or centre mode, that kind of mark if any of them have some. Otherwise their numbers if any have one,
   // else their marks if any have some, else their colours.
   function clearSelected() {
-    const cells = [...selected];
+    const cells = [...selected].filter((c) => c < cellCount(puzzle));
     const free = cells.filter((c) => !puzzle.givens[c]);
     change((e) => {
       if (mode === "colour") for (const c of cells) e.colours[c] = [];
@@ -349,13 +447,22 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
 
   let dragging = null; // while dragging: whether cells are being added (or taken away), and the last cell
   // the cell under a pointer (or -1), and where in it, from 0 to 1 across and down
+  // (or, when an editor lets them be selected, the place in the ring of clues outside the grid)
   const pointAt = (e) => {
     const rect = cellsEl.getBoundingClientRect();
     const [w, h] = [widthOf(puzzle), heightOf(puzzle)];
     const x = ((e.clientX - rect.left) / rect.width) * w;
     const y = ((e.clientY - rect.top) / rect.height) * h;
     const [c, r] = [Math.floor(x), Math.floor(y)];
-    return { cell: c >= 0 && r >= 0 && c < w && r < h ? r * w + c : -1, x: x - c, y: y - r };
+    if (c >= 0 && r >= 0 && c < w && r < h) return { cell: r * w + c, x: x - c, y: y - r };
+    let cell = -1;
+    if (slotEls.length && editor?.outside?.()) {
+      const inside = (v, n) => v >= 0 && v < n;
+      const [top, bottom, left, right] = [y < 0 && y >= -depths.top && inside(c, w), y >= h && y < h + depths.bottom && inside(c, w), x < 0 && x >= -depths.left && inside(r, h), x >= w && x < w + depths.right && inside(r, h)];
+      const k = top ? c : bottom ? w + c : left ? 2 * w + r : right ? 2 * w + h + r : -1;
+      if (k >= 0) cell = w * h + k;
+    }
+    return { cell, x: 0, y: 0 };
   };
   const cellAt = (e) => pointAt(e).cell;
 
@@ -363,7 +470,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   const NEAR = 0.2;
   function edgeAt(e) {
     const { cell, x, y } = pointAt(e);
-    if (cell < 0) return null;
+    if (cell < 0 || cell >= cellCount(puzzle)) return null;
     const w = widthOf(puzzle);
     const [r, c] = [Math.floor(cell / w), cell % w];
     const sides = [[x, c > 0 && cell - 1], [1 - x, c < w - 1 && cell + 1], [y, r > 0 && cell - w], [1 - y, r < heightOf(puzzle) - 1 && cell + w]];
@@ -371,7 +478,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     return distance < NEAR && other !== false ? [Math.min(cell, other), Math.max(cell, other)] : null;
   }
 
-  cellsEl.addEventListener("pointerdown", (e) => {
+  root.addEventListener("pointerdown", (e) => {
     if (!puzzle || e.button > 0) return;
     const cell = cellAt(e);
     if (cell < 0) return;
@@ -386,11 +493,11 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       return;
     }
     // (an editor may paint cells instead, as with givens: a press and a drag change each cell in turn)
-    if (editor?.paint?.(cell, true)) {
+    if (cell < cellCount(puzzle) && editor?.paint?.(cell, true)) {
       selected = new Set([cell]);
       cursor = cell;
       dragging = { paint: true, last: cell };
-      cellsEl.setPointerCapture(e.pointerId);
+      root.setPointerCapture(e.pointerId);
       render();
       return;
     }
@@ -401,16 +508,16 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     else selected.delete(cell);
     cursor = cell;
     dragging = { add, last: cell };
-    cellsEl.setPointerCapture(e.pointerId);
+    root.setPointerCapture(e.pointerId);
     render();
   });
-  cellsEl.addEventListener("pointermove", (e) => {
+  root.addEventListener("pointermove", (e) => {
     if (!dragging) return;
     const cell = cellAt(e);
     if (cell < 0 || cell === dragging.last) return;
     dragging.last = cell;
     if (dragging.paint) {
-      editor?.paint?.(cell, false);
+      if (cell < cellCount(puzzle)) editor?.paint?.(cell, false);
       return;
     }
     if (dragging.add) selected.add(cell);
@@ -419,8 +526,8 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     render();
   });
   const stop = () => (dragging = null);
-  cellsEl.addEventListener("pointerup", stop);
-  cellsEl.addEventListener("pointercancel", stop);
+  root.addEventListener("pointerup", stop);
+  root.addEventListener("pointercancel", stop);
   cellsEl.addEventListener("dblclick", (e) => {
     if (!puzzle) return;
     const cell = cellAt(e);
@@ -434,7 +541,8 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
 
   function move(dx, dy, extend) {
     const [w, h] = [widthOf(puzzle), heightOf(puzzle)];
-    if (cursor < 0) cursor = selected.size ? [...selected].at(-1) : 0;
+    const cells = [...selected].filter((c) => c < w * h); // (not places outside the grid)
+    if (cursor < 0 || cursor >= w * h) cursor = cells.length ? cells.at(-1) : 0;
     else cursor = ((Math.floor(cursor / w) + dy + h) % h) * w + ((cursor % w) + dx + w) % w;
     if (!extend) selected = new Set();
     selected.add(cursor);
@@ -567,6 +675,8 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       redoStack = [];
       selected = new Set();
       cellsEl.replaceChildren();
+      outsideEl.replaceChildren();
+      slotEls = [];
       svg.innerHTML = underSvg.innerHTML = "";
       onChange();
     },
