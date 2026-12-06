@@ -260,7 +260,7 @@
     <p id="puzzle-details"></p>
     <div id="message" class="message" aria-live="polite"></div>
   </section>
-  <section id="tools">
+  <section id="tools" data-keep-selection>
     <div id="editor" hidden>
       <div id="editor-tools" class="editor-tools" role="group" aria-label="What to change"></div>
       <div id="editor-panel"></div>
@@ -293,7 +293,7 @@
       <label title="Shade the row and column (and box, region or chain) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
-      <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it.</li>
+      <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it. Tap the selected cell again or outside the grid to deselect.</li>
       <li><kbd>1</kbd>–<kbd>9</kbd> enter in the current mode, <kbd>Shift</kbd>+number a corner mark, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+number a centre mark, and <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+<kbd>Shift</kbd>+number a colour.</li>
       <li><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> switch mode; arrows move (with <kbd>Shift</kbd> to add cells); <kbd>Delete</kbd> clears; <kbd>Esc</kbd> deselects.</li>
       <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>
@@ -2630,11 +2630,12 @@ colours:
       }
       const adding = e.shiftKey || e.ctrlKey || e.metaKey || options2.multi;
       const add = adding ? !selected.has(cell) : true;
+      const again = !adding && selected.size === 1 && selected.has(cell);
       if (!adding) selected = /* @__PURE__ */ new Set();
       if (add) selected.add(cell);
       else selected.delete(cell);
       cursor = cell;
-      dragging = { add, last: cell };
+      dragging = { add, last: cell, again };
       root.setPointerCapture(e.pointerId);
       render();
     });
@@ -2643,6 +2644,7 @@ colours:
       const cell = cellAt2(e);
       if (cell < 0 || cell === dragging.last) return;
       dragging.last = cell;
+      dragging.again = false;
       if (dragging.paint) {
         if (cell < cellCount(puzzle)) editor2?.paint?.(cell, false);
         return;
@@ -2653,8 +2655,21 @@ colours:
       render();
     });
     const stop = () => dragging = null;
-    root.addEventListener("pointerup", stop);
+    root.addEventListener("pointerup", () => {
+      const again = dragging?.again;
+      stop();
+      if (again) {
+        selected = /* @__PURE__ */ new Set();
+        render();
+      }
+    });
     root.addEventListener("pointercancel", stop);
+    document.addEventListener("pointerdown", (e) => {
+      if (!puzzle || !selected.size || e.button > 0 || !root.isConnected || root.offsetParent === null) return;
+      if (root.contains(e.target) || e.target.closest?.("button, input, select, textarea, a, label, summary, dialog, [contenteditable], [data-keep-selection]")) return;
+      selected = /* @__PURE__ */ new Set();
+      render();
+    });
     cellsEl.addEventListener("dblclick", (e) => {
       if (!puzzle) return;
       const cell = cellAt2(e);

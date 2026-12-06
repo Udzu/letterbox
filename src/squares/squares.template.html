@@ -259,7 +259,7 @@
     <p id="puzzle-details"></p>
     <div id="message" class="message" aria-live="polite"></div>
   </section>
-  <section id="tools">
+  <section id="tools" data-keep-selection>
     <div id="editor" hidden>
       <div id="editor-tools" class="editor-tools" role="group" aria-label="What to change"></div>
       <div id="editor-panel"></div>
@@ -292,7 +292,7 @@
       <label title="Shade the row and column (and box, region or chain) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
-      <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it.</li>
+      <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it. Tap the selected cell again or outside the grid to deselect.</li>
       <li><kbd>1</kbd>–<kbd>9</kbd> enter in the current mode, <kbd>Shift</kbd>+number a corner mark, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+number a centre mark, and <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+<kbd>Shift</kbd>+number a colour.</li>
       <li><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> switch mode; arrows move (with <kbd>Shift</kbd> to add cells); <kbd>Delete</kbd> clears; <kbd>Esc</kbd> deselects.</li>
       <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>

@@ -503,11 +503,13 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     }
     const adding = e.shiftKey || e.ctrlKey || e.metaKey || options.multi;
     const add = adding ? !selected.has(cell) : true;
+    // (tapping the only selected cell again, without dragging, deselects it: see pointerup)
+    const again = !adding && selected.size === 1 && selected.has(cell);
     if (!adding) selected = new Set();
     if (add) selected.add(cell);
     else selected.delete(cell);
     cursor = cell;
-    dragging = { add, last: cell };
+    dragging = { add, last: cell, again };
     root.setPointerCapture(e.pointerId);
     render();
   });
@@ -516,6 +518,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     const cell = cellAt(e);
     if (cell < 0 || cell === dragging.last) return;
     dragging.last = cell;
+    dragging.again = false;
     if (dragging.paint) {
       if (cell < cellCount(puzzle)) editor?.paint?.(cell, false);
       return;
@@ -526,8 +529,22 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     render();
   });
   const stop = () => (dragging = null);
-  root.addEventListener("pointerup", stop);
+  root.addEventListener("pointerup", () => {
+    const again = dragging?.again;
+    stop();
+    if (again) {
+      selected = new Set();
+      render();
+    }
+  });
   root.addEventListener("pointercancel", stop);
+  // A tap or click outside the board deselects (as Esc does), unless it's on a control or in an area marked data-keep-selection.
+  document.addEventListener("pointerdown", (e) => {
+    if (!puzzle || !selected.size || e.button > 0 || !root.isConnected || root.offsetParent === null) return;
+    if (root.contains(e.target) || e.target.closest?.("button, input, select, textarea, a, label, summary, dialog, [contenteditable], [data-keep-selection]")) return;
+    selected = new Set();
+    render();
+  });
   cellsEl.addEventListener("dblclick", (e) => {
     if (!puzzle) return;
     const cell = cellAt(e);
