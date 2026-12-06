@@ -130,6 +130,31 @@
   /* the Custom tab's editor */
   #custom-setup { grid-area: setup; }
   #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
+  .save-row { margin-top: 10px; }
+  .save-row button, .box-header button, #box-panel button, .file-button { padding: 4px 10px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; color: #000; font-size: 0.95rem; }
+  .save-row button:disabled, .box-header button:disabled, #box-panel button:disabled { color: #aaa; border-color: #ddd; cursor: default; }
+  .link-button { border: none !important; background: none !important; padding: 0 !important; color: #06c !important; text-decoration: underline; font-size: inherit !important; cursor: pointer; }
+  .box-section { margin-top: 18px; max-width: 420px; }
+  .box-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .box-header .row { margin: 0; gap: 6px; }
+  .box-header h2 { margin: 0; font-size: 1.1rem; }
+  .box-list { list-style: none; margin: 0; padding: 0; border: 1px solid #999; }
+  .box-list:empty { display: none; }
+  .box-list li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid #ddd; }
+  .box-list li:last-child { border-bottom: none; }
+  .box-list li:hover { background: #f3f3f3; }
+  .box-list li.current { background: #e8f0fb; box-shadow: inset 4px 0 #1757c2; }
+  .box-list li.current .name { font-weight: 600; }
+  .box-list .text { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+  .box-list li.current .text { cursor: default; }
+  .box-list .summary { display: block; color: #777; font-size: 0.85rem; }
+  .box-list .unfinished { color: #c05a00; }
+  .box-list .remove { border: none; background: none; color: #888; font-size: 1.1rem; line-height: 1; padding: 0 4px; cursor: pointer; }
+  .box-list .remove:hover { color: #d00; }
+  .file-button { cursor: pointer; }
+  .file-button input { display: none; }
+  #box-panel { max-width: 760px; margin-bottom: 10px; }
+  #box-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 0.85rem; }
   .rules-field { display: flex; gap: 8px; align-items: start; max-width: 760px; }
   .rules-field textarea { flex: 1; font: inherit; font-size: 0.95rem; resize: vertical; }
   .editor-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; max-width: 420px; }
@@ -188,6 +213,12 @@
       <label title="Let the solution use any characters, not just 1 to 9"><input type="checkbox" id="custom-any"> Any symbols</label>
     </div>
     <label class="rules-field">Rules <textarea id="custom-rules" rows="2" placeholder="e.g. Fill each row and column with 1 to 6."></textarea></label>
+    <div class="row save-row">
+      <button type="button" id="box-new" title="Start a new puzzle (you can undo this)">New</button>
+      <button type="button" id="custom-save" title="Add this puzzle to the puzzle box as a new puzzle">Add</button>
+      <button type="button" id="custom-update" title="Save over the puzzle in the box this one was opened from or added as, picked out there (a new title renames it)">Update</button>
+      <span id="save-status" class="editor-note" aria-live="polite"></span>
+    </div>
   </section>
   <section id="play">
     <p id="puzzle-rules"></p>
@@ -206,6 +237,28 @@
         <button type="button" id="editor-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
       </div>
       <p id="editor-status" class="editor-note" aria-live="polite"></p>
+      <section class="box-section">
+        <div class="box-header">
+          <h2>Puzzle box</h2>
+          <div class="row">
+            <button type="button" id="box-import" title="Open a puzzle written as text, pasted or from a file">Import</button>
+            <button type="button" id="box-export" title="The open puzzle as text, to copy or download">Export</button>
+          </div>
+        </div>
+        <div id="box-panel" hidden>
+          <textarea id="box-text" rows="10" spellcheck="false"></textarea>
+          <div class="row">
+            <label data-for="import" class="file-button">Choose file <input type="file" id="box-file" accept=".txt,text/plain"></label>
+            <button type="button" id="box-load" data-for="import">Import</button>
+            <button type="button" id="box-copy-text" data-for="export">Copy</button>
+            <button type="button" id="box-download" data-for="export">Download</button>
+            <button type="button" id="box-close">Close</button>
+            <span id="box-message" class="editor-note" aria-live="polite"></span>
+          </div>
+        </div>
+        <ul id="box-list" class="box-list"></ul>
+        <p id="box-empty" class="editor-note">Your puzzle box is empty: Add a puzzle to keep it here (in this browser).</p>
+      </section>
     </div>
     <div id="play-tools">
     <div id="modes" role="group" aria-label="What the number pad and keys enter"></div>

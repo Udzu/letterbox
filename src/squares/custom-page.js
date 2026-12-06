@@ -1,11 +1,13 @@
 // The Custom tab of the Squares page, for designing puzzles (see custom.js): a puzzle being designed (the
 // "draft", kept between visits in localStorage "squares-custom-draft"), shown on the page's board, with tools to
-// change it and undo.
+// change it and undo; and the puzzle box, the puzzles saved (in "squares-custom-box"), with import and export as
+// text.
 
 import { PALE_COLOURS, emptyEntries } from "./board.js";
-import { MAX_SIZE, blankPuzzle, cellName, checkPuzzle, layoutCustom, resizePuzzle, usesOtherSymbols } from "./custom.js";
+import { MAX_SIZE, blankPuzzle, cellName, checkPuzzle, formatPuzzle, layoutCustom, parsePuzzle, resizePuzzle, usesOtherSymbols } from "./custom.js";
 
 const DRAFT_KEY = "squares-custom-draft";
+const BOX_KEY = "squares-custom-box";
 const $ = (id) => document.getElementById(id);
 const el = (tag, { dataset = {}, ...props } = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -35,6 +37,8 @@ export function createCustom(board, { onChange = () => {} } = {}) {
   let redoStack = [];
   let painting = null; // while dragging with the given tool: whether cells are being made given, and the draft before
 
+  // The draft is { puzzle, anySymbols, id }, with id that of the puzzle in the box it was opened from or saved
+  // as (or none).
   function loadDraft() {
     try {
       const saved = JSON.parse(localStorage.getItem(DRAFT_KEY));
@@ -76,10 +80,10 @@ export function createCustom(board, { onChange = () => {} } = {}) {
     replace(JSON.parse(redoStack.pop()));
   }
   // Show another draft (perhaps of another size: the selected cells stay where they were, if they're still in it).
-  function replace(next) {
+  function replace(next, { keep = true } = {}) {
     const old = draft.puzzle.width;
     const { width, height } = next.puzzle;
-    const kept = board.selected.map((c) => [Math.floor(c / old), c % old]).filter(([r, c]) => r < height && c < width);
+    const kept = !keep ? [] : board.selected.map((c) => [Math.floor(c / old), c % old]).filter(([r, c]) => r < height && c < width);
     draft = next;
     board.select([]);
     changed(true);
@@ -89,7 +93,15 @@ export function createCustom(board, { onChange = () => {} } = {}) {
     saveDraft();
     draw();
     if (fields) showFields();
+    showBox();
     onChange();
+  }
+  // Start on another puzzle (which undo can go back from).
+  function open(next) {
+    undoStack.push(JSON.stringify(draft));
+    redoStack = [];
+    lastMerge = null;
+    replace(next, { keep: false });
   }
 
   // ---- the board
@@ -374,6 +386,7 @@ export function createCustom(board, { onChange = () => {} } = {}) {
     $(`custom-${field}`).addEventListener("input", (e) => {
       draft.puzzle[field] = e.target.value;
       saveDraft();
+      showBox();
     });
   }
   for (const dimension of ["width", "height"]) {
@@ -398,6 +411,150 @@ export function createCustom(board, { onChange = () => {} } = {}) {
     draft.anySymbols = e.target.checked;
     saveDraft();
     draw();
+    showBox();
+  });
+
+  // ---- the puzzle box: [{ id, puzzle, anySymbols, saved (when, in ms) }]
+
+  const loadBox = () => {
+    try {
+      const box = JSON.parse(localStorage.getItem(BOX_KEY));
+      return Array.isArray(box) ? box.filter((entry) => entry?.id && entry.puzzle?.width) : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const storeBox = (box) => {
+    try {
+      localStorage.setItem(BOX_KEY, JSON.stringify(box));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+  const nameOf = (puzzle) => puzzle.title.trim() || `Untitled ${puzzle.width} × ${puzzle.height}`;
+  const sameAs = (entry) => entry && JSON.stringify([entry.puzzle, entry.anySymbols]) === JSON.stringify([draft.puzzle, draft.anySymbols]);
+  const when = (ms) => new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+  // a message by the Add and Update buttons, perhaps with a button (like Undo), shown until the next one (or for a while)
+  let noteTimer = null;
+  function note(text, action = null) {
+    clearTimeout(noteTimer);
+    $("save-status").replaceChildren(text, ...(action ? [" ", button(action.label, action.title ?? "", () => {
+      note("");
+      action.run();
+    }, { className: "link-button" })] : []));
+    if (text) noteTimer = setTimeout(() => note(""), action ? 10000 : 4000);
+  }
+
+  // The box as a list, in order of name: each puzzle with its author, size and when it was saved, and a button to
+  // delete it; clicking one opens it. The open puzzle is picked out, with the name it has now.
+  function showBox() {
+    const box = loadBox();
+    const entry = box.find((e) => e.id === draft.id);
+    $("custom-update").disabled = !entry;
+    const list = $("box-list");
+    const name = (e) => nameOf(e.id === draft.id ? draft.puzzle : e.puzzle);
+    const entries = box.slice().sort((a, b) => name(a).localeCompare(name(b)) || b.saved - a.saved);
+    list.replaceChildren(...entries.map((e) => {
+      const open = e.id === draft.id;
+      const puzzle = open ? draft.puzzle : e.puzzle;
+      const details = [open ? "open now" : "", puzzle.author.trim(), `${puzzle.width} × ${puzzle.height}`, `saved ${when(e.saved)}`, open && !sameAs(e) ? "changed since" : ""];
+      const text = el("span", { className: "text", title: open ? "The puzzle open now, which Update saves over" : "Open this puzzle (you can undo this)" },
+        el("span", { className: "name" }, name(e)), el("span", { className: "summary" }, details.filter(Boolean).join(" · "),
+          // (a puzzle can only be played once its solution is complete)
+          ...(puzzle.solution.every(Boolean) ? [] : [" · ", el("span", { className: "unfinished", title: "Not every cell has a solution yet, so it can't be played" }, "unfinished")])));
+      if (!open) text.addEventListener("click", () => openEntry(e));
+      return el("li", { className: open ? "current" : "" }, text,
+        button("×", `Delete "${name(e)}" from the puzzle box`, () => remove(e), { className: "remove", ariaLabel: `Delete ${name(e)}` }));
+    }));
+    $("box-empty").hidden = box.length > 0;
+  }
+  const openEntry = (e) => open({ puzzle: structuredClone(e.puzzle), anySymbols: e.anySymbols, id: e.id });
+
+  // Save the puzzle over the one in the box it came from (update), or add it as a new one.
+  function save(update) {
+    const box = loadBox();
+    const label = (puzzle) => `${nameOf(puzzle)}\n${puzzle.author.trim()}`;
+    if (!update && box.some((e) => label(e.puzzle) === label(draft.puzzle))
+      && !confirm(`There's already a puzzle called "${nameOf(draft.puzzle)}"${draft.puzzle.author.trim() ? ` by ${draft.puzzle.author.trim()}` : ""}. Add another with the same name?\n\n(To change that one instead, use Update.)`)) return;
+    const id = update ? draft.id : newId();
+    const entry = { id, puzzle: structuredClone(draft.puzzle), anySymbols: draft.anySymbols, saved: Date.now() };
+    if (!storeBox(box.filter((e) => e.id !== id).concat(entry))) return note("Couldn't save: the browser's storage is full or turned off.");
+    draft.id = id;
+    saveDraft();
+    showBox();
+    note(update ? "Updated." : "Added to the puzzle box.");
+  }
+  $("custom-update").addEventListener("click", () => save(true));
+  $("custom-save").addEventListener("click", () => save(false));
+  $("box-new").addEventListener("click", () => open({ puzzle: blankPuzzle(draft.puzzle.width, draft.puzzle.height), anySymbols: false }));
+
+  // Delete a puzzle from the box (which Undo, for a few seconds, puts back). The open puzzle stays open, unsaved.
+  function remove(entry) {
+    storeBox(loadBox().filter((e) => e.id !== entry.id));
+    const wasOpen = draft.id === entry.id;
+    if (wasOpen) {
+      delete draft.id;
+      saveDraft();
+    }
+    showBox();
+    note(`Deleted "${nameOf(entry.puzzle)}".`, { label: "Undo", title: "Put it back in the puzzle box", run() {
+      storeBox(loadBox().concat(entry));
+      if (wasOpen && !draft.id) {
+        draft.id = entry.id;
+        saveDraft();
+      }
+      showBox();
+    } });
+  }
+
+  // ---- import and export, as text
+
+  const panel = $("box-panel");
+  function showPanelFor(kind) {
+    panel.hidden = false;
+    panel.dataset.kind = kind;
+    $("box-text").readOnly = kind === "export";
+    $("box-text").value = kind === "export" ? formatPuzzle(draft.puzzle) : "";
+    $("box-text").placeholder = kind === "import" ? "Paste a puzzle here, or choose a file" : "";
+    for (const el of panel.querySelectorAll("[data-for]")) el.hidden = el.dataset.for !== kind;
+    $("box-message").textContent = "";
+    if (kind === "import") $("box-text").focus();
+  }
+  $("box-import").addEventListener("click", () => showPanelFor("import"));
+  $("box-export").addEventListener("click", () => showPanelFor("export"));
+  $("box-close").addEventListener("click", () => (panel.hidden = true));
+  $("box-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (file) $("box-text").value = await file.text();
+    e.target.value = "";
+  });
+  $("box-load").addEventListener("click", () => {
+    const { puzzle, errors } = parsePuzzle($("box-text").value);
+    if (!puzzle) {
+      $("box-message").textContent = errors.join(". ") || "That isn't a puzzle: it needs at least a size line, like size: 6x6.";
+      return;
+    }
+    open({ puzzle, anySymbols: usesOtherSymbols(puzzle) });
+    panel.hidden = true;
+    note(errors.length ? `Imported, with problems: ${errors.join(". ")}` : "Imported: Add it to keep it in the puzzle box.");
+  });
+  $("box-copy-text").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("box-text").value);
+      $("box-message").textContent = "Copied.";
+    } catch (e) {
+      $("box-text").select();
+      $("box-message").textContent = "Couldn't copy: select the text and copy it yourself.";
+    }
+  });
+  $("box-download").addEventListener("click", () => {
+    const name = draft.puzzle.title.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "puzzle";
+    const link = el("a", { href: URL.createObjectURL(new Blob([$("box-text").value], { type: "text/plain" })), download: `${name}.txt` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   });
 
   return {
@@ -408,6 +565,7 @@ export function createCustom(board, { onChange = () => {} } = {}) {
       board.setOptions({ errors: false, clashes: true, highlight: false });
       showFields();
       draw();
+      showBox();
     },
     hide() {
       board.setEditor(null);

@@ -131,6 +131,31 @@
   /* the Custom tab's editor */
   #custom-setup { grid-area: setup; }
   #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
+  .save-row { margin-top: 10px; }
+  .save-row button, .box-header button, #box-panel button, .file-button { padding: 4px 10px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; color: #000; font-size: 0.95rem; }
+  .save-row button:disabled, .box-header button:disabled, #box-panel button:disabled { color: #aaa; border-color: #ddd; cursor: default; }
+  .link-button { border: none !important; background: none !important; padding: 0 !important; color: #06c !important; text-decoration: underline; font-size: inherit !important; cursor: pointer; }
+  .box-section { margin-top: 18px; max-width: 420px; }
+  .box-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .box-header .row { margin: 0; gap: 6px; }
+  .box-header h2 { margin: 0; font-size: 1.1rem; }
+  .box-list { list-style: none; margin: 0; padding: 0; border: 1px solid #999; }
+  .box-list:empty { display: none; }
+  .box-list li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid #ddd; }
+  .box-list li:last-child { border-bottom: none; }
+  .box-list li:hover { background: #f3f3f3; }
+  .box-list li.current { background: #e8f0fb; box-shadow: inset 4px 0 #1757c2; }
+  .box-list li.current .name { font-weight: 600; }
+  .box-list .text { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+  .box-list li.current .text { cursor: default; }
+  .box-list .summary { display: block; color: #777; font-size: 0.85rem; }
+  .box-list .unfinished { color: #c05a00; }
+  .box-list .remove { border: none; background: none; color: #888; font-size: 1.1rem; line-height: 1; padding: 0 4px; cursor: pointer; }
+  .box-list .remove:hover { color: #d00; }
+  .file-button { cursor: pointer; }
+  .file-button input { display: none; }
+  #box-panel { max-width: 760px; margin-bottom: 10px; }
+  #box-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 0.85rem; }
   .rules-field { display: flex; gap: 8px; align-items: start; max-width: 760px; }
   .rules-field textarea { flex: 1; font: inherit; font-size: 0.95rem; resize: vertical; }
   .editor-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; max-width: 420px; }
@@ -189,6 +214,12 @@
       <label title="Let the solution use any characters, not just 1 to 9"><input type="checkbox" id="custom-any"> Any symbols</label>
     </div>
     <label class="rules-field">Rules <textarea id="custom-rules" rows="2" placeholder="e.g. Fill each row and column with 1 to 6."></textarea></label>
+    <div class="row save-row">
+      <button type="button" id="box-new" title="Start a new puzzle (you can undo this)">New</button>
+      <button type="button" id="custom-save" title="Add this puzzle to the puzzle box as a new puzzle">Add</button>
+      <button type="button" id="custom-update" title="Save over the puzzle in the box this one was opened from or added as, picked out there (a new title renames it)">Update</button>
+      <span id="save-status" class="editor-note" aria-live="polite"></span>
+    </div>
   </section>
   <section id="play">
     <p id="puzzle-rules"></p>
@@ -207,6 +238,28 @@
         <button type="button" id="editor-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
       </div>
       <p id="editor-status" class="editor-note" aria-live="polite"></p>
+      <section class="box-section">
+        <div class="box-header">
+          <h2>Puzzle box</h2>
+          <div class="row">
+            <button type="button" id="box-import" title="Open a puzzle written as text, pasted or from a file">Import</button>
+            <button type="button" id="box-export" title="The open puzzle as text, to copy or download">Export</button>
+          </div>
+        </div>
+        <div id="box-panel" hidden>
+          <textarea id="box-text" rows="10" spellcheck="false"></textarea>
+          <div class="row">
+            <label data-for="import" class="file-button">Choose file <input type="file" id="box-file" accept=".txt,text/plain"></label>
+            <button type="button" id="box-load" data-for="import">Import</button>
+            <button type="button" id="box-copy-text" data-for="export">Copy</button>
+            <button type="button" id="box-download" data-for="export">Download</button>
+            <button type="button" id="box-close">Close</button>
+            <span id="box-message" class="editor-note" aria-live="polite"></span>
+          </div>
+        </div>
+        <ul id="box-list" class="box-list"></ul>
+        <p id="box-empty" class="editor-note">Your puzzle box is empty: Add a puzzle to keep it here (in this browser).</p>
+      </section>
     </div>
     <div id="play-tools">
     <div id="modes" role="group" aria-label="What the number pad and keys enter"></div>
@@ -1316,14 +1369,14 @@
   function cagesFor(n, sizes, random) {
     const owner = new Array(n * n).fill(-1);
     const cages = [];
-    const neighbours = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    const neighbours2 = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
     for (const start of shuffle([...owner.keys()], random)) {
       if (owner[start] >= 0) continue;
       const size = pick(sizes, random) + 1;
       const cage = [start];
       owner[start] = cages.length;
       while (cage.length < size) {
-        const free = cage.flatMap(neighbours).filter((c) => owner[c] < 0);
+        const free = cage.flatMap(neighbours2).filter((c) => owner[c] < 0);
         if (!free.length) break;
         const next = free[Math.floor(random() * free.length)];
         owner[next] = cages.length;
@@ -1334,7 +1387,7 @@
     if (sizes[0] === 0) {
       for (let i = 0; i < cages.length; i++) {
         if (cages[i].length !== 1) continue;
-        const near = shuffle(neighbours(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
+        const near = shuffle(neighbours2(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
         cages[near].push(cages[i][0]);
         owner[cages[i][0]] = near;
         cages[i] = [];
@@ -2131,7 +2184,7 @@
       const [c, r] = [Math.floor(x), Math.floor(y)];
       return { cell: c >= 0 && r >= 0 && c < w && r < h ? r * w + c : -1, x: x - c, y: y - r };
     };
-    const cellAt = (e) => pointAt(e).cell;
+    const cellAt2 = (e) => pointAt(e).cell;
     const NEAR = 0.2;
     function edgeAt(e) {
       const { cell, x, y } = pointAt(e);
@@ -2144,7 +2197,7 @@
     }
     cellsEl.addEventListener("pointerdown", (e) => {
       if (!puzzle || e.button > 0) return;
-      const cell = cellAt(e);
+      const cell = cellAt2(e);
       if (cell < 0) return;
       e.preventDefault();
       const focused = document.activeElement;
@@ -2174,7 +2227,7 @@
     });
     cellsEl.addEventListener("pointermove", (e) => {
       if (!dragging) return;
-      const cell = cellAt(e);
+      const cell = cellAt2(e);
       if (cell < 0 || cell === dragging.last) return;
       dragging.last = cell;
       if (dragging.paint) {
@@ -2191,7 +2244,7 @@
     cellsEl.addEventListener("pointercancel", stop);
     cellsEl.addEventListener("dblclick", (e) => {
       if (!puzzle) return;
-      const cell = cellAt(e);
+      const cell = cellAt2(e);
       const value = cell >= 0 && (puzzle.givens[cell] || entries.values[cell]);
       if (!value) return;
       selected = new Set(puzzle.givens.map((g, c) => (g || entries.values[c]) === value ? c : -1).filter((c) => c >= 0));
@@ -2442,6 +2495,7 @@
 
   // src/squares/custom.js
   var MAX_SIZE = 16;
+  var COLOUR_COUNT = 9;
   function blankPuzzle(width = 6, height = width) {
     const cells = width * height;
     return {
@@ -2461,6 +2515,13 @@
     };
   }
   var cellName = (width, cell) => `r${Math.floor(cell / width) + 1}c${cell % width + 1}`;
+  function cellAt(width, height, name) {
+    const match = /^r(\d+)c(\d+)$/i.exec(name);
+    if (!match) return null;
+    const [r, c] = [Number(match[1]) - 1, Number(match[2]) - 1];
+    return r >= 0 && r < height && c >= 0 && c < width ? r * width + c : null;
+  }
+  var neighbours = (width, a, b) => Math.abs(a - b) === width || Math.abs(a - b) === 1 && Math.floor(a / width) === Math.floor(b / width);
   var sides = (width, height, cell) => [cell - width, cell + width, cell % width ? cell - 1 : -1, cell % width < width - 1 ? cell + 1 : -1].filter((b) => b >= 0 && b < width * height);
   var edgeKey = (a, b) => a < b ? `${a}-${b}` : `${b}-${a}`;
   function regionsOf(puzzle) {
@@ -2484,6 +2545,187 @@
       count2++;
     }
     return region;
+  }
+  var LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  function letterGrid(width, height, group) {
+    const letter = /* @__PURE__ */ new Map();
+    if (new Set(group.filter((g) => g >= 0)).size <= LETTERS.length) {
+      return group.map((g) => {
+        if (g < 0) return ".";
+        if (!letter.has(g)) letter.set(g, LETTERS[letter.size]);
+        return letter.get(g);
+      });
+    }
+    const touching2 = /* @__PURE__ */ new Map();
+    for (let cell = 0; cell < width * height; cell++) {
+      if (group[cell] < 0) continue;
+      if (!touching2.has(group[cell])) touching2.set(group[cell], /* @__PURE__ */ new Set());
+      for (const b of sides(width, height, cell)) if (group[b] >= 0 && group[b] !== group[cell]) touching2.get(group[cell]).add(group[b]);
+    }
+    return group.map((g) => {
+      if (g < 0) return ".";
+      if (!letter.has(g)) {
+        const used = new Set([...touching2.get(g)].map((t) => letter.get(t)));
+        letter.set(g, [...LETTERS].find((l) => !used.has(l)) ?? "?");
+      }
+      return letter.get(g);
+    });
+  }
+  function lettered(width, height, letters) {
+    const groups = [];
+    const seen = new Array(width * height).fill(false);
+    for (let start = 0; start < width * height; start++) {
+      if (seen[start] || letters[start] === null) continue;
+      const group = [start];
+      seen[start] = true;
+      for (let i = 0; i < group.length; i++) {
+        for (const b of sides(width, height, group[i])) {
+          if (!seen[b] && letters[b] === letters[start]) {
+            seen[b] = true;
+            group.push(b);
+          }
+        }
+      }
+      groups.push(group.sort((a, b) => a - b));
+    }
+    return groups;
+  }
+  function formatPuzzle(puzzle) {
+    const { width, height } = puzzle;
+    const out = ["Squares puzzle"];
+    for (const key of ["title", "author"]) if (puzzle[key]) out.push(`${key}: ${puzzle[key]}`);
+    if (puzzle.rules) out.push(`rules: ${puzzle.rules.replace(/\n\s*\n/g, "\n")}`);
+    out.push(`size: ${width}x${height}`);
+    const grid = (name, items) => {
+      if (items.every((x) => x === ".")) return;
+      out.push("", `${name}:`);
+      for (let r = 0; r < height; r++) out.push(items.slice(r * width, (r + 1) * width).join(" "));
+    };
+    grid("solution", puzzle.solution.map((s) => s || "."));
+    grid("given", puzzle.given.map((g, c) => g ? puzzle.solution[c] || "x" : "."));
+    const region = regionsOf(puzzle);
+    if (puzzle.lines.length) grid("regions", letterGrid(width, height, region));
+    const inside = puzzle.lines.filter(([a, b]) => region[a] === region[b]);
+    const list = (name, items) => items.length && out.push("", `${name}:`, ...items);
+    list("lines", inside.map(([a, b]) => `${cellName(width, a)} ${cellName(width, b)}`));
+    list("edges", puzzle.edges.map(({ a, b, text }) => `${cellName(width, a)} ${cellName(width, b)} ${text}`));
+    list("labels", Object.entries(puzzle.labels).filter(([, text]) => text).sort(([a], [b]) => a - b).map(([cell, text]) => `${cellName(width, Number(cell))} ${text}`));
+    grid("colours", puzzle.colours.map((c) => c.length ? c.join("") : "."));
+    const cage = new Array(width * height).fill(-1);
+    puzzle.cages.forEach((cells, i) => cells.forEach((c) => cage[c] = i));
+    grid("cages", letterGrid(width, height, cage));
+    if (puzzle.extra.length) out.push("", ...puzzle.extra);
+    return `${out.join("\n")}
+`;
+  }
+  var KNOWN = /* @__PURE__ */ new Set(["title", "author", "rules", "size", "solution", "given", "regions", "lines", "edges", "labels", "colours", "cages"]);
+  function parsePuzzle(text) {
+    const errors = [];
+    const lines = text.replace(/\r/g, "").split("\n");
+    const sections = [];
+    for (const [i, line] of lines.entries()) {
+      const header = /^([a-z]+):\s*(.*)$/.exec(line.trim());
+      if (header && line === line.trimStart()) sections.push({ key: header[1], value: header[2], at: i + 1, rows: [] });
+      else if (line.trim() && sections.length) sections.at(-1).rows.push([i + 1, line]);
+      else if (!line.trim() && sections.length) sections.at(-1).ended = true;
+      else if (line.trim() && !/^squares puzzle$/i.test(line.trim())) errors.push(`Line ${i + 1}: expected a section, like \u201Csize: 6x6\u201D`);
+    }
+    const size = sections.find((s) => s.key === "size");
+    const match = size && /^(\d+)\s*[x×]\s*(\d+)$/i.exec(size.value);
+    if (!match) {
+      errors.unshift(size ? `Line ${size.at}: the size should be like \u201C6x6\u201D` : "No size: add a line like \u201Csize: 6x6\u201D");
+      return { puzzle: null, errors };
+    }
+    const [width, height] = [Number(match[1]), Number(match[2])];
+    if (width < 1 || height < 1 || width > MAX_SIZE || height > MAX_SIZE) {
+      return { puzzle: null, errors: [`Line ${size.at}: the size can be from 1x1 to ${MAX_SIZE}x${MAX_SIZE}`, ...errors] };
+    }
+    const puzzle = blankPuzzle(width, height);
+    const cells = width * height;
+    function gridOf(section) {
+      const items = new Array(cells).fill(".");
+      if (section.value) errors.push(`Line ${section.at}: put the ${section.key} grid on the lines after \u201C${section.key}:\u201D`);
+      section.rows.forEach(([at, row], r) => {
+        if (r >= height) return errors.push(`Line ${at}: the ${section.key} grid has more rows than the size (${height})`);
+        let tokens = row.trim().split(/\s+/);
+        if (tokens.length === 1 && [...tokens[0]].length === width && section.key !== "colours") tokens = [...tokens[0]];
+        if (tokens.length > width) errors.push(`Line ${at}: the row has more items than the size (${width})`);
+        tokens.slice(0, width).forEach((t, c) => items[r * width + c] = t);
+      });
+      return items;
+    }
+    function pairOf(section, at, row) {
+      const [first, second, ...rest] = row.trim().split(/\s+/);
+      const [a, b] = [cellAt(width, height, first ?? ""), cellAt(width, height, second ?? "")];
+      if (a === null || b === null || !neighbours(width, a, b)) {
+        errors.push(`Line ${at}: expected two neighbouring cells, like \u201Cr1c1 r1c2\u201D`);
+        return null;
+      }
+      return [Math.min(a, b), Math.max(a, b), rest.join(" ")];
+    }
+    const thick = /* @__PURE__ */ new Set();
+    const addLine = (a, b) => {
+      if (!thick.has(edgeKey(a, b))) puzzle.lines.push([Math.min(a, b), Math.max(a, b)]);
+      thick.add(edgeKey(a, b));
+    };
+    for (const section of sections) {
+      const { key } = section;
+      if (!KNOWN.has(key)) {
+        puzzle.extra.push(`${key}: ${section.value}`.trimEnd(), ...section.rows.map(([, row]) => row));
+        continue;
+      }
+      if (key === "size") continue;
+      if (key === "title" || key === "author") puzzle[key] = section.value;
+      else if (key === "rules") puzzle.rules = [section.value, ...section.rows.map(([, row]) => row.trim())].filter(Boolean).join("\n");
+      else if (key === "solution") {
+        puzzle.solution = gridOf(section).map((t, c) => {
+          if (t === ".") return "";
+          if ([...t].length > 1) errors.push(`Solution ${cellName(width, c)}: \u201C${t}\u201D isn't a single character`);
+          return [...t][0];
+        });
+      } else if (key === "given") {
+        gridOf(section).forEach((t, c) => {
+          if (t === ".") return;
+          if (!puzzle.solution[c]) errors.push(`Given ${cellName(width, c)}: the cell has no solution`);
+          else if (t !== puzzle.solution[c]) errors.push(`Given ${cellName(width, c)}: \u201C${t}\u201D isn't the solution, \u201C${puzzle.solution[c]}\u201D`);
+          else puzzle.given[c] = true;
+        });
+      } else if (key === "regions") {
+        const letters = gridOf(section);
+        for (let cell = 0; cell < cells; cell++) {
+          for (const b of [cell + 1, cell + width]) if (b < cells && neighbours(width, cell, b) && letters[cell] !== letters[b]) addLine(cell, b);
+        }
+      } else if (key === "lines") {
+        for (const [at, row] of section.rows) {
+          const pair = pairOf(section, at, row);
+          if (pair) addLine(pair[0], pair[1]);
+        }
+      } else if (key === "edges") {
+        for (const [at, row] of section.rows) {
+          const pair = pairOf(section, at, row);
+          if (!pair) continue;
+          if (!pair[2]) errors.push(`Line ${at}: the edge has no text`);
+          else puzzle.edges.push({ a: pair[0], b: pair[1], text: pair[2] });
+        }
+      } else if (key === "labels") {
+        for (const [at, row] of section.rows) {
+          const [name, ...rest] = row.trim().split(/\s+/);
+          const cell = cellAt(width, height, name);
+          if (cell === null || !rest.length) errors.push(`Line ${at}: expected a cell and its label, like \u201Cr1c1 12+\u201D`);
+          else puzzle.labels[cell] = rest.join(" ");
+        }
+      } else if (key === "colours") {
+        puzzle.colours = gridOf(section).map((t, c) => {
+          if (t === ".") return [];
+          if (!/^[1-9]+$/.test(t)) errors.push(`Colours ${cellName(width, c)}: \u201C${t}\u201D should be colours 1 to ${COLOUR_COUNT}, like 2 or 26`);
+          return [...new Set([...t].filter((d) => /[1-9]/.test(d)).map(Number))].sort((a, b) => a - b);
+        });
+      } else if (key === "cages") {
+        const letters = gridOf(section).map((t) => t === "." ? null : t);
+        puzzle.cages = lettered(width, height, letters);
+      }
+    }
+    return { puzzle, errors };
   }
   function symbolsOf(puzzle, anySymbols) {
     if (!anySymbols) {
@@ -2569,6 +2811,7 @@
 
   // src/squares/custom-page.js
   var DRAFT_KEY = "squares-custom-draft";
+  var BOX_KEY = "squares-custom-box";
   var $ = (id) => document.getElementById(id);
   var el = (tag, { dataset = {}, ...props } = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
@@ -2632,10 +2875,10 @@
       undoStack.push(JSON.stringify(draft));
       replace(JSON.parse(redoStack.pop()));
     }
-    function replace(next) {
+    function replace(next, { keep = true } = {}) {
       const old = draft.puzzle.width;
       const { width, height } = next.puzzle;
-      const kept = board2.selected.map((c) => [Math.floor(c / old), c % old]).filter(([r, c]) => r < height && c < width);
+      const kept = !keep ? [] : board2.selected.map((c) => [Math.floor(c / old), c % old]).filter(([r, c]) => r < height && c < width);
       draft = next;
       board2.select([]);
       changed(true);
@@ -2645,7 +2888,14 @@
       saveDraft();
       draw();
       if (fields) showFields();
+      showBox();
       onChange();
+    }
+    function open(next) {
+      undoStack.push(JSON.stringify(draft));
+      redoStack = [];
+      lastMerge = null;
+      replace(next, { keep: false });
     }
     function draw() {
       const { puzzle, anySymbols } = draft;
@@ -2797,7 +3047,7 @@
       });
     }
     function showPanel() {
-      const panel = $("editor-panel");
+      const panel2 = $("editor-panel");
       const { puzzle } = draft;
       const sideButtons = () => el("div", { className: "sides" }, ...SIDES.map(([arrow, name, dx, dy]) => button(arrow, `The ${name} side of the selected cells`, () => side(dx, dy))));
       const parts = {
@@ -2860,11 +3110,11 @@
       $("editor-clear").textContent = `Clear ${things}`;
       $("editor-clear").title = `Take away all the ${things} (you can undo this)`;
       const focused = document.activeElement?.id;
-      if (panel.dataset.tool === tool && ["edge-text", "label-text", "symbol-text"].includes(focused)) return;
+      if (panel2.dataset.tool === tool && ["edge-text", "label-text", "symbol-text"].includes(focused)) return;
       const typed = $("edge-text")?.value;
-      panel.dataset.tool = tool;
+      panel2.dataset.tool = tool;
       $("board").classList.toggle("choosing-givens", tool === "given");
-      panel.replaceChildren(...parts[tool]());
+      panel2.replaceChildren(...parts[tool]());
       if (typed && $("edge-text")) $("edge-text").value = typed;
     }
     $("editor-tools").replaceChildren(...TOOLS.map(([name, label, title]) => button(label, title, () => {
@@ -2897,6 +3147,7 @@
       $(`custom-${field}`).addEventListener("input", (e) => {
         draft.puzzle[field] = e.target.value;
         saveDraft();
+        showBox();
       });
     }
     for (const dimension of ["width", "height"]) {
@@ -2920,6 +3171,148 @@
       draft.anySymbols = e.target.checked;
       saveDraft();
       draw();
+      showBox();
+    });
+    const loadBox = () => {
+      try {
+        const box = JSON.parse(localStorage.getItem(BOX_KEY));
+        return Array.isArray(box) ? box.filter((entry) => entry?.id && entry.puzzle?.width) : [];
+      } catch (e) {
+        return [];
+      }
+    };
+    const storeBox = (box) => {
+      try {
+        localStorage.setItem(BOX_KEY, JSON.stringify(box));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    };
+    const nameOf = (puzzle) => puzzle.title.trim() || `Untitled ${puzzle.width} \xD7 ${puzzle.height}`;
+    const sameAs = (entry) => entry && JSON.stringify([entry.puzzle, entry.anySymbols]) === JSON.stringify([draft.puzzle, draft.anySymbols]);
+    const when = (ms) => new Date(ms).toLocaleString(void 0, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    let noteTimer = null;
+    function note(text, action = null) {
+      clearTimeout(noteTimer);
+      $("save-status").replaceChildren(text, ...action ? [" ", button(action.label, action.title ?? "", () => {
+        note("");
+        action.run();
+      }, { className: "link-button" })] : []);
+      if (text) noteTimer = setTimeout(() => note(""), action ? 1e4 : 4e3);
+    }
+    function showBox() {
+      const box = loadBox();
+      const entry = box.find((e) => e.id === draft.id);
+      $("custom-update").disabled = !entry;
+      const list = $("box-list");
+      const name = (e) => nameOf(e.id === draft.id ? draft.puzzle : e.puzzle);
+      const entries = box.slice().sort((a, b) => name(a).localeCompare(name(b)) || b.saved - a.saved);
+      list.replaceChildren(...entries.map((e) => {
+        const open2 = e.id === draft.id;
+        const puzzle = open2 ? draft.puzzle : e.puzzle;
+        const details = [open2 ? "open now" : "", puzzle.author.trim(), `${puzzle.width} \xD7 ${puzzle.height}`, `saved ${when(e.saved)}`, open2 && !sameAs(e) ? "changed since" : ""];
+        const text = el(
+          "span",
+          { className: "text", title: open2 ? "The puzzle open now, which Update saves over" : "Open this puzzle (you can undo this)" },
+          el("span", { className: "name" }, name(e)),
+          el(
+            "span",
+            { className: "summary" },
+            details.filter(Boolean).join(" \xB7 "),
+            ...puzzle.solution.every(Boolean) ? [] : [" \xB7 ", el("span", { className: "unfinished", title: "Not every cell has a solution yet, so it can't be played" }, "unfinished")]
+          )
+        );
+        if (!open2) text.addEventListener("click", () => openEntry(e));
+        return el(
+          "li",
+          { className: open2 ? "current" : "" },
+          text,
+          button("\xD7", `Delete "${name(e)}" from the puzzle box`, () => remove(e), { className: "remove", ariaLabel: `Delete ${name(e)}` })
+        );
+      }));
+      $("box-empty").hidden = box.length > 0;
+    }
+    const openEntry = (e) => open({ puzzle: structuredClone(e.puzzle), anySymbols: e.anySymbols, id: e.id });
+    function save2(update2) {
+      const box = loadBox();
+      const label = (puzzle) => `${nameOf(puzzle)}
+${puzzle.author.trim()}`;
+      if (!update2 && box.some((e) => label(e.puzzle) === label(draft.puzzle)) && !confirm(`There's already a puzzle called "${nameOf(draft.puzzle)}"${draft.puzzle.author.trim() ? ` by ${draft.puzzle.author.trim()}` : ""}. Add another with the same name?
+
+(To change that one instead, use Update.)`)) return;
+      const id = update2 ? draft.id : newId();
+      const entry = { id, puzzle: structuredClone(draft.puzzle), anySymbols: draft.anySymbols, saved: Date.now() };
+      if (!storeBox(box.filter((e) => e.id !== id).concat(entry))) return note("Couldn't save: the browser's storage is full or turned off.");
+      draft.id = id;
+      saveDraft();
+      showBox();
+      note(update2 ? "Updated." : "Added to the puzzle box.");
+    }
+    $("custom-update").addEventListener("click", () => save2(true));
+    $("custom-save").addEventListener("click", () => save2(false));
+    $("box-new").addEventListener("click", () => open({ puzzle: blankPuzzle(draft.puzzle.width, draft.puzzle.height), anySymbols: false }));
+    function remove(entry) {
+      storeBox(loadBox().filter((e) => e.id !== entry.id));
+      const wasOpen = draft.id === entry.id;
+      if (wasOpen) {
+        delete draft.id;
+        saveDraft();
+      }
+      showBox();
+      note(`Deleted "${nameOf(entry.puzzle)}".`, { label: "Undo", title: "Put it back in the puzzle box", run() {
+        storeBox(loadBox().concat(entry));
+        if (wasOpen && !draft.id) {
+          draft.id = entry.id;
+          saveDraft();
+        }
+        showBox();
+      } });
+    }
+    const panel = $("box-panel");
+    function showPanelFor(kind) {
+      panel.hidden = false;
+      panel.dataset.kind = kind;
+      $("box-text").readOnly = kind === "export";
+      $("box-text").value = kind === "export" ? formatPuzzle(draft.puzzle) : "";
+      $("box-text").placeholder = kind === "import" ? "Paste a puzzle here, or choose a file" : "";
+      for (const el2 of panel.querySelectorAll("[data-for]")) el2.hidden = el2.dataset.for !== kind;
+      $("box-message").textContent = "";
+      if (kind === "import") $("box-text").focus();
+    }
+    $("box-import").addEventListener("click", () => showPanelFor("import"));
+    $("box-export").addEventListener("click", () => showPanelFor("export"));
+    $("box-close").addEventListener("click", () => panel.hidden = true);
+    $("box-file").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (file) $("box-text").value = await file.text();
+      e.target.value = "";
+    });
+    $("box-load").addEventListener("click", () => {
+      const { puzzle, errors } = parsePuzzle($("box-text").value);
+      if (!puzzle) {
+        $("box-message").textContent = errors.join(". ") || "That isn't a puzzle: it needs at least a size line, like size: 6x6.";
+        return;
+      }
+      open({ puzzle, anySymbols: usesOtherSymbols(puzzle) });
+      panel.hidden = true;
+      note(errors.length ? `Imported, with problems: ${errors.join(". ")}` : "Imported: Add it to keep it in the puzzle box.");
+    });
+    $("box-copy-text").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("box-text").value);
+        $("box-message").textContent = "Copied.";
+      } catch (e) {
+        $("box-text").select();
+        $("box-message").textContent = "Couldn't copy: select the text and copy it yourself.";
+      }
+    });
+    $("box-download").addEventListener("click", () => {
+      const name = draft.puzzle.title.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "puzzle";
+      const link = el("a", { href: URL.createObjectURL(new Blob([$("box-text").value], { type: "text/plain" })), download: `${name}.txt` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1e3);
     });
     return {
       // Start designing (as the tab opens).
@@ -2928,6 +3321,7 @@
         board2.setOptions({ errors: false, clashes: true, highlight: false });
         showFields();
         draw();
+        showBox();
       },
       hide() {
         board2.setEditor(null);
