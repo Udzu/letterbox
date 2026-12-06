@@ -149,6 +149,10 @@
   #l-speed, #l-glow { flex: 1; min-width: 0; margin: 0; }
   #l-speed-label, #l-glow-label { min-width: 7.6em; color: #444; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   .status { margin: 10px 0; font-size: 0.95rem; color: #333; font-variant-numeric: tabular-nums; }
+  /* (room for two lines, so the page doesn't jump as the status wraps or not) */
+  #l-status { line-height: 1.35; min-height: 2.7em; }
+  #l-status .part, .full-status .part { white-space: nowrap; }
+  #l-status .rate, .full-status .rate { display: inline-block; min-width: 4.6em; }
   .buttons + .buttons { margin-top: 8px; }
   details { margin-top: 10px; }
   summary { cursor: pointer; color: #444; }
