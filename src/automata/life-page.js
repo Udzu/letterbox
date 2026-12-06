@@ -64,6 +64,50 @@ const count = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 // the generation, the number of live cells and the size of the box around them, and while playing, how many
 // generations a second it's managing (in orange if that's short of the speed set)
 let samples = []; // while playing: [time, generation] over the last second or so
+// the afterglow (if on): the cells that died in each of the last few generations, as [{ gen, keys }], oldest
+// first, drawn fading out (not saved); on a busy board, only the latest generations, up to TRAIL_MAX cells in all
+const trail = [];
+const TRAIL_MAX = 200000;
+let trailCells = 0; // (in all of trail's generations)
+let steps = 0; // generations stepped, ever (gen above counts these, as edits set the generation back to 0)
+function clearTrail() {
+  trail.length = 0;
+  trailCells = 0;
+}
+// forget what's older than the afterglow's length, or more than it can draw quickly
+function trimTrail(length = glowLength()) {
+  while (trail.length && (!length || trail[0].gen <= steps - length || trailCells > TRAIL_MAX)) trailCells -= trail.shift().keys.length;
+}
+// The afterglow's colour for a strength (0, the board, to 1, as dark as a live cell): a blue as light as the grey
+// that far from white to black (matched in OKLab lightness), as [r, g, b].
+const GLOW_HUE = 275; // (degrees in OKLCH: a violet blue)
+const GLOW_CHROMA = 0.12; // (the most, where it fits in sRGB)
+const glowCache = new Map();
+function glowRGB(strength) {
+  const id = Math.round(strength * 1000);
+  if (glowCache.has(id)) return glowCache.get(id);
+  const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const fromLinear = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+  const L = Math.cbrt(toLinear(1 - strength)); // (a grey's OKLab lightness)
+  const h = (GLOW_HUE * Math.PI) / 180;
+  let rgb;
+  // (less colourful until it fits: very light and very dark blues can't be very colourful)
+  for (let C = GLOW_CHROMA; ; C -= 0.005) {
+    const [a, b] = [Math.max(0, C) * Math.cos(h), Math.max(0, C) * Math.sin(h)];
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+    if (C <= 0 || linear.every((c) => c >= -1e-4 && c <= 1 + 1e-4)) {
+      rgb = linear.map((c) => Math.round(255 * fromLinear(Math.min(1, Math.max(0, c)))));
+      break;
+    }
+  }
+  glowCache.set(id, rgb);
+  return rgb;
+}
+const GLOW_LENGTHS = [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]; // (the afterglow slider's steps: 0 is off)
+const glowLength = () => GLOW_LENGTHS[$("l-glow").value];
 function rate() {
   if (!running || samples.length < 2) return null;
   const [t0, g0] = samples[0];
@@ -201,6 +245,7 @@ function boardChanged() {
   if (next === undefined) return;
   const note = beyondNote(cells, next).trim();
   setBoard(next);
+  clearTrail();
   if (board && checkRule()) say(note);
   edited();
   fit();
@@ -214,8 +259,17 @@ heightBox.addEventListener("change", boardChanged);
 function advance() {
   const next = step(cells, rule, board);
   generation++;
+  steps++;
   // stop when nothing changes any more
   const still = next.size === cells.size && [...next].every((k) => cells.has(k));
+  const length = glowLength();
+  if (length) {
+    const keys = [];
+    for (const k of cells) if (!next.has(k)) keys.push(k);
+    trail.push({ gen: steps, keys });
+    trailCells += keys.length;
+    trimTrail(length);
+  }
   cells = next;
   if (running && (still || !cells.size)) {
     stop();
@@ -285,6 +339,7 @@ $("l-reset").addEventListener("click", () => {
   if (running) stop();
   cells = new Set(start);
   generation = 0;
+  clearTrail();
   showStatus();
   render();
 });
@@ -298,19 +353,43 @@ function showSpeed() {
   if (running) samples = [[performance.now(), generation]]; // (the rate starts again at the new speed)
 }
 speedBox.addEventListener("input", showSpeed);
+// (turning the afterglow off forgets the trail; turning it on starts one from the next generation)
+function showGlow() {
+  const length = glowLength();
+  $("l-glow-label").textContent = $("l-glow").ariaValueText = length ? count(length, "generation") : "off";
+  $("l-full-glow").value = $("l-glow").value;
+  $("l-full-glow").ariaValueText = $("l-glow-label").textContent;
+  $("l-full-glow").title = `Afterglow: ${$("l-glow-label").textContent}, shorter ({) or longer (})`;
+}
+$("l-glow").addEventListener("input", () => {
+  showGlow();
+  render();
+});
+$("l-full-glow").addEventListener("input", () => {
+  $("l-glow").value = $("l-full-glow").value;
+  showGlow();
+  render();
+});
+showGlow();
 $("l-full-speed").addEventListener("input", () => {
   speedBox.value = $("l-full-speed").value;
   showSpeed();
 });
 showSpeed();
 
-// [ and ] for slower and faster, on the 2D tab
+// [ and ] for slower and faster, and { and } for a shorter or longer afterglow, on the 2D tab
 document.addEventListener("keydown", (event) => {
   if (canvas.offsetParent === null || event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
-  if (event.key !== "[" && event.key !== "]") return;
-  event.preventDefault();
-  speedBox.value = Number(speedBox.value) + (event.key === "]" ? 1 : -1);
-  showSpeed();
+  if (event.key === "[" || event.key === "]") {
+    event.preventDefault();
+    speedBox.value = Number(speedBox.value) + (event.key === "]" ? 1 : -1);
+    showSpeed();
+  } else if (event.key === "{" || event.key === "}") {
+    event.preventDefault();
+    $("l-glow").value = Number($("l-glow").value) + (event.key === "}" ? 1 : -1);
+    showGlow();
+    render();
+  }
 });
 
 // ---- drawing the board
@@ -370,16 +449,32 @@ function render() {
   // and every 100 cells when even those would be too close together
   if (view.scale >= HUNDREDS_SCALE && view.scale < TENS_SCALE) lines(100, 0.6);
 
+  // the afterglow: the cells that died lately, by how many generations ago (0, this one, to length - 1), forgetting older ones
+  const length = glowLength();
+  trimTrail(length);
+  // (how strongly a cell that died at g glows: fading evenly from live to the board, as if the cells alive were one
+  // more of the steps, so 1 generation is 50%, 2 are 67% and 33%; but starting no darker than 70%, to stand apart
+  // from the live cells)
+  const darkest = Math.min(0.7, length / (length + 1));
+  const glow = (g) => (darkest * (length - (steps - g))) / length;
+  const glowColour = (g) => `rgb(${glowRGB(glow(g)).join(", ")})`;
+
   if (s >= 1) {
-    // each cell a square (inside the grid lines when the cells are big enough to draw on, otherwise over them)
-    ctx.fillStyle = "#000";
     const inset = view.scale >= GRID_SCALE ? 1 : 0;
-    for (const k of cells) {
+    const square = (k) => {
       const left = Math.round(ox + keyX(k) * s);
       const top = Math.round(oy + keyY(k) * s);
-      if (left >= canvas.width || top >= canvas.height || left + s < 0 || top + s < 0) continue;
+      if (left >= canvas.width || top >= canvas.height || left + s < 0 || top + s < 0) return;
       ctx.fillRect(left + inset, top + inset, Math.round(ox + (keyX(k) + 1) * s) - left - inset, Math.round(oy + (keyY(k) + 1) * s) - top - inset);
+    };
+    // (the oldest first, so that the latest death of a cell shows, and the live cells over them)
+    for (const { gen, keys } of trail) {
+      ctx.fillStyle = glowColour(gen);
+      for (const k of keys) square(k);
     }
+    // each cell a square (inside the grid lines when the cells are big enough to draw on, otherwise over them)
+    ctx.fillStyle = "#000";
+    for (const k of cells) square(k);
   } else {
     // several cells to a pixel: any pixel with a live cell is dark, and darker the more of its cells are alive
     const [w, h] = [canvas.width, canvas.height];
@@ -389,10 +484,22 @@ function render() {
       const py = Math.floor(oy + keyY(k) * s);
       if (px >= 0 && py >= 0 && px < w && py < h) counts[py * w + px]++;
     }
+    // (and any pixel without, in the afterglow's colour if one of its cells died lately, as for the latest: glows
+    // holds 1 + its index in trail)
+    const glows = trail.length ? new Uint8Array(w * h) : null;
+    const colours = trail.map(({ gen }) => [...glowRGB(glow(gen)), 255]);
+    trail.forEach(({ keys }, t) => {
+      for (const k of keys) {
+        const px = Math.floor(ox + keyX(k) * s);
+        const py = Math.floor(oy + keyY(k) * s);
+        if (px >= 0 && py >= 0 && px < w && py < h) glows[py * w + px] = t + 1; // (the latest, as oldest first)
+      }
+    });
     const image = new ImageData(w, h);
     const share = s * s; // the share of a pixel's cells that one cell is
     for (let i = 0; i < counts.length; i++) {
       if (counts[i]) image.data[i * 4 + 3] = Math.round(150 + 105 * Math.sqrt(Math.min(1, counts[i] * share)));
+      else if (glows?.[i]) image.data.set(colours[glows[i] - 1], i * 4);
     }
     const layer = document.createElement("canvas");
     layer.width = w;
@@ -708,6 +815,7 @@ window.addEventListener("automata-tab", (event) => {
 $("l-clear").addEventListener("click", () => {
   if (running) stop();
   cells = new Set();
+  clearTrail();
   edited();
   say("");
 });
@@ -715,6 +823,7 @@ $("l-clear").addEventListener("click", () => {
 // fill a bounded board, or the view of an unbounded one (up to RANDOM_MAX cells across)
 $("l-random").addEventListener("click", () => {
   if (running) stop();
+  clearTrail();
   const { width, height } = canvasSize();
   let [left, top] = cellPosition(0, 0).map(Math.floor);
   let [right, bottom] = cellPosition(width, height).map(Math.ceil);
@@ -769,6 +878,7 @@ $("l-load").addEventListener("click", () => {
   const pattern = centre(parsed.cells);
   note = beyondNote(pattern) + note;
   cells = fitCells(pattern, board);
+  clearTrail();
   edited();
   fit();
   say(`Loaded ${count(cells.size, "live cell")}.${note}`, note.includes("isn't a Life-like"));
@@ -788,6 +898,7 @@ function load(attempt) {
   const parsed = parsePattern(attempt.rle ?? "");
   cells = parsed.cells ? centre(parsed.cells) : new Set();
   cells = fitCells(cells, board);
+  clearTrail();
   edited();
   fit();
   highlightCurrent();

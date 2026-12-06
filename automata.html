@@ -145,8 +145,10 @@
   #l-grid button[aria-pressed="true"] { background: #000; border-color: #000; }
   #l-play { min-width: 4.5em; }
   #l-speed-field { margin: 10px 0 0; }
-  #l-speed { flex: 1; min-width: 0; margin: 0; }
-  #l-speed-label { min-width: 6.5em; color: #444; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  #l-glow-field { margin: 6px 0 0; }
+  #l-speed-field > label, #l-glow-field > label { min-width: 5.3em; } /* (so the sliders line up) */
+  #l-speed, #l-glow { flex: 1; min-width: 0; margin: 0; }
+  #l-speed-label, #l-glow-label { min-width: 7.6em; color: #444; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   .status { margin: 10px 0; font-size: 0.95rem; color: #333; font-variant-numeric: tabular-nums; }
   .buttons + .buttons { margin-top: 8px; }
   details { margin-top: 10px; }
@@ -168,7 +170,8 @@
   #l-drawing.full > .hint { display: none; }
   #l-toolbar .full-run { gap: 6px; align-items: center; flex-wrap: wrap; }
   #l-toolbar .full-run input[type="range"] { width: 7em; padding: 0; }
-  .full-status { color: #666; font-size: 0.85rem; }
+  .full-status, .full-label { color: #666; font-size: 0.85rem; }
+  #l-toolbar .full-label { margin-left: 4px; }
   #l-status .behind, .full-status .behind { color: #c05a00; }
   #l-canvas { display: block; width: 100%; border: 1px solid #ccc; box-sizing: border-box; touch-action: none; }
   #l-canvas.move { cursor: grab; }
@@ -281,6 +284,7 @@
       <button type="button" id="l-reset" title="Back to the pattern as last drawn or loaded">Reset</button>
     </div>
     <div class="field" id="l-speed-field"><label for="l-speed">Speed</label><input id="l-speed" type="range" min="0" max="19" step="1" value="6" title="Slower ([) or faster (])"><span id="l-speed-label"></span></div>
+    <div class="field" id="l-glow-field"><label for="l-glow">Afterglow</label><input id="l-glow" type="range" min="0" max="12" step="1" value="0" autocomplete="off" title="Cells that die leave a trail, fading over this many generations: shorter ({) or longer (})"><span id="l-glow-label"></span></div>
     <p id="l-status" class="status" aria-live="off"></p>
     <div class="buttons">
       <button type="button" id="l-clear">Clear</button>
@@ -303,7 +307,8 @@
       <span class="full-only full-run">
         <button type="button" id="l-full-play" title="Play or stop (Space)">Play</button>
         <button type="button" id="l-full-step" title="Step (.)">Step</button>
-        <input id="l-full-speed" type="range" min="0" max="19" step="1" value="6" title="Speed: slower ([) or faster (])" aria-label="Speed">
+        <label class="full-label" for="l-full-speed">Speed</label><input id="l-full-speed" type="range" min="0" max="19" step="1" value="6" title="Speed: slower ([) or faster (])">
+        <label class="full-label" for="l-full-glow">Afterglow</label><input id="l-full-glow" type="range" min="0" max="12" step="1" value="0" autocomplete="off">
         <span id="l-full-status" class="full-status"></span>
       </span>
       <button type="button" id="l-full" class="full-toggle" title="Full screen (Esc to leave)" aria-label="Full screen" aria-pressed="false">&#8203;<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg></button>
@@ -1263,6 +1268,44 @@
   var view = { x: 0, y: 0, scale: 16 };
   var count = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
   var samples = [];
+  var trail = [];
+  var TRAIL_MAX = 2e5;
+  var trailCells = 0;
+  var steps = 0;
+  function clearTrail() {
+    trail.length = 0;
+    trailCells = 0;
+  }
+  function trimTrail(length = glowLength()) {
+    while (trail.length && (!length || trail[0].gen <= steps - length || trailCells > TRAIL_MAX)) trailCells -= trail.shift().keys.length;
+  }
+  var GLOW_HUE = 275;
+  var GLOW_CHROMA = 0.12;
+  var glowCache = /* @__PURE__ */ new Map();
+  function glowRGB(strength) {
+    const id = Math.round(strength * 1e3);
+    if (glowCache.has(id)) return glowCache.get(id);
+    const toLinear = (c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    const fromLinear = (c) => c <= 31308e-7 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+    const L = Math.cbrt(toLinear(1 - strength));
+    const h = GLOW_HUE * Math.PI / 180;
+    let rgb;
+    for (let C = GLOW_CHROMA; ; C -= 5e-3) {
+      const [a, b] = [Math.max(0, C) * Math.cos(h), Math.max(0, C) * Math.sin(h)];
+      const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+      const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+      const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+      const linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+      if (C <= 0 || linear.every((c) => c >= -1e-4 && c <= 1 + 1e-4)) {
+        rgb = linear.map((c) => Math.round(255 * fromLinear(Math.min(1, Math.max(0, c)))));
+        break;
+      }
+    }
+    glowCache.set(id, rgb);
+    return rgb;
+  }
+  var GLOW_LENGTHS = [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+  var glowLength = () => GLOW_LENGTHS[$("l-glow").value];
   function rate() {
     if (!running || samples.length < 2) return null;
     const [t0, g0] = samples[0];
@@ -1381,6 +1424,7 @@
     if (next === void 0) return;
     const note = beyondNote(cells, next).trim();
     setBoard(next);
+    clearTrail();
     if (board && checkRule()) say(note);
     edited();
     fit();
@@ -1391,7 +1435,16 @@
   function advance() {
     const next = step(cells, rule, board);
     generation++;
+    steps++;
     const still = next.size === cells.size && [...next].every((k) => cells.has(k));
+    const length = glowLength();
+    if (length) {
+      const keys = [];
+      for (const k of cells) if (!next.has(k)) keys.push(k);
+      trail.push({ gen: steps, keys });
+      trailCells += keys.length;
+      trimTrail(length);
+    }
     cells = next;
     if (running && (still || !cells.size)) {
       stop();
@@ -1457,6 +1510,7 @@
     if (running) stop();
     cells = new Set(start);
     generation = 0;
+    clearTrail();
     showStatus();
     render();
   });
@@ -1470,6 +1524,23 @@
     if (running) samples = [[performance.now(), generation]];
   }
   speedBox.addEventListener("input", showSpeed);
+  function showGlow() {
+    const length = glowLength();
+    $("l-glow-label").textContent = $("l-glow").ariaValueText = length ? count(length, "generation") : "off";
+    $("l-full-glow").value = $("l-glow").value;
+    $("l-full-glow").ariaValueText = $("l-glow-label").textContent;
+    $("l-full-glow").title = `Afterglow: ${$("l-glow-label").textContent}, shorter ({) or longer (})`;
+  }
+  $("l-glow").addEventListener("input", () => {
+    showGlow();
+    render();
+  });
+  $("l-full-glow").addEventListener("input", () => {
+    $("l-glow").value = $("l-full-glow").value;
+    showGlow();
+    render();
+  });
+  showGlow();
   $("l-full-speed").addEventListener("input", () => {
     speedBox.value = $("l-full-speed").value;
     showSpeed();
@@ -1477,10 +1548,16 @@
   showSpeed();
   document.addEventListener("keydown", (event) => {
     if (canvas.offsetParent === null || event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
-    if (event.key !== "[" && event.key !== "]") return;
-    event.preventDefault();
-    speedBox.value = Number(speedBox.value) + (event.key === "]" ? 1 : -1);
-    showSpeed();
+    if (event.key === "[" || event.key === "]") {
+      event.preventDefault();
+      speedBox.value = Number(speedBox.value) + (event.key === "]" ? 1 : -1);
+      showSpeed();
+    } else if (event.key === "{" || event.key === "}") {
+      event.preventDefault();
+      $("l-glow").value = Number($("l-glow").value) + (event.key === "}" ? 1 : -1);
+      showGlow();
+      render();
+    }
   });
   function canvasSize() {
     const width = canvas.parentElement.clientWidth;
@@ -1527,15 +1604,25 @@
     if (fade > 0) lines(1, 0.6 * fade);
     if (view.scale >= TENS_SCALE && view.scale < GRID_SCALE) lines(10, 0.6 + 0.4 * fade);
     if (view.scale >= HUNDREDS_SCALE && view.scale < TENS_SCALE) lines(100, 0.6);
+    const length = glowLength();
+    trimTrail(length);
+    const darkest = Math.min(0.7, length / (length + 1));
+    const glow = (g) => darkest * (length - (steps - g)) / length;
+    const glowColour = (g) => `rgb(${glowRGB(glow(g)).join(", ")})`;
     if (s >= 1) {
-      ctx.fillStyle = "#000";
       const inset = view.scale >= GRID_SCALE ? 1 : 0;
-      for (const k of cells) {
+      const square = (k) => {
         const left = Math.round(ox + keyX(k) * s);
         const top = Math.round(oy + keyY(k) * s);
-        if (left >= canvas.width || top >= canvas.height || left + s < 0 || top + s < 0) continue;
+        if (left >= canvas.width || top >= canvas.height || left + s < 0 || top + s < 0) return;
         ctx.fillRect(left + inset, top + inset, Math.round(ox + (keyX(k) + 1) * s) - left - inset, Math.round(oy + (keyY(k) + 1) * s) - top - inset);
+      };
+      for (const { gen, keys } of trail) {
+        ctx.fillStyle = glowColour(gen);
+        for (const k of keys) square(k);
       }
+      ctx.fillStyle = "#000";
+      for (const k of cells) square(k);
     } else {
       const [w, h] = [canvas.width, canvas.height];
       const counts = new Uint32Array(w * h);
@@ -1544,10 +1631,20 @@
         const py = Math.floor(oy + keyY(k) * s);
         if (px >= 0 && py >= 0 && px < w && py < h) counts[py * w + px]++;
       }
+      const glows = trail.length ? new Uint8Array(w * h) : null;
+      const colours = trail.map(({ gen }) => [...glowRGB(glow(gen)), 255]);
+      trail.forEach(({ keys }, t) => {
+        for (const k of keys) {
+          const px = Math.floor(ox + keyX(k) * s);
+          const py = Math.floor(oy + keyY(k) * s);
+          if (px >= 0 && py >= 0 && px < w && py < h) glows[py * w + px] = t + 1;
+        }
+      });
       const image = new ImageData(w, h);
       const share = s * s;
       for (let i = 0; i < counts.length; i++) {
         if (counts[i]) image.data[i * 4 + 3] = Math.round(150 + 105 * Math.sqrt(Math.min(1, counts[i] * share)));
+        else if (glows?.[i]) image.data.set(colours[glows[i] - 1], i * 4);
       }
       const layer = document.createElement("canvas");
       layer.width = w;
@@ -1634,10 +1731,10 @@
     return { x: event.clientX - box.left - canvas.clientLeft, y: event.clientY - box.top - canvas.clientTop };
   };
   function paintLine(x1, y1, x2, y2) {
-    const steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-    for (let i = 0; i <= steps; i++) {
-      const x = Math.round(x1 + (x2 - x1) * i / (steps || 1));
-      const y = Math.round(y1 + (y2 - y1) * i / (steps || 1));
+    const steps2 = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+    for (let i = 0; i <= steps2; i++) {
+      const x = Math.round(x1 + (x2 - x1) * i / (steps2 || 1));
+      const y = Math.round(y1 + (y2 - y1) * i / (steps2 || 1));
       if (!onBoard(x, y, board)) continue;
       const k = key(x, y);
       if (!gesture.before.has(k)) gesture.before.set(k, cells.has(k));
@@ -1812,11 +1909,13 @@
   $("l-clear").addEventListener("click", () => {
     if (running) stop();
     cells = /* @__PURE__ */ new Set();
+    clearTrail();
     edited();
     say("");
   });
   $("l-random").addEventListener("click", () => {
     if (running) stop();
+    clearTrail();
     const { width, height } = canvasSize();
     let [left, top] = cellPosition(0, 0).map(Math.floor);
     let [right, bottom] = cellPosition(width, height).map(Math.ceil);
@@ -1868,6 +1967,7 @@
     const pattern = centre(parsed.cells);
     note = beyondNote(pattern) + note;
     cells = fitCells(pattern, board);
+    clearTrail();
     edited();
     fit();
     say(`Loaded ${count(cells.size, "live cell")}.${note}`, note.includes("isn't a Life-like"));
@@ -1883,6 +1983,7 @@
     const parsed = parsePattern(attempt.rle ?? "");
     cells = parsed.cells ? centre(parsed.cells) : /* @__PURE__ */ new Set();
     cells = fitCells(cells, board);
+    clearTrail();
     edited();
     fit();
     highlightCurrent();
