@@ -98,7 +98,9 @@ test("the transformations", () => {
   assert.deepEqual(transform("é1", "mirrored"), [[["⨡", true], ["é", false]]]);
   assert.deepEqual(transform("a b", "rotatedLeft"), [[["σ", true], [" ", true], ["ᓄ", true]]]);
   for (const { key } of TRANSFORMS) assert.equal(gaps(key), "", key);
-  assert.deepEqual(transform("a?", "rotatedRight"), [[["o̗", true], ["?", false]]]);
+  assert.deepEqual(transform("a@", "rotatedRight"), [[["o̗", true], ["@", false]]]);
+  assert.equal(flat(transform("!,.|?", "rotatedLeft")), "– ·︑ .—ᕆ.");
+  assert.equal(flat(transform("!.|?", "rotatedRight")), "· –. —·ᕃ");
   assert.equal(STYLE.rotatedLeft.unit, "character");
   assert.equal(flat(transform("Mass", "rotatedLeft")), "ᓬσᔥᔥ");
   assert.equal(flat(transform("M2", "upsideDownSupported")), "حW");
