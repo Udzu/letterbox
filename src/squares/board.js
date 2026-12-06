@@ -541,7 +541,8 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   // A tap or click outside the board deselects (as Esc does), unless it's on a control or in an area marked data-keep-selection.
   document.addEventListener("pointerdown", (e) => {
     if (!puzzle || !selected.size || e.button > 0 || !root.isConnected || root.offsetParent === null) return;
-    if (root.contains(e.target) || e.target.closest?.("button, input, select, textarea, a, label, summary, dialog, [contenteditable], [data-keep-selection]")) return;
+    // (by the event's path, as the board may have redrawn the cell's contents, taking the target out of the page)
+    if (e.composedPath().includes(root) || e.target.closest?.("button, input, select, textarea, a, label, summary, dialog, [contenteditable], [data-keep-selection]")) return;
     selected = new Set();
     render();
   });

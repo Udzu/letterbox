@@ -2868,7 +2868,7 @@ colours:
     root.addEventListener("pointercancel", stop);
     document.addEventListener("pointerdown", (e) => {
       if (!puzzle || !selected.size || e.button > 0 || !root.isConnected || root.offsetParent === null) return;
-      if (root.contains(e.target) || e.target.closest?.("button, input, select, textarea, a, label, summary, dialog, [contenteditable], [data-keep-selection]")) return;
+      if (e.composedPath().includes(root) || e.target.closest?.("button, input, select, textarea, a, label, summary, dialog, [contenteditable], [data-keep-selection]")) return;
       selected = /* @__PURE__ */ new Set();
       render();
     });
