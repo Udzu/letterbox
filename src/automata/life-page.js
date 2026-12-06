@@ -26,6 +26,7 @@ const playButton = $("l-play");
 const status = $("l-status");
 const message = $("l-message");
 const canvas = $("l-canvas");
+const drawing = $("l-drawing");
 const attemptsList = $("l-attempts");
 
 const storage = {
@@ -60,11 +61,35 @@ let view = { x: 0, y: 0, scale: 16 }; // the cell position at the middle of the 
 
 const count = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
-// the generation, the number of live cells and the size of the box around them
+// the generation, the number of live cells and the size of the box around them, and while playing, how many
+// generations a second it's managing (in orange if that's short of the speed set)
+let samples = []; // while playing: [time, generation] over the last second or so
+function rate() {
+  if (!running || samples.length < 2) return null;
+  const [t0, g0] = samples[0];
+  const [t1, g1] = samples.at(-1);
+  return t1 - t0 >= 250 ? ((g1 - g0) * 1000) / (t1 - t0) : null;
+}
 function showStatus() {
   const box = bounds(cells);
   const size = box ? ` · ${(box.maxX - box.minX + 1).toLocaleString()} × ${(box.maxY - box.minY + 1).toLocaleString()}` : "";
-  status.textContent = `Generation ${generation.toLocaleString()} · ${count(cells.size, "live cell")}${size}`;
+  const text = `Generation ${generation.toLocaleString()} · ${count(cells.size, "live cell")}${size}`;
+  const hz = rate();
+  const target = SPEEDS[speedBox.value];
+  for (const el of [status, $("l-full-status")]) {
+    if (hz === null) {
+      el.textContent = text;
+      continue;
+    }
+    const behind = target > 0 && hz < target * 0.9;
+    const shown = hz < 10 ? hz.toFixed(1) : Math.round(hz).toLocaleString();
+    const span = Object.assign(document.createElement("span"), {
+      textContent: `${shown} Hz`,
+      className: behind ? "behind" : "",
+      title: target ? `Generations a second: ${behind ? "short of" : "keeping up with"} the speed set, ${target.toLocaleString()} a second` : "Generations a second, as fast as it can go",
+    });
+    el.replaceChildren(`${text} · `, span);
+  }
   status.title = box ? "The generation, the number of live cells, and the width and height of the area they cover" : "";
 }
 
@@ -217,6 +242,9 @@ function frame(time) {
     }
   }
   lastTime = time;
+  const now = performance.now();
+  samples.push([now, generation]);
+  while (samples.length > 2 && now - samples[0][0] > 1000) samples.shift();
   showStatus();
   render();
   if (running) requestAnimationFrame(frame);
@@ -226,27 +254,33 @@ function play() {
   if (!checkRule()) return;
   if (!cells.size) return say("Draw or load a pattern first.", true);
   running = true;
-  playButton.textContent = "Stop";
+  playButton.textContent = $("l-full-play").textContent = "Stop";
   say("");
   lastTime = performance.now();
+  samples = [[lastTime, generation]];
   owed = 1; // a step straight away
   requestAnimationFrame(frame);
 }
 
 function stop() {
   running = false;
-  playButton.textContent = "Play";
+  playButton.textContent = $("l-full-play").textContent = "Play";
+  showStatus(); // (without the rate)
   storage.set(CURRENT_KEY, snapshot());
 }
 
-playButton.addEventListener("click", () => (running ? stop() : play()));
-$("l-step").addEventListener("click", () => {
+const playOrStop = () => (running ? stop() : play());
+function stepOnce() {
   if (!checkRule()) return;
   if (running) stop();
   advance();
   showStatus();
   render();
-});
+}
+playButton.addEventListener("click", playOrStop);
+$("l-step").addEventListener("click", stepOnce);
+$("l-full-play").addEventListener("click", playOrStop);
+$("l-full-step").addEventListener("click", stepOnce);
 $("l-reset").addEventListener("click", () => {
   if (running) stop();
   cells = new Set(start);
@@ -258,9 +292,16 @@ function showSpeed() {
   const speed = SPEEDS[speedBox.value];
   $("l-speed-label").textContent = speed ? `${speed.toLocaleString()} a second` : "fastest";
   speedBox.ariaValueText = $("l-speed-label").textContent;
+  $("l-full-speed").value = speedBox.value;
+  $("l-full-speed").ariaValueText = $("l-full-speed").title = `Speed: ${$("l-speed-label").textContent}, slower ([) or faster (])`;
   owed = Math.min(owed, 1);
+  if (running) samples = [[performance.now(), generation]]; // (the rate starts again at the new speed)
 }
 speedBox.addEventListener("input", showSpeed);
+$("l-full-speed").addEventListener("input", () => {
+  speedBox.value = $("l-full-speed").value;
+  showSpeed();
+});
 showSpeed();
 
 // [ and ] for slower and faster, on the 2D tab
@@ -276,7 +317,10 @@ document.addEventListener("keydown", (event) => {
 
 function canvasSize() {
   const width = canvas.parentElement.clientWidth;
-  const height = Math.max(240, Math.min(Math.round(width * 0.85), window.innerHeight - 110));
+  // (in full screen, all the height below the toolbar)
+  const full = drawing.classList.contains("full");
+  const height = full ? Math.max(120, Math.floor(drawing.getBoundingClientRect().bottom - canvas.parentElement.getBoundingClientRect().top - parseFloat(getComputedStyle(drawing).paddingBottom)))
+    : Math.max(240, Math.min(Math.round(width * 0.85), window.innerHeight - 110));
   return { width, height, wrap: boardBox.value === "wrap" };
 }
 
@@ -611,6 +655,39 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "r" || event.key === "R") turn(event.shiftKey ? 3 : 1);
   else if (event.key === "f" || event.key === "F") turn(0, true);
   else if (event.key === "Escape") stopPlacing();
+  else return;
+  event.preventDefault();
+});
+
+// ---- full screen: the board and its toolbar fill the screen, where the browser allows it, or else the window
+
+function setFull(on) {
+  if (on === drawing.classList.contains("full")) return;
+  drawing.classList.toggle("full", on);
+  document.documentElement.classList.toggle("no-scroll", on); // (the page behind doesn't scroll)
+  $("l-full").ariaPressed = String(on);
+  $("l-full").title = on ? "Leave full screen (Esc)" : "Full screen (Esc to leave)";
+  // (corners pointing out, or in to leave)
+  $("l-full").querySelector("path").setAttribute("d", on ? "M5 1v4H1M11 1v4h4M15 11h-4v4M1 11h4v4" : "M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4");
+  if (on) drawing.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  render();
+}
+$("l-full").addEventListener("click", () => setFull(!drawing.classList.contains("full")));
+// (the toolbar's buttons don't keep the focus, so Space then plays or stops rather than pressing them again)
+$("l-toolbar").addEventListener("click", (event) => event.target.closest("button")?.blur());
+// (leaving the browser's full screen, as with Esc, leaves ours)
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement) setFull(false);
+  else render();
+});
+
+// Space to play or stop, . to step, and Esc to leave full screen, on the 2D tab
+document.addEventListener("keydown", (event) => {
+  if (canvas.offsetParent === null || event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY)$/.test(event.target.tagName)) return;
+  if (event.key === " ") playOrStop();
+  else if (event.key === ".") stepOnce();
+  else if (event.key === "Escape" && !placing && drawing.classList.contains("full")) setFull(false);
   else return;
   event.preventDefault();
 });
