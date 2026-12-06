@@ -57,6 +57,9 @@ const symbolCount = (p) => p.symbols?.length ?? p.n;
 
 // Corner marks fill the corners first, then the middles of the edges, then the centre (as positions in a 3 × 3 grid).
 const CORNER_PLACES = [[0, 0], [2, 0], [0, 2], [2, 2], [1, 0], [1, 2], [0, 1], [2, 1], [1, 1]];
+// in a puzzle with labels: the same, but from the bottom left (so the first two marks are side by side), keeping
+// clear of the top left, where labels go, until the end (top right, then top centre and top left, under any label)
+const LABEL_PLACES = [[0, 2], [2, 2], [1, 2], [0, 1], [2, 1], [1, 1], [2, 0], [1, 0], [0, 0]];
 
 // The board in root (an element to fill), with its mode buttons in modesEl and its number pad in padEl. onChange()
 // is called after every change to the puzzle or the entries, and after a change of mode.
@@ -141,6 +144,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
 
   function render() {
     if (!puzzle) return;
+    const labelled = Object.values(puzzle.labels ?? {}).some(Boolean);
     const all = puzzle.givens.map((g, cell) => g || entries.values[cell]);
     const revealed = new Set(entries.revealed);
     const clashing = options.clashes ? clashes(all, puzzle.groups) : new Set();
@@ -173,7 +177,8 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
         el.innerHTML = html + `<span class="value${given ? " given" : ""}">${symbol(value)}</span>`;
         continue;
       }
-      const places = label ? CORNER_PLACES.filter(([x, y]) => y > 0 || x === 2) : CORNER_PLACES; // (clear of the label)
+      // (in a puzzle with labels, every cell's marks go in the same order, so neighbours' marks line up)
+      const places = labelled ? LABEL_PLACES : CORNER_PLACES;
       // (in a round cell, the places are drawn in from its edge, to stay inside the circle)
       const [step, inset] = puzzle.round ? [26, 11] : [33.3, 0];
       entries.corner[cell].forEach((d, i) => {

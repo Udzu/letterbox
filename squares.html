@@ -2011,6 +2011,7 @@ colours:
   var cellCount = (p) => widthOf(p) * heightOf(p);
   var symbolCount = (p) => p.symbols?.length ?? p.n;
   var CORNER_PLACES = [[0, 0], [2, 0], [0, 2], [2, 2], [1, 0], [1, 2], [0, 1], [2, 1], [1, 1]];
+  var LABEL_PLACES = [[0, 2], [2, 2], [1, 2], [0, 1], [2, 1], [1, 1], [2, 0], [1, 0], [0, 0]];
   function createBoard(root, { modesEl, padEl, onChange = () => {
   } }) {
     let puzzle = null;
@@ -2082,6 +2083,7 @@ colours:
     }
     function render() {
       if (!puzzle) return;
+      const labelled = Object.values(puzzle.labels ?? {}).some(Boolean);
       const all = puzzle.givens.map((g, cell) => g || entries.values[cell]);
       const revealed = new Set(entries.revealed);
       const clashing = options2.clashes ? clashes(all, puzzle.groups) : /* @__PURE__ */ new Set();
@@ -2112,7 +2114,7 @@ colours:
           el2.innerHTML = html + `<span class="value${given ? " given" : ""}">${symbol(value)}</span>`;
           continue;
         }
-        const places = label ? CORNER_PLACES.filter(([x, y]) => y > 0 || x === 2) : CORNER_PLACES;
+        const places = labelled ? LABEL_PLACES : CORNER_PLACES;
         const [step, inset] = puzzle.round ? [26, 11] : [33.3, 0];
         entries.corner[cell].forEach((d, i) => {
           const [x, y] = places[Math.min(i, places.length - 1)];
