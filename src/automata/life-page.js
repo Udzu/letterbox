@@ -114,25 +114,26 @@ function rate() {
   const [t1, g1] = samples.at(-1);
   return t1 - t0 >= 250 ? ((g1 - g0) * 1000) / (t1 - t0) : null;
 }
+// (each part kept on one line, so the status only wraps between them, after a ·; and the rate in a fixed width,
+// so it doesn't move the rest about as it changes)
 function showStatus() {
   const box = bounds(cells);
-  const size = box ? ` · ${(box.maxX - box.minX + 1).toLocaleString()} × ${(box.maxY - box.minY + 1).toLocaleString()}` : "";
-  const text = `Generation ${generation.toLocaleString()} · ${count(cells.size, "live cell")}${size}`;
+  const parts = [`Generation ${generation.toLocaleString()}`, count(cells.size, "live cell")];
+  if (box) parts.push(`${(box.maxX - box.minX + 1).toLocaleString()} × ${(box.maxY - box.minY + 1).toLocaleString()}`);
   const hz = rate();
   const target = SPEEDS[speedBox.value];
   for (const el of [status, $("l-full-status")]) {
-    if (hz === null) {
-      el.textContent = text;
-      continue;
+    const spans = parts.map((text) => Object.assign(document.createElement("span"), { textContent: text, className: "part" }));
+    if (hz !== null) {
+      const behind = target > 0 && hz < target * 0.9;
+      const shown = hz < 10 ? hz.toFixed(1) : Math.round(hz).toLocaleString();
+      spans.push(Object.assign(document.createElement("span"), {
+        textContent: `${shown} Hz`,
+        className: behind ? "part rate behind" : "part rate",
+        title: target ? `Generations a second: ${behind ? "short of" : "keeping up with"} the speed set, ${target.toLocaleString()} a second` : "Generations a second, as fast as it can go",
+      }));
     }
-    const behind = target > 0 && hz < target * 0.9;
-    const shown = hz < 10 ? hz.toFixed(1) : Math.round(hz).toLocaleString();
-    const span = Object.assign(document.createElement("span"), {
-      textContent: `${shown} Hz`,
-      className: behind ? "behind" : "",
-      title: target ? `Generations a second: ${behind ? "short of" : "keeping up with"} the speed set, ${target.toLocaleString()} a second` : "Generations a second, as fast as it can go",
-    });
-    el.replaceChildren(`${text} · `, span);
+    el.replaceChildren(...spans.flatMap((span, i) => (i ? ["\u00a0· ", span] : [span])));
   }
   status.title = box ? "The generation, the number of live cells, and the width and height of the area they cover" : "";
 }

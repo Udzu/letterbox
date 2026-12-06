@@ -150,6 +150,10 @@
   #l-speed, #l-glow { flex: 1; min-width: 0; margin: 0; }
   #l-speed-label, #l-glow-label { min-width: 7.6em; color: #444; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   .status { margin: 10px 0; font-size: 0.95rem; color: #333; font-variant-numeric: tabular-nums; }
+  /* (room for two lines, so the page doesn't jump as the status wraps or not) */
+  #l-status { line-height: 1.35; min-height: 2.7em; }
+  #l-status .part, .full-status .part { white-space: nowrap; }
+  #l-status .rate, .full-status .rate { display: inline-block; min-width: 4.6em; }
   .buttons + .buttons { margin-top: 8px; }
   details { margin-top: 10px; }
   summary { cursor: pointer; color: #444; }
@@ -1314,23 +1318,22 @@
   }
   function showStatus() {
     const box = bounds(cells);
-    const size = box ? ` \xB7 ${(box.maxX - box.minX + 1).toLocaleString()} \xD7 ${(box.maxY - box.minY + 1).toLocaleString()}` : "";
-    const text = `Generation ${generation.toLocaleString()} \xB7 ${count(cells.size, "live cell")}${size}`;
+    const parts = [`Generation ${generation.toLocaleString()}`, count(cells.size, "live cell")];
+    if (box) parts.push(`${(box.maxX - box.minX + 1).toLocaleString()} \xD7 ${(box.maxY - box.minY + 1).toLocaleString()}`);
     const hz = rate();
     const target = SPEEDS[speedBox.value];
     for (const el of [status, $("l-full-status")]) {
-      if (hz === null) {
-        el.textContent = text;
-        continue;
+      const spans = parts.map((text) => Object.assign(document.createElement("span"), { textContent: text, className: "part" }));
+      if (hz !== null) {
+        const behind = target > 0 && hz < target * 0.9;
+        const shown = hz < 10 ? hz.toFixed(1) : Math.round(hz).toLocaleString();
+        spans.push(Object.assign(document.createElement("span"), {
+          textContent: `${shown} Hz`,
+          className: behind ? "part rate behind" : "part rate",
+          title: target ? `Generations a second: ${behind ? "short of" : "keeping up with"} the speed set, ${target.toLocaleString()} a second` : "Generations a second, as fast as it can go"
+        }));
       }
-      const behind = target > 0 && hz < target * 0.9;
-      const shown = hz < 10 ? hz.toFixed(1) : Math.round(hz).toLocaleString();
-      const span = Object.assign(document.createElement("span"), {
-        textContent: `${shown} Hz`,
-        className: behind ? "behind" : "",
-        title: target ? `Generations a second: ${behind ? "short of" : "keeping up with"} the speed set, ${target.toLocaleString()} a second` : "Generations a second, as fast as it can go"
-      });
-      el.replaceChildren(`${text} \xB7 `, span);
+      el.replaceChildren(...spans.flatMap((span, i) => i ? ["\xA0\xB7 ", span] : [span]));
     }
     status.title = box ? "The generation, the number of live cells, and the width and height of the area they cover" : "";
   }
