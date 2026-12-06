@@ -43,6 +43,9 @@
 //                                                    unweave; split only uses L and R
 //   { type: "define", name, node }                   (?<name>node): matches node, and names it
 //   { type: "ref", name }                            (?&name): matches the named pattern again
+//   { type: "anchor", end }                          \A (the start of the whole string), or \z
+//                                                    (its end) if end; rewritten away before
+//                                                    compiling (see anchors.js)
 //
 // Names can be used before they're defined, but can't refer to themselves (directly or not),
 // since that could describe languages that aren't regular, and must be unique. A custom
@@ -294,6 +297,7 @@ class Parser {
     }
     if (!this.isQuantifierStart()) return atom;
     if (atom.type === "look") throw this.error(atom.boundary ? "A word boundary can't be repeated" : "A lookaround can't be repeated");
+    if (atom.type === "anchor") throw this.error(`${atom.end ? "\\z" : "\\A"} can't be repeated`);
     const [min, max] = this.parseQuantifier();
     if (this.isQuantifierStart()) {
       throw this.error("Parenthesise a repetition before repeating it again, as in (a*)?");
@@ -367,6 +371,11 @@ class Parser {
           this.next();
           return { type: "look", boundary: true, negated: this.next() === "B", span: [start, this.pos] };
         }
+        if (this.peek(1) === "A" || this.peek(1) === "z") {
+          this.next();
+          return { type: "anchor", end: this.next() === "z", span: [start, this.pos] };
+        }
+        if (this.peek(1) === "Z") throw this.error("Write \\z for the end of the string", start, start + 2);
         return { type: "char", cp: this.parseEscape(), span: [start, this.pos] };
       }
       default:
@@ -587,6 +596,7 @@ class Parser {
       throw this.error(`Backreferences (\\${c}) aren't supported, since they match the same text again: (?&name) matches the same pattern`, start, this.pos);
     }
     if (c === "b" || c === "B") throw this.error(`Word boundaries (\\${c}) can't be used inside classes`, start, this.pos);
+    if (c === "A" || c === "z" || c === "Z") throw this.error(`Anchors (\\${c}) can't be used inside classes`, start, this.pos);
     if (c === "E") throw this.error("\\E without \\Q to start a quote", start, this.pos);
     if (c === "Q") throw this.error("Quotes (\\Q...\\E) can't be used inside classes", start, this.pos);
     throw this.error(`Unknown escape \\${c}`, start, this.pos);
@@ -794,6 +804,7 @@ function fmt(node, minLevel) {
     case "any": s = "."; break;
     case "words": s = "@"; break;
     case "ref": s = `(?&${node.name})`; break;
+    case "anchor": s = node.end ? "\\z" : "\\A"; break;
     case "define": s = `(?<${node.name}>${fmt(node.node, 0)})`; break;
     case "shorthand": s = formatShorthand(node); break;
     case "class": s = formatClass(node); break;

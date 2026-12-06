@@ -237,7 +237,7 @@
   <div id="matches"></div>
 
   <div class="help" id="syntax">
-    <p>Patterns match whole strings, so there are no anchors: unlike in most regex dialects, <code>^</code> means interleaving (see below), not the start of the string. All ASCII punctuation except <code>'</code> is reserved, so write <code>\.</code>, <code>\-</code>, <code>\\</code> and so on to match it literally.</p>
+    <p>Patterns match whole strings, so they don't need anchors: unlike in most regex dialects, <code>^</code> means interleaving (see below), not the start of the string. All ASCII punctuation except <code>'</code> is reserved, so write <code>\.</code>, <code>\-</code>, <code>\\</code> and so on to match it literally.</p>
     <table>
       <tr class="heading"><th colspan="2">Characters</th></tr>
       <tr><td><code>a</code> <code>\*</code> <code>\n</code> <code>\u{e9}</code></td><td>a character</td></tr>
@@ -269,6 +269,7 @@
       <tr><td><code>(?=P)</code> <code>(?!P)</code></td><td>what follows starts with P; doesn't (<code>(?!the)[a-z]+</code> matches <i>tea</i> but not <i>then</i>)</td></tr>
       <tr><td><code>(?&lt;=P)</code> <code>(?&lt;!P)</code></td><td>what precedes ends with P; doesn't (<code>[a-z]+(?&lt;!ing)</code> matches <i>sang</i> but not <i>sing</i>)</td></tr>
       <tr><td><code>\b</code> <code>\B</code></td><td>a word boundary (<code>\w</code> on one side only); not one (<code>.*\bcat.*</code> matches <i>a cat</i> but not <i>concat</i>)</td></tr>
+      <tr><td><code>\A</code> <code>\z</code></td><td>the start of the whole string; its end, as in PCRE, for translating patterns with anchors inside (<code>(y|(?!\A)x)+</code> matches <i>yxx</i> but not <i>xyy</i>)</td></tr>
       <tr class="heading"><th colspan="2">Names</th></tr>
       <tr><td><code>(?&lt;v&gt;P)</code> <code>(?&amp;v)</code></td><td>P, named v; P again (the same pattern, not the same text). <code>(?&lt;v&gt;P){0}</code> names P without matching it (<code>(?&lt;c&gt;[^aeiou])[aeiou](?&amp;c)</code> matches <i>cat</i>)</td></tr>
       <tr class="heading"><th colspan="2">Modifiers and transformations</th></tr>
@@ -4730,6 +4731,7 @@
       }
       if (!this.isQuantifierStart()) return atom;
       if (atom.type === "look") throw this.error(atom.boundary ? "A word boundary can't be repeated" : "A lookaround can't be repeated");
+      if (atom.type === "anchor") throw this.error(`${atom.end ? "\\z" : "\\A"} can't be repeated`);
       const [min, max] = this.parseQuantifier();
       if (this.isQuantifierStart()) {
         throw this.error("Parenthesise a repetition before repeating it again, as in (a*)?");
@@ -4808,6 +4810,11 @@
             this.next();
             return { type: "look", boundary: true, negated: this.next() === "B", span: [start, this.pos] };
           }
+          if (this.peek(1) === "A" || this.peek(1) === "z") {
+            this.next();
+            return { type: "anchor", end: this.next() === "z", span: [start, this.pos] };
+          }
+          if (this.peek(1) === "Z") throw this.error("Write \\z for the end of the string", start, start + 2);
           return { type: "char", cp: this.parseEscape(), span: [start, this.pos] };
         }
         default:
@@ -5015,6 +5022,7 @@
         throw this.error(`Backreferences (\\${c}) aren't supported, since they match the same text again: (?&name) matches the same pattern`, start, this.pos);
       }
       if (c === "b" || c === "B") throw this.error(`Word boundaries (\\${c}) can't be used inside classes`, start, this.pos);
+      if (c === "A" || c === "z" || c === "Z") throw this.error(`Anchors (\\${c}) can't be used inside classes`, start, this.pos);
       if (c === "E") throw this.error("\\E without \\Q to start a quote", start, this.pos);
       if (c === "Q") throw this.error("Quotes (\\Q...\\E) can't be used inside classes", start, this.pos);
       throw this.error(`Unknown escape \\${c}`, start, this.pos);
@@ -5677,7 +5685,10 @@
   function compile(ast, options = {}) {
     const fold = options.words && foldedAt(ast);
     if (fold) return foldedWords(options.words, { caseless: options.caseless || fold.caseless, accentless: options.accentless || fold.accentless });
-    if (!options.names) options = { ...options, names: definitions(ast) };
+    if (!options.names) {
+      ast = lowerAnchors(ast);
+      options = { ...options, names: definitions(ast) };
+    }
     const b = new Builder();
     const start = b.state();
     const end = build(b, ast, start, options);
@@ -5870,6 +5881,176 @@
     return end;
   }
 
+  // src/patterns/anchors.js
+  var IN_PLACE = /* @__PURE__ */ new Set(["i", "d", "c"]);
+  var MAX_REPEAT2 = 20;
+  var children = (node2) => [node2.node, node2.left, node2.right, node2.find, node2.insert, node2.split, ...node2.items ?? []].filter(Boolean);
+  function lowerAnchors(ast) {
+    const names = definitions(ast);
+    const anchored = /* @__PURE__ */ new WeakMap();
+    const hasAnchor = (node2) => {
+      if (!anchored.has(node2)) {
+        anchored.set(node2, node2.type === "anchor" || node2.type === "ref" && hasAnchor(names.get(node2.name).node) || children(node2).some(hasAnchor));
+      }
+      return anchored.get(node2);
+    };
+    if (!hasAnchor(ast)) return ast;
+    const firstAnchor = (node2) => node2.type === "anchor" ? node2 : children(node2).map(firstAnchor).find(Boolean);
+    const refuse = (node2, where) => {
+      const anchor = firstAnchor(node2);
+      throw new PatternError(`${anchor.end ? "\\z" : "\\A"} can't be used inside ${where}, since it moves characters around`, ...anchor.span);
+    };
+    const nullables = /* @__PURE__ */ new WeakMap();
+    const nullable2 = (node2) => {
+      if (!nullables.has(node2)) nullables.set(node2, isNullable(node2));
+      return nullables.get(node2);
+    };
+    const isNullable = (node2) => {
+      switch (node2.type) {
+        case "empty":
+          return true;
+        case "char":
+        case "any":
+        case "class":
+        case "shorthand":
+        case "words":
+          return false;
+        case "alt":
+          return node2.items.some(nullable2);
+        case "and":
+          return node2.items.every(nullable2);
+        case "concat":
+          return node2.items.every(nullable2);
+        case "not":
+          return !nullable2(node2.node);
+        case "repeat":
+          return node2.min === 0 || nullable2(node2.node);
+        case "define":
+          return nullable2(node2.node);
+        case "ref":
+          return nullable2(names.get(node2.name).node);
+        default: {
+          const noWords = (n) => n.type === "words" ? NOTHING(n.span) : n;
+          return matches(compile(mapTree(node2, noWords), { names }), "");
+        }
+      }
+    };
+    const EMPTY2 = (span) => ({ type: "empty", span });
+    const NOTHING = (span) => ({ type: "class", negated: false, ranges: [], span });
+    const isNothing = (node2) => node2.type === "class" && !node2.negated && node2.ranges.length === 0 && !node2.shorthands;
+    const concat = (items, span, implicit = false) => {
+      items = items.filter((n) => n.type !== "empty").flatMap((n) => n.type === "concat" ? n.items : [n]);
+      if (items.some(isNothing)) return NOTHING(span);
+      return items.length === 0 ? EMPTY2(span) : items.length === 1 ? items[0] : { type: "concat", items, span, ...implicit && { implicit } };
+    };
+    const alt2 = (items, span, implicit = true) => {
+      items = items.filter((n) => !isNothing(n));
+      return items.length === 0 ? NOTHING(span) : items.length === 1 ? items[0] : { type: "alt", items, span, ...implicit && { implicit } };
+    };
+    const nonempty = (node2) => {
+      if (isNothing(node2) || !nullable2(node2)) return node2;
+      const more = { type: "repeat", node: { type: "any", span: node2.span }, min: 1, max: null, span: node2.span, implicit: true };
+      return { type: "and", items: [node2, more], span: node2.span, implicit: true };
+    };
+    const memo = /* @__PURE__ */ new WeakMap();
+    const lower = (node2, s, e) => {
+      if (!hasAnchor(node2)) return node2;
+      if (!memo.has(node2)) memo.set(node2, [null, null, null, null]);
+      const cache = memo.get(node2);
+      const i = (s ? 1 : 0) + (e ? 2 : 0);
+      return cache[i] ??= rewrite(node2, s, e);
+    };
+    const canBeEmpty = (node2, s, e) => nullable2(lower(node2, s, e));
+    const rewrite = (node2, s, e) => {
+      const { span } = node2;
+      switch (node2.type) {
+        case "anchor":
+          return (node2.end ? e : s) ? EMPTY2(span) : NOTHING(span);
+        case "alt":
+          return alt2(node2.items.map((n) => lower(n, s, e)), span, false);
+        case "and": {
+          const items = node2.items.map((n) => lower(n, s, e));
+          return items.some(isNothing) ? NOTHING(span) : { ...node2, items };
+        }
+        case "not":
+          return { ...node2, node: lower(node2.node, s, e) };
+        case "concat":
+          return sequence2(node2.items, s, e, span);
+        case "repeat":
+          return repeat2(node2, s, e);
+        case "define":
+          return lower(node2.node, s, e);
+        case "ref":
+          throw new PatternError(`(?&${node2.name}) can't be used, since its pattern has \\A or \\z in it`, ...span);
+        case "modifier":
+          if (IN_PLACE.has(node2.flag)) return { ...node2, node: lower(node2.node, s, e) };
+          return refuse(node2, `(?${node2.flag}:...)`);
+        case "spatial":
+          return refuse(node2, `the ${node2.op} operator`);
+        case "slice":
+          return refuse(node2, "a slice");
+        case "replace":
+          return refuse(node2, `(?${node2.strict ? "Z" : "z"}:...)`);
+        case "split":
+          return refuse(node2, `(?${node2.unweave ? "u" : "w"}:...)`);
+        default:
+          throw new Error(`Unexpected node type ${node2.type} with an anchor`);
+      }
+    };
+    const sequence2 = (items, s, e, span) => {
+      const n = items.length;
+      if (!s && !e) return concat(items.map((x) => lower(x, false, false)), span);
+      const branches = [];
+      if (items.every((x) => canBeEmpty(x, s, e))) branches.push(EMPTY2(span));
+      const firsts = s ? [...items.keys()] : [0];
+      const lasts = e ? [...items.keys()] : [n - 1];
+      for (const first of firsts) {
+        if (s && !items.slice(0, first).every((x) => canBeEmpty(x, true, false))) break;
+        for (const last of lasts) {
+          if (last < first) continue;
+          if (e && !items.slice(last + 1).every((x) => canBeEmpty(x, false, true))) continue;
+          let middle;
+          if (first === last) middle = [nonempty(lower(items[first], s, e))];
+          else {
+            const head = s ? nonempty(lower(items[first], true, false)) : lower(items[first], false, false);
+            const tail = e ? nonempty(lower(items[last], false, true)) : lower(items[last], false, false);
+            middle = [head, ...items.slice(first + 1, last).map((x) => lower(x, false, false)), tail];
+          }
+          const before = s ? [] : items.slice(0, first).map((x) => lower(x, false, false));
+          const after = e ? [] : items.slice(last + 1).map((x) => lower(x, false, false));
+          branches.push(concat([...before, ...middle, ...after], span));
+        }
+      }
+      return alt2(branches, span);
+    };
+    const repeat2 = (node2, s, e) => {
+      const { min, max, span } = node2;
+      if (!s && !e) return { ...node2, node: lower(node2.node, false, false) };
+      if (Math.max(min, max ?? 0) > MAX_REPEAT2) {
+        throw new PatternError(`A repetition around \\A or \\z can't be more than ${MAX_REPEAT2} times`, ...span);
+      }
+      if (min === 0 && max === null) {
+        const x = node2.node;
+        const once = nonempty(lower(x, s, e));
+        const middle = { type: "repeat", node: lower(x, false, false), min: 0, max: null, span, implicit: true };
+        const head = s ? nonempty(lower(x, true, false)) : lower(x, false, false);
+        const tail = e ? nonempty(lower(x, false, true)) : lower(x, false, false);
+        const many = concat(s && e ? [head, middle, tail] : s ? [head, middle] : [middle, tail], span, true);
+        return alt2([EMPTY2(span), s && e ? once : NOTHING(span), many], span);
+      }
+      const optional = { type: "alt", items: [node2.node, EMPTY2(span)], span };
+      const items = [...new Array(min).fill(node2.node), ...max === null ? [{ ...node2, min: 0 }] : new Array(max - min).fill(optional)];
+      return sequence2(items, s, e, span);
+    };
+    return lower(ast, true, true);
+  }
+  function mapTree(node2, f) {
+    const copy = { ...node2 };
+    for (const key of ["node", "left", "right", "find", "insert"]) if (copy[key]) copy[key] = mapTree(copy[key], f);
+    if (copy.items) copy.items = copy.items.map((n) => mapTree(n, f));
+    return f(copy);
+  }
+
   // src/patterns/explain.js
   var BUDGET = 3e5;
   var TooComplexToExplain = class extends Error {
@@ -5923,7 +6104,7 @@
   }
   function explain(ctx, node2, cells, fold) {
     tick(ctx);
-    const tree = (children = [], extra = {}) => ({ node: node2, cells, children, ...extra });
+    const tree = (children2 = [], extra = {}) => ({ node: node2, cells, children: children2, ...extra });
     const sub = (child, part, ci = fold) => explain(ctx, child, part, ci);
     switch (node2.type) {
       case "empty":
@@ -6425,7 +6606,7 @@
     }
   }
   function parseWith(normalized, { caseless, accentless }) {
-    let ast = parse(normalized);
+    let ast = lowerAnchors(parse(normalized));
     const wrap = (flag) => ({ type: "modifier", flag, count: null, node: ast, span: [0, normalized.length] });
     if (accentless) ast = wrap("d");
     if (caseless) ast = wrap("i");

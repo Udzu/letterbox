@@ -5,6 +5,7 @@
 // refer to the normalised pattern, which is almost always identical to what was typed.
 
 import { parse, PatternError } from "./parser.js";
+import { lowerAnchors } from "./anchors.js";
 import { compile as compileAst } from "./compile.js";
 import { explainer as explainerAst, layout } from "./explain.js";
 import { MAX_STATES, TooManyStatesError, limitFor, matches as nfaMatches, run as nfaRun, withStateLimit } from "./nfa.js";
@@ -42,7 +43,8 @@ export function compile(pattern, { words, caseless = false, accentless = false }
 // accentless or caseless, so that ignoring accents or case throughout behaves exactly like the
 // modifiers
 function parseWith(normalized, { caseless, accentless }) {
-  let ast = parse(normalized);
+  // (anchors are rewritten away here, so explanations see the same tree that's compiled)
+  let ast = lowerAnchors(parse(normalized));
   const wrap = (flag) => ({ type: "modifier", flag, count: null, node: ast, span: [0, normalized.length] });
   if (accentless) ast = wrap("d");
   if (caseless) ast = wrap("i");

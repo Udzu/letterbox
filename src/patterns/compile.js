@@ -30,6 +30,7 @@
 // - the returned end state has no outgoing edges yet, unless it is `from` itself.
 
 import { anagram } from "./anagram.js";
+import { lowerAnchors } from "./anchors.js";
 import { CharSet } from "./charset.js";
 import { accentClose, caseClose, mirrorSet, shiftSet } from "./letters.js";
 import { Builder, complement, determinize, intersect, mapLabels, minimize, removeEpsilons, reverse, trim } from "./nfa.js";
@@ -124,7 +125,11 @@ export function compile(ast, options = {}) {
   // and (?d:@), made once
   const fold = options.words && foldedAt(ast);
   if (fold) return foldedWords(options.words, { caseless: options.caseless || fold.caseless, accentless: options.accentless || fold.accentless });
-  if (!options.names) options = { ...options, names: definitions(ast) };
+  // (at the top level: anchors are rewritten away first, and names found)
+  if (!options.names) {
+    ast = lowerAnchors(ast);
+    options = { ...options, names: definitions(ast) };
+  }
   const b = new Builder();
   const start = b.state();
   const end = build(b, ast, start, options);
