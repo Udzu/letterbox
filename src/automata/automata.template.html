@@ -144,8 +144,10 @@
   #l-grid button[aria-pressed="true"] { background: #000; border-color: #000; }
   #l-play { min-width: 4.5em; }
   #l-speed-field { margin: 10px 0 0; }
-  #l-speed { flex: 1; min-width: 0; margin: 0; }
-  #l-speed-label { min-width: 6.5em; color: #444; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  #l-glow-field { margin: 6px 0 0; }
+  #l-speed-field > label, #l-glow-field > label { min-width: 5.3em; } /* (so the sliders line up) */
+  #l-speed, #l-glow { flex: 1; min-width: 0; margin: 0; }
+  #l-speed-label, #l-glow-label { min-width: 7.6em; color: #444; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   .status { margin: 10px 0; font-size: 0.95rem; color: #333; font-variant-numeric: tabular-nums; }
   .buttons + .buttons { margin-top: 8px; }
   details { margin-top: 10px; }
@@ -167,7 +169,8 @@
   #l-drawing.full > .hint { display: none; }
   #l-toolbar .full-run { gap: 6px; align-items: center; flex-wrap: wrap; }
   #l-toolbar .full-run input[type="range"] { width: 7em; padding: 0; }
-  .full-status { color: #666; font-size: 0.85rem; }
+  .full-status, .full-label { color: #666; font-size: 0.85rem; }
+  #l-toolbar .full-label { margin-left: 4px; }
   #l-status .behind, .full-status .behind { color: #c05a00; }
   #l-canvas { display: block; width: 100%; border: 1px solid #ccc; box-sizing: border-box; touch-action: none; }
   #l-canvas.move { cursor: grab; }
@@ -280,6 +283,7 @@
       <button type="button" id="l-reset" title="Back to the pattern as last drawn or loaded">Reset</button>
     </div>
     <div class="field" id="l-speed-field"><label for="l-speed">Speed</label><input id="l-speed" type="range" min="0" max="19" step="1" value="6" title="Slower ([) or faster (])"><span id="l-speed-label"></span></div>
+    <div class="field" id="l-glow-field"><label for="l-glow">Afterglow</label><input id="l-glow" type="range" min="0" max="12" step="1" value="0" autocomplete="off" title="Cells that die leave a trail, fading over this many generations: shorter ({) or longer (})"><span id="l-glow-label"></span></div>
     <p id="l-status" class="status" aria-live="off"></p>
     <div class="buttons">
       <button type="button" id="l-clear">Clear</button>
@@ -302,7 +306,8 @@
       <span class="full-only full-run">
         <button type="button" id="l-full-play" title="Play or stop (Space)">Play</button>
         <button type="button" id="l-full-step" title="Step (.)">Step</button>
-        <input id="l-full-speed" type="range" min="0" max="19" step="1" value="6" title="Speed: slower ([) or faster (])" aria-label="Speed">
+        <label class="full-label" for="l-full-speed">Speed</label><input id="l-full-speed" type="range" min="0" max="19" step="1" value="6" title="Speed: slower ([) or faster (])">
+        <label class="full-label" for="l-full-glow">Afterglow</label><input id="l-full-glow" type="range" min="0" max="12" step="1" value="0" autocomplete="off">
         <span id="l-full-status" class="full-status"></span>
       </span>
       <button type="button" id="l-full" class="full-toggle" title="Full screen (Esc to leave)" aria-label="Full screen" aria-pressed="false">&#8203;<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg></button>
