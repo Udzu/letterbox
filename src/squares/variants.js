@@ -13,6 +13,7 @@
 import { DIFFICULTIES, SUDOKU_BOXES, generate, rowsAndColumns, sudokuBoxes } from "./latin.js";
 import { CALCUDOKU_SIZES, cageMet, cageTuples, clue, generateCalcudoku } from "./calcudoku.js";
 import { FUTOSHIKI_SIZES, generateFutoshiki } from "./futoshiki.js";
+import { RENZOKU_SIZES, brokenDots, dotCages, generateRenzoku } from "./renzoku.js";
 import { CHAIN_SIZES, generateChains, touching } from "./chains.js";
 import { JIGSAW_SIZES, joined, makeJigsaw } from "./jigsaw.js";
 import { cageOutlines, generateKiller, killerCages } from "./killer.js";
@@ -174,6 +175,42 @@ const futoshiki = {
     && [1, p.n].includes(Math.abs(pair[0] - pair[1]))),
 };
 
+// A dot between two neighbouring cells [a, b], as SVG: a small disc on the line between them, with a white outline
+// (hollow, for Kropki's white dots).
+function dotPath(n, [a, b], hollow = false) {
+  const x = ((a % n) + (b % n) + 1) / 2;
+  const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
+  return hollow ? `<circle class="dot-halo" cx="${x}" cy="${y}" r="0.09"/><circle class="dot hollow" cx="${x}" cy="${y}" r="0.09"/>`
+    : `<circle class="dot" cx="${x}" cy="${y}" r="0.09"/>`;
+}
+
+const isPairs = (pairs, n) => Array.isArray(pairs) && pairs.every((pair) => Array.isArray(pair) && pair.length === 2
+  && pair.every((c) => Number.isInteger(c) && c >= 0 && c < n * n) && [1, n].includes(pair[1] - pair[0]));
+
+// Renzoku, stored with dots (pairs of neighbouring cells whose numbers are consecutive: all of them), and with the
+// option of Kropki's black dots (black: pairs where one number is twice the other, null without).
+const renzoku = {
+  name: "Renzoku",
+  sizes: RENZOKU_SIZES,
+  size: 6,
+  options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)" }],
+  generate({ n, difficulty, kropki = false }) {
+    return { n, difficulty, ...generateRenzoku(n, difficulty, { kropki }) };
+  },
+  layout(stored) {
+    const { n, dots, black } = stored;
+    const broken = (values) => brokenDots(n, dots, values, black);
+    const marks = dots.map((pair) => dotPath(n, pair, !!black)).join("") + (black || []).map((pair) => dotPath(n, pair)).join("");
+    return { ...stored, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), marks, broken };
+  },
+  logic: ({ n, dots, black }) => ({ cages: dotCages(n, dots, black) }),
+  rules: ({ n, black }) => (black
+    ? `Fill each row and column with 1 to ${n}. A white dot joins two neighbouring cells whose numbers differ by 1, and a black dot two where one number is twice the other (1 and 2 may have either). Cells with no dot between them are neither.`
+    : `Fill each row and column with 1 to ${n}, so that a dot joins every two neighbouring cells whose numbers differ by 1: cells with no dot between them don't.`),
+  details: ({ n, difficulty, givens, black }) => `${n} × ${n}${black ? " Kropki" : ""}, ${difficulty}, ${givenCount(givens)} given.`,
+  valid: (p) => validBasics(p, renzoku.sizes) && isPairs(p.dots, p.n) && (p.black == null || isPairs(p.black, p.n)),
+};
+
 // colours for the chains' lines, distinct and dark enough to see on white
 export const CHAIN_COLOURS = ["#e15759", "#4e79a7", "#59a14f", "#f28e2b", "#b07aa1", "#76b7b2", "#edc948", "#9c755f", "#ff9da7"];
 
@@ -223,4 +260,4 @@ const skyscrapers = {
     && p.clues[side].every(isNumber(p.n))),
 };
 
-export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, skyscrapers };
+export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers };

@@ -5,7 +5,8 @@
 // - "single": a cell with only one number left, the others all being in its groups;
 // - "cage": a cell of a cage where only one number lets the cage make its target (Calcudoku), or "clue", of a row
 //   or column where only one number fits the clues at its ends (Skyscrapers: cages of kind "clue");
-// - "signs": a cell where the signs next to it leave only one number (Futoshiki);
+// - "signs": a cell where the signs next to it leave only one number (Futoshiki), or "dots", where the dots (and
+//   missing dots) between it and its neighbours do (Renzoku: cages of kind "dot");
 // - "steps": a cell with only one number left once all those rules have been used over and over;
 // - "none": no step those rules find, so just a cell with as few numbers left as any, to fill in.
 // A hint is { rule, cell, value, area }, with area the cells the reasoning is about (a group, cage or signs) and,
@@ -49,7 +50,7 @@ export function findHint({ n, groups, cages = [], less = [], solution }, grid) {
     if (empty(cell) && single(basic[cell])) return { rule: "single", cell, value: digitOf(basic[cell]), area: [] };
   }
   for (const { cells: inCage, tuples, kind } of cages) {
-    if (!inCage.some(empty)) continue;
+    if (kind === "dot" || !inCage.some(empty)) continue;
     const masks = inCage.map(() => 0);
     for (const t of tuples) {
       if (t.every((d, i) => basic[inCage[i]] & (1 << (d - 1)))) t.forEach((d, i) => (masks[i] |= 1 << (d - 1)));
@@ -69,6 +70,22 @@ export function findHint({ n, groups, cages = [], less = [], solution }, grid) {
       area.push(a === cell ? b : a);
     }
     if (area.length && single(cands)) return { rule: "signs", cell, value: digitOf(cands), area };
+  }
+  // (the dots: each neighbour's candidates allow only the numbers next to them, or only those not next to them)
+  const dots = cages.filter((cage) => cage.kind === "dot");
+  for (let cell = 0; cell < cells; cell++) {
+    if (!empty(cell) || !dots.length) continue;
+    let cands = basic[cell];
+    const area = [];
+    for (const { cells: [a, b], tuples } of dots) {
+      if (a !== cell && b !== cell) continue;
+      const [other, mine] = a === cell ? [b, 0] : [a, 1];
+      let allowed = 0;
+      for (const t of tuples) if (basic[other] & (1 << (t[1 - mine] - 1))) allowed |= 1 << (t[mine] - 1);
+      if ((cands & allowed) !== cands) area.push(other);
+      cands &= allowed;
+    }
+    if (area.length && single(cands)) return { rule: "dots", cell, value: digitOf(cands), area };
   }
   const deep = solver(n, groups, cages, less).candidates(grid);
   if (deep) {

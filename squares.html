@@ -97,6 +97,10 @@
   .board .lines .cage { stroke: #555; stroke-width: 1.2; stroke-dasharray: 3 3; }
 
   .board .lines .sign-halo { stroke: #fff; stroke-width: 6; }
+  .board .lines .dot, .board .lines .dot-halo { vector-effect: non-scaling-stroke; }
+  .board .lines .dot { fill: #000; stroke: #fff; stroke-width: 2; }
+  .board .lines .dot-halo { fill: none; stroke: #fff; stroke-width: 5; }
+  .board .lines .dot.hollow { fill: #fff; stroke: #000; stroke-width: 1.6; }
   .cell { position: relative; overflow: hidden; }
   .cell.shaded { background: #e4ebf5; }
   .cell.related::before, .cell.same::before { content: ""; position: absolute; inset: 0; }
@@ -222,7 +226,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -467,15 +471,15 @@ colours:
           for (let i = 0; i < k; i++) if (cands[inCage[i]] !== checked[inCage[i]]) dirty = true;
           if (!dirty) continue;
           masks.fill(0);
-          let fits = false;
+          let fits2 = false;
           for (let t = 0; t < bits.length; t += k) {
             let ok = true;
             for (let i = 0; i < k && ok; i++) ok = (cands[inCage[i]] & bits[t + i]) !== 0;
             if (!ok) continue;
-            fits = true;
+            fits2 = true;
             for (let i = 0; i < k; i++) masks[i] |= bits[t + i];
           }
-          if (!fits) return false;
+          if (!fits2) return false;
           for (let i = 0; i < k; i++) {
             const cell = inCage[i];
             if ((cands[cell] & masks[i]) !== cands[cell]) {
@@ -645,14 +649,14 @@ colours:
   function cagesFor(n, sizes, random) {
     const owner = new Array(n * n).fill(-1);
     const cages = [];
-    const neighbours = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    const neighbours2 = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
     for (const start of shuffle([...owner.keys()], random)) {
       if (owner[start] >= 0) continue;
       const size = pick(sizes, random) + 1;
       const cage = [start];
       owner[start] = cages.length;
       while (cage.length < size) {
-        const free = cage.flatMap(neighbours).filter((c) => owner[c] < 0);
+        const free = cage.flatMap(neighbours2).filter((c) => owner[c] < 0);
         if (!free.length) break;
         const next = free[Math.floor(random() * free.length)];
         owner[next] = cages.length;
@@ -663,7 +667,7 @@ colours:
     if (sizes[0] === 0) {
       for (let i = 0; i < cages.length; i++) {
         if (cages[i].length !== 1) continue;
-        const near = shuffle(neighbours(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
+        const near = shuffle(neighbours2(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
         cages[near].push(cages[i][0]);
         owner[cages[i][0]] = near;
         cages[i] = [];
@@ -813,6 +817,80 @@ colours:
       const less = [...kept].sort((a, b) => a - b).map((i) => signs[i]);
       const result = { givens, less, solution };
       if (difficulty !== "hard" || !check().singlesSolve(givens)) return result;
+      fallback ??= result;
+    }
+    return fallback;
+  }
+
+  // src/squares/renzoku.js
+  var RENZOKU_SIZES = [4, 5, 6, 7, 8, 9];
+  var EASY_GIVENS = 0.35;
+  function neighbours(n) {
+    const pairs = [];
+    for (let cell = 0; cell < n * n; cell++) {
+      if (cell % n < n - 1) pairs.push([cell, cell + 1]);
+      if (cell < n * (n - 1)) pairs.push([cell, cell + n]);
+    }
+    return pairs;
+  }
+  var key = ([a, b]) => `${a},${b}`;
+  var consecutive = (x, y) => Math.abs(x - y) === 1;
+  var double = (x, y) => x === 2 * y || y === 2 * x;
+  function fits(x, y, between, kropki) {
+    if (between === "white") return consecutive(x, y);
+    if (between === "black") return double(x, y);
+    return !consecutive(x, y) && !(kropki && double(x, y));
+  }
+  function betweens(dots, black) {
+    return new Map([...dots.map((p) => [key(p), "white"]), ...(black || []).map((p) => [key(p), "black"])]);
+  }
+  function dotCages(n, dots, black = null) {
+    const between = betweens(dots, black);
+    const tuples = {};
+    for (const kind of ["white", "black", ""]) {
+      tuples[kind] = [];
+      for (let x = 1; x <= n; x++) for (let y = 1; y <= n; y++) if (x !== y && fits(x, y, kind, !!black)) tuples[kind].push([x, y]);
+    }
+    return neighbours(n).map((pair) => ({ cells: pair, tuples: tuples[between.get(key(pair)) || ""], kind: "dot" }));
+  }
+  function dotsOf(n, solution, { kropki = false, random = Math.random } = {}) {
+    const dots = [];
+    const black = kropki ? [] : null;
+    for (const pair of neighbours(n)) {
+      const [x, y] = pair.map((c) => solution[c]);
+      const white = consecutive(x, y);
+      if (kropki && double(x, y) && (!white || random() < 0.5)) black.push(pair);
+      else if (white) dots.push(pair);
+    }
+    return { dots, black };
+  }
+  function brokenDots(n, dots, values, black = null) {
+    const between = betweens(dots, black);
+    return neighbours(n).filter(([a, b]) => values[a] && values[b] && !fits(values[a], values[b], between.get(key([a, b])), !!black)).flat();
+  }
+  function generateRenzoku(n, difficulty = "medium", { kropki = false, random = Math.random, time = 1e3 } = {}) {
+    const groups = rowsAndColumns(n);
+    const latin = solver(n, groups);
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = latin.solve(empty, { limit: 1, random }).solution;
+      const { dots, black } = dotsOf(n, solution, { kropki, random });
+      const s = solver(n, groups, dotCages(n, dots, black));
+      const givens = solution.slice();
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_GIVENS) : 0;
+      let count = n * n;
+      for (const cell of shuffle([...givens.keys()], random)) {
+        if (count <= keep) break;
+        givens[cell] = 0;
+        const { count: answers, gaveUp } = s.solve(givens, { steps: 2e3 });
+        if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count--;
+        else givens[cell] = solution[cell];
+      }
+      const result = { givens, dots, black, solution };
+      if (difficulty !== "hard" || !s.singlesSolve(givens)) return result;
       fallback ??= result;
     }
     return fallback;
@@ -1255,6 +1333,31 @@ colours:
     details: ({ n, difficulty, givens, less }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${less.length} ${less.length === 1 ? "sign" : "signs"} given.`,
     valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
   };
+  function dotPath(n, [a, b], hollow = false) {
+    const x = (a % n + b % n + 1) / 2;
+    const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
+    return hollow ? `<circle class="dot-halo" cx="${x}" cy="${y}" r="0.09"/><circle class="dot hollow" cx="${x}" cy="${y}" r="0.09"/>` : `<circle class="dot" cx="${x}" cy="${y}" r="0.09"/>`;
+  }
+  var isPairs = (pairs, n) => Array.isArray(pairs) && pairs.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < n * n) && [1, n].includes(pair[1] - pair[0]));
+  var renzoku = {
+    name: "Renzoku",
+    sizes: RENZOKU_SIZES,
+    size: 6,
+    options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)" }],
+    generate({ n, difficulty, kropki = false }) {
+      return { n, difficulty, ...generateRenzoku(n, difficulty, { kropki }) };
+    },
+    layout(stored) {
+      const { n, dots, black } = stored;
+      const broken = (values) => brokenDots(n, dots, values, black);
+      const marks = dots.map((pair) => dotPath(n, pair, !!black)).join("") + (black || []).map((pair) => dotPath(n, pair)).join("");
+      return { ...stored, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), marks, broken };
+    },
+    logic: ({ n, dots, black }) => ({ cages: dotCages(n, dots, black) }),
+    rules: ({ n, black }) => black ? `Fill each row and column with 1 to ${n}. A white dot joins two neighbouring cells whose numbers differ by 1, and a black dot two where one number is twice the other (1 and 2 may have either). Cells with no dot between them are neither.` : `Fill each row and column with 1 to ${n}, so that a dot joins every two neighbouring cells whose numbers differ by 1: cells with no dot between them don't.`,
+    details: ({ n, difficulty, givens, black }) => `${n} \xD7 ${n}${black ? " Kropki" : ""}, ${difficulty}, ${givenCount(givens)} given.`,
+    valid: (p) => validBasics(p, renzoku.sizes) && isPairs(p.dots, p.n) && (p.black == null || isPairs(p.black, p.n))
+  };
   var CHAIN_COLOURS = ["#e15759", "#4e79a7", "#59a14f", "#f28e2b", "#b07aa1", "#76b7b2", "#edc948", "#9c755f", "#ff9da7"];
   var chain = {
     name: "Chain Sudoku",
@@ -1295,7 +1398,7 @@ colours:
     },
     valid: (p) => validBasics(p, skyscrapers.sizes) && p.clues && SIDES.every((side) => Array.isArray(p.clues[side]) && p.clues[side].length === p.n && p.clues[side].every(isNumber(p.n)))
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, skyscrapers };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers };
 
   // src/squares/worker.js
   self.onmessage = ({ data: { id, variant, settings } }) => {
@@ -1385,15 +1488,15 @@ colours:
           for (let i = 0; i < k; i++) if (cands[inCage[i]] !== checked2[inCage[i]]) dirty = true;
           if (!dirty) continue;
           masks.fill(0);
-          let fits = false;
+          let fits2 = false;
           for (let t = 0; t < bits2.length; t += k) {
             let ok = true;
             for (let i = 0; i < k && ok; i++) ok = (cands[inCage[i]] & bits2[t + i]) !== 0;
             if (!ok) continue;
-            fits = true;
+            fits2 = true;
             for (let i = 0; i < k; i++) masks[i] |= bits2[t + i];
           }
-          if (!fits) return false;
+          if (!fits2) return false;
           for (let i = 0; i < k; i++) {
             const cell = inCage[i];
             if ((cands[cell] & masks[i]) !== cands[cell]) {
@@ -1578,14 +1681,14 @@ colours:
   function cagesFor(n, sizes, random) {
     const owner = new Array(n * n).fill(-1);
     const cages = [];
-    const neighbours2 = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    const neighbours3 = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
     for (const start of shuffle([...owner.keys()], random)) {
       if (owner[start] >= 0) continue;
       const size = pick(sizes, random) + 1;
       const cage = [start];
       owner[start] = cages.length;
       while (cage.length < size) {
-        const free = cage.flatMap(neighbours2).filter((c) => owner[c] < 0);
+        const free = cage.flatMap(neighbours3).filter((c) => owner[c] < 0);
         if (!free.length) break;
         const next = free[Math.floor(random() * free.length)];
         owner[next] = cages.length;
@@ -1596,7 +1699,7 @@ colours:
     if (sizes[0] === 0) {
       for (let i = 0; i < cages.length; i++) {
         if (cages[i].length !== 1) continue;
-        const near = shuffle(neighbours2(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
+        const near = shuffle(neighbours3(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
         cages[near].push(cages[i][0]);
         owner[cages[i][0]] = near;
         cages[i] = [];
@@ -1746,6 +1849,80 @@ colours:
       const less = [...kept].sort((a, b) => a - b).map((i) => signs[i]);
       const result = { givens, less, solution };
       if (difficulty !== "hard" || !check().singlesSolve(givens)) return result;
+      fallback ??= result;
+    }
+    return fallback;
+  }
+
+  // src/squares/renzoku.js
+  var RENZOKU_SIZES = [4, 5, 6, 7, 8, 9];
+  var EASY_GIVENS = 0.35;
+  function neighbours(n) {
+    const pairs = [];
+    for (let cell = 0; cell < n * n; cell++) {
+      if (cell % n < n - 1) pairs.push([cell, cell + 1]);
+      if (cell < n * (n - 1)) pairs.push([cell, cell + n]);
+    }
+    return pairs;
+  }
+  var key = ([a, b]) => `${a},${b}`;
+  var consecutive = (x, y) => Math.abs(x - y) === 1;
+  var double = (x, y) => x === 2 * y || y === 2 * x;
+  function fits(x, y, between, kropki) {
+    if (between === "white") return consecutive(x, y);
+    if (between === "black") return double(x, y);
+    return !consecutive(x, y) && !(kropki && double(x, y));
+  }
+  function betweens(dots, black) {
+    return new Map([...dots.map((p) => [key(p), "white"]), ...(black || []).map((p) => [key(p), "black"])]);
+  }
+  function dotCages(n, dots, black = null) {
+    const between = betweens(dots, black);
+    const tuples = {};
+    for (const kind of ["white", "black", ""]) {
+      tuples[kind] = [];
+      for (let x = 1; x <= n; x++) for (let y = 1; y <= n; y++) if (x !== y && fits(x, y, kind, !!black)) tuples[kind].push([x, y]);
+    }
+    return neighbours(n).map((pair) => ({ cells: pair, tuples: tuples[between.get(key(pair)) || ""], kind: "dot" }));
+  }
+  function dotsOf(n, solution, { kropki = false, random = Math.random } = {}) {
+    const dots = [];
+    const black = kropki ? [] : null;
+    for (const pair of neighbours(n)) {
+      const [x, y] = pair.map((c) => solution[c]);
+      const white = consecutive(x, y);
+      if (kropki && double(x, y) && (!white || random() < 0.5)) black.push(pair);
+      else if (white) dots.push(pair);
+    }
+    return { dots, black };
+  }
+  function brokenDots(n, dots, values, black = null) {
+    const between = betweens(dots, black);
+    return neighbours(n).filter(([a, b]) => values[a] && values[b] && !fits(values[a], values[b], between.get(key([a, b])), !!black)).flat();
+  }
+  function generateRenzoku(n, difficulty = "medium", { kropki = false, random = Math.random, time = 1e3 } = {}) {
+    const groups = rowsAndColumns(n);
+    const latin = solver(n, groups);
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = latin.solve(empty, { limit: 1, random }).solution;
+      const { dots, black } = dotsOf(n, solution, { kropki, random });
+      const s = solver(n, groups, dotCages(n, dots, black));
+      const givens = solution.slice();
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_GIVENS) : 0;
+      let count2 = n * n;
+      for (const cell of shuffle([...givens.keys()], random)) {
+        if (count2 <= keep) break;
+        givens[cell] = 0;
+        const { count: answers, gaveUp } = s.solve(givens, { steps: 2e3 });
+        if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count2--;
+        else givens[cell] = solution[cell];
+      }
+      const result = { givens, dots, black, solution };
+      if (difficulty !== "hard" || !s.singlesSolve(givens)) return result;
       fallback ??= result;
     }
     return fallback;
@@ -2188,6 +2365,31 @@ colours:
     details: ({ n, difficulty, givens, less }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${less.length} ${less.length === 1 ? "sign" : "signs"} given.`,
     valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
   };
+  function dotPath(n, [a, b], hollow = false) {
+    const x = (a % n + b % n + 1) / 2;
+    const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
+    return hollow ? `<circle class="dot-halo" cx="${x}" cy="${y}" r="0.09"/><circle class="dot hollow" cx="${x}" cy="${y}" r="0.09"/>` : `<circle class="dot" cx="${x}" cy="${y}" r="0.09"/>`;
+  }
+  var isPairs = (pairs, n) => Array.isArray(pairs) && pairs.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < n * n) && [1, n].includes(pair[1] - pair[0]));
+  var renzoku = {
+    name: "Renzoku",
+    sizes: RENZOKU_SIZES,
+    size: 6,
+    options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)" }],
+    generate({ n, difficulty, kropki = false }) {
+      return { n, difficulty, ...generateRenzoku(n, difficulty, { kropki }) };
+    },
+    layout(stored2) {
+      const { n, dots, black } = stored2;
+      const broken = (values) => brokenDots(n, dots, values, black);
+      const marks = dots.map((pair) => dotPath(n, pair, !!black)).join("") + (black || []).map((pair) => dotPath(n, pair)).join("");
+      return { ...stored2, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), marks, broken };
+    },
+    logic: ({ n, dots, black }) => ({ cages: dotCages(n, dots, black) }),
+    rules: ({ n, black }) => black ? `Fill each row and column with 1 to ${n}. A white dot joins two neighbouring cells whose numbers differ by 1, and a black dot two where one number is twice the other (1 and 2 may have either). Cells with no dot between them are neither.` : `Fill each row and column with 1 to ${n}, so that a dot joins every two neighbouring cells whose numbers differ by 1: cells with no dot between them don't.`,
+    details: ({ n, difficulty, givens, black }) => `${n} \xD7 ${n}${black ? " Kropki" : ""}, ${difficulty}, ${givenCount(givens)} given.`,
+    valid: (p) => validBasics(p, renzoku.sizes) && isPairs(p.dots, p.n) && (p.black == null || isPairs(p.black, p.n))
+  };
   var CHAIN_COLOURS = ["#e15759", "#4e79a7", "#59a14f", "#f28e2b", "#b07aa1", "#76b7b2", "#edc948", "#9c755f", "#ff9da7"];
   var chain = {
     name: "Chain Sudoku",
@@ -2228,7 +2430,7 @@ colours:
     },
     valid: (p) => validBasics(p, skyscrapers.sizes) && p.clues && SIDES.every((side) => Array.isArray(p.clues[side]) && p.clues[side].length === p.n && p.clues[side].every(isNumber(p.n)))
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, skyscrapers };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers };
 
   // src/squares/board.js
   var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
@@ -2479,12 +2681,12 @@ colours:
       const stops = colours.map((c, i) => `${palette[c - 1]} ${i * step}deg ${(i + 1) * step}deg`);
       return `conic-gradient(from 45deg, ${stops.join(", ")})`;
     }
-    modesEl.replaceChildren(...MODES.map(([name, label, key]) => {
+    modesEl.replaceChildren(...MODES.map(([name, label, key2]) => {
       const button2 = document.createElement("button");
       button2.type = "button";
       button2.dataset.mode = name;
       button2.textContent = label;
-      button2.title = `${label} mode (${key})`;
+      button2.title = `${label} mode (${key2})`;
       button2.addEventListener("click", () => setMode(name));
       return button2;
     }));
@@ -2688,14 +2890,14 @@ colours:
       render();
     }
     const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    const MODE_KEYS = Object.fromEntries(MODES.map(([name, , key]) => [key.toLowerCase(), name]));
+    const MODE_KEYS = Object.fromEntries(MODES.map(([name, , key2]) => [key2.toLowerCase(), name]));
     document.addEventListener("keydown", (e) => {
       if (!puzzle || !root.isConnected || root.offsetParent === null) return;
       const t = e.target;
       if (t.isContentEditable || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(t.type)) return;
       const ctrl = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      if (editor2 && !ARROWS[e.key] && e.key !== "Escape" && !(ctrl && key === "a")) {
+      const key2 = e.key.toLowerCase();
+      if (editor2 && !ARROWS[e.key] && e.key !== "Escape" && !(ctrl && key2 === "a")) {
         if (editor2.key(e)) e.preventDefault();
         return;
       }
@@ -2713,9 +2915,9 @@ colours:
         const other = e.ctrlKey || e.altKey;
         const kind = mode === "colour" || e.shiftKey && other ? "colour" : e.shiftKey && (digit || e.key.length !== 1 || e.key.toLowerCase() === e.key.toUpperCase() || !puzzle.symbols?.includes(e.key)) ? "corner" : other ? "centre" : mode;
         enter(kind, number);
-      } else if (ctrl && key === "z") (e.shiftKey ? redo : undo)();
-      else if (ctrl && key === "y") redo();
-      else if (ctrl && key === "a") {
+      } else if (ctrl && key2 === "z") (e.shiftKey ? redo : undo)();
+      else if (ctrl && key2 === "y") redo();
+      else if (ctrl && key2 === "a") {
         selected = new Set(puzzle.givens.keys());
         render();
       } else if (ctrl || e.altKey) handled = false;
@@ -2724,7 +2926,7 @@ colours:
       else if (e.key === "Escape") {
         selected = /* @__PURE__ */ new Set();
         render();
-      } else if (MODE_KEYS[key] && !e.shiftKey) setMode(MODE_KEYS[key]);
+      } else if (MODE_KEYS[key2] && !e.shiftKey) setMode(MODE_KEYS[key2]);
       else handled = false;
       if (handled) e.preventDefault();
     });
@@ -2893,7 +3095,7 @@ colours:
       if (empty(cell2) && single(basic[cell2])) return { rule: "single", cell: cell2, value: digitOf2(basic[cell2]), area: [] };
     }
     for (const { cells: inCage, tuples, kind } of cages) {
-      if (!inCage.some(empty)) continue;
+      if (kind === "dot" || !inCage.some(empty)) continue;
       const masks = inCage.map(() => 0);
       for (const t of tuples) {
         if (t.every((d, i2) => basic[inCage[i2]] & 1 << d - 1)) t.forEach((d, i2) => masks[i2] |= 1 << d - 1);
@@ -2912,6 +3114,21 @@ colours:
         area.push(a === cell2 ? b : a);
       }
       if (area.length && single(cands)) return { rule: "signs", cell: cell2, value: digitOf2(cands), area };
+    }
+    const dots = cages.filter((cage) => cage.kind === "dot");
+    for (let cell2 = 0; cell2 < cells; cell2++) {
+      if (!empty(cell2) || !dots.length) continue;
+      let cands = basic[cell2];
+      const area = [];
+      for (const { cells: [a, b], tuples } of dots) {
+        if (a !== cell2 && b !== cell2) continue;
+        const [other, mine] = a === cell2 ? [b, 0] : [a, 1];
+        let allowed = 0;
+        for (const t of tuples) if (basic[other] & 1 << t[1 - mine] - 1) allowed |= 1 << t[mine] - 1;
+        if ((cands & allowed) !== cands) area.push(other);
+        cands &= allowed;
+      }
+      if (area.length && single(cands)) return { rule: "dots", cell: cell2, value: digitOf2(cands), area };
     }
     const deep = solver(n, groups, cages, less).candidates(grid);
     if (deep) {
@@ -2966,7 +3183,7 @@ colours:
     const [r, c] = [Number(match[1]) - 1, Number(match[2]) - 1];
     return r >= 0 && r < height && c >= 0 && c < width ? r * width + c : null;
   }
-  var neighbours = (width, a, b) => Math.abs(a - b) === width || Math.abs(a - b) === 1 && Math.floor(a / width) === Math.floor(b / width);
+  var neighbours2 = (width, a, b) => Math.abs(a - b) === width || Math.abs(a - b) === 1 && Math.floor(a / width) === Math.floor(b / width);
   var sides = (width, height, cell) => [cell - width, cell + width, cell % width ? cell - 1 : -1, cell % width < width - 1 ? cell + 1 : -1].filter((b) => b >= 0 && b < width * height);
   var edgeKey = (a, b) => a < b ? `${a}-${b}` : `${b}-${a}`;
   function regionsOf(puzzle) {
@@ -3038,7 +3255,7 @@ colours:
   function formatPuzzle(puzzle) {
     const { width, height } = puzzle;
     const out = ["Squares puzzle"];
-    for (const key of ["title", "author"]) if (puzzle[key]) out.push(`${key}: ${puzzle[key]}`);
+    for (const key2 of ["title", "author"]) if (puzzle[key2]) out.push(`${key2}: ${puzzle[key2]}`);
     if (puzzle.rules) out.push(`rules: ${puzzle.rules.replace(/\n\s*\n/g, "\n")}`);
     out.push(`size: ${width}x${height}`);
     const extraSymbols = (puzzle.symbols ?? []).filter((x) => !puzzle.solution.includes(x));
@@ -3106,7 +3323,7 @@ colours:
     function pairOf(section, at, row) {
       const [first, second, ...rest] = row.trim().split(/\s+/);
       const [a, b] = [cellAt(width, height, first ?? ""), cellAt(width, height, second ?? "")];
-      if (a === null || b === null || !neighbours(width, a, b)) {
+      if (a === null || b === null || !neighbours2(width, a, b)) {
         errors.push(`Line ${at}: expected two neighbouring cells, like \u201Cr1c1 r1c2\u201D`);
         return null;
       }
@@ -3118,56 +3335,56 @@ colours:
       thick.add(edgeKey(a, b));
     };
     for (const section of sections) {
-      const { key } = section;
-      if (!KNOWN.has(key)) {
-        puzzle.extra.push(`${key}: ${section.value}`.trimEnd(), ...section.rows.map(([, row]) => row));
+      const { key: key2 } = section;
+      if (!KNOWN.has(key2)) {
+        puzzle.extra.push(`${key2}: ${section.value}`.trimEnd(), ...section.rows.map(([, row]) => row));
         continue;
       }
-      if (key === "size") continue;
-      if (key === "title" || key === "author") puzzle[key] = section.value;
-      else if (key === "symbols") {
+      if (key2 === "size") continue;
+      if (key2 === "title" || key2 === "author") puzzle[key2] = section.value;
+      else if (key2 === "symbols") {
         const tokens = section.value.split(/\s+/).filter(Boolean);
         for (const t of tokens) if ([...t].length > 1) errors.push(`Line ${section.at}: \u201C${t}\u201D isn't a single character`);
         puzzle.symbols = [...new Set(tokens.map((t) => [...t][0]))];
-      } else if (key === "rules") puzzle.rules = [section.value, ...section.rows.map(([, row]) => row.trim())].filter(Boolean).join("\n");
-      else if (key === "solution") {
+      } else if (key2 === "rules") puzzle.rules = [section.value, ...section.rows.map(([, row]) => row.trim())].filter(Boolean).join("\n");
+      else if (key2 === "solution") {
         puzzle.solution = gridOf(section).map((t, c) => {
           if (t === ".") return "";
           if ([...t].length > 1) errors.push(`Solution ${cellName(width, c)}: \u201C${t}\u201D isn't a single character`);
           return [...t][0];
         });
-      } else if (key === "given") {
+      } else if (key2 === "given") {
         gridOf(section).forEach((t, c) => {
           if (t === ".") return;
           if (!puzzle.solution[c]) errors.push(`Given ${cellName(width, c)}: the cell has no solution`);
           else if (t !== puzzle.solution[c]) errors.push(`Given ${cellName(width, c)}: \u201C${t}\u201D isn't the solution, \u201C${puzzle.solution[c]}\u201D`);
           else puzzle.given[c] = true;
         });
-      } else if (key === "regions") {
+      } else if (key2 === "regions") {
         const letters = gridOf(section);
         for (let cell = 0; cell < cells; cell++) {
-          for (const b of [cell + 1, cell + width]) if (b < cells && neighbours(width, cell, b) && letters[cell] !== letters[b]) addLine(cell, b);
+          for (const b of [cell + 1, cell + width]) if (b < cells && neighbours2(width, cell, b) && letters[cell] !== letters[b]) addLine(cell, b);
         }
-      } else if (key === "lines") {
+      } else if (key2 === "lines") {
         for (const [at, row] of section.rows) {
           const pair = pairOf(section, at, row);
           if (pair) addLine(pair[0], pair[1]);
         }
-      } else if (key === "edges") {
+      } else if (key2 === "edges") {
         for (const [at, row] of section.rows) {
           const pair = pairOf(section, at, row);
           if (!pair) continue;
           if (!pair[2]) errors.push(`Line ${at}: the edge has no text`);
           else puzzle.edges.push({ a: pair[0], b: pair[1], text: pair[2] });
         }
-      } else if (key === "labels") {
+      } else if (key2 === "labels") {
         for (const [at, row] of section.rows) {
           const [name, ...rest] = row.trim().split(/\s+/);
           const cell = cellAt(width, height, name);
           if (cell === null || !rest.length) errors.push(`Line ${at}: expected a cell and its label, like \u201Cr1c1 12+\u201D`);
           else puzzle.labels[cell] = rest.join(" ");
         }
-      } else if (key === "outside") {
+      } else if (key2 === "outside") {
         for (const [at, row] of section.rows) {
           const match2 = /^(top|bottom|left|right)\s+([rc])(\d+)\s+(.+)$/i.exec(row.trim());
           const side = match2?.[1].toLowerCase();
@@ -3177,13 +3394,13 @@ colours:
             errors.push(`Line ${at}: expected a side, a column or row and the text, like \u201Ctop c2 3\u201D or \u201Cleft r1 3\u201D`);
           } else puzzle.outside[side][i] = match2[4].trim();
         }
-      } else if (key === "colours") {
+      } else if (key2 === "colours") {
         puzzle.colours = gridOf(section).map((t, c) => {
           if (t === ".") return [];
           if (!/^[1-9]+$/.test(t)) errors.push(`Colours ${cellName(width, c)}: \u201C${t}\u201D should be colours 1 to ${COLOUR_COUNT}, like 2 or 26`);
           return [...new Set([...t].filter((d) => /[1-9]/.test(d)).map(Number))].sort((a, b) => a - b);
         });
-      } else if (key === "cages") {
+      } else if (key2 === "cages") {
         const letters = gridOf(section).map((t) => t === "." ? null : t);
         puzzle.cages = lettered(width, height, letters);
       }
@@ -3506,9 +3723,9 @@ colours:
     const editor2 = {
       key(e) {
         const ctrl = e.ctrlKey || e.metaKey;
-        const key2 = e.key.toLowerCase();
-        if (ctrl && key2 === "z") (e.shiftKey ? redo : undo)();
-        else if (ctrl && key2 === "y") redo();
+        const key3 = e.key.toLowerCase();
+        if (ctrl && key3 === "z") (e.shiftKey ? redo : undo)();
+        else if (ctrl && key3 === "y") redo();
         else if (ctrl || e.altKey) return false;
         else if (tool === "label" && e.key === "Backspace") typeLabel((text) => text.slice(0, -1));
         else if (e.key === "Delete" || e.key === "Backspace") clear();
@@ -3575,9 +3792,9 @@ colours:
         }
       });
     }
-    const key = (a, b) => `${Math.min(a, b)}-${Math.max(a, b)}`;
+    const key2 = (a, b) => `${Math.min(a, b)}-${Math.max(a, b)}`;
     function toggleLine(p, a, b) {
-      const i = p.lines.findIndex(([x, y]) => key(x, y) === key(a, b));
+      const i = p.lines.findIndex(([x, y]) => key2(x, y) === key2(a, b));
       if (i >= 0) p.lines.splice(i, 1);
       else p.lines.push([Math.min(a, b), Math.max(a, b)]);
     }
@@ -3589,9 +3806,9 @@ colours:
       edit((p) => {
         const chosen = new Set(cells());
         const pairs = [...chosen].flatMap((c) => SIDES3.map(([, , dx, dy]) => [c, beside(p, c, dx, dy)])).filter(([, b]) => b >= 0 && !chosen.has(b));
-        const have = new Set(p.lines.map(([a, b]) => key(a, b)));
-        const on = !pairs.every(([a, b]) => have.has(key(a, b)));
-        for (const [a, b] of pairs) if (have.has(key(a, b)) !== on) toggleLine(p, a, b);
+        const have = new Set(p.lines.map(([a, b]) => key2(a, b)));
+        const on = !pairs.every(([a, b]) => have.has(key2(a, b)));
+        for (const [a, b] of pairs) if (have.has(key2(a, b)) !== on) toggleLine(p, a, b);
       });
     }
     function side(dx, dy) {
@@ -3599,15 +3816,15 @@ colours:
       edit((p) => {
         const pairs = cells().map((c) => [c, beside(p, c, dx, dy)]).filter(([, b]) => b >= 0);
         if (tool === "lines") {
-          const have = new Set(p.lines.map(([a, b]) => key(a, b)));
-          const on2 = !pairs.every(([a, b]) => have.has(key(a, b)));
-          for (const [a, b] of pairs) if (have.has(key(a, b)) !== on2) toggleLine(p, a, b);
+          const have = new Set(p.lines.map(([a, b]) => key2(a, b)));
+          const on2 = !pairs.every(([a, b]) => have.has(key2(a, b)));
+          for (const [a, b] of pairs) if (have.has(key2(a, b)) !== on2) toggleLine(p, a, b);
           return;
         }
-        const has = (a, b) => p.edges.some((e) => key(e.a, e.b) === key(a, b) && e.text === text);
+        const has = (a, b) => p.edges.some((e) => key2(e.a, e.b) === key2(a, b) && e.text === text);
         const on = text && !pairs.every(([a, b]) => has(a, b));
         for (const [a, b] of pairs) {
-          p.edges = p.edges.filter((e) => key(e.a, e.b) !== key(a, b));
+          p.edges = p.edges.filter((e) => key2(e.a, e.b) !== key2(a, b));
           if (on) p.edges.push({ a: Math.min(a, b), b: Math.max(a, b), text });
         }
       });
@@ -3929,16 +4146,16 @@ ${puzzle.author.trim()}`;
   var CURRENT_KEY = "squares-custom";
   var PROGRESS_KEY = "squares-custom-progress";
   var KEEP = 100;
-  var load = (key) => {
+  var load = (key2) => {
     try {
-      return JSON.parse(localStorage.getItem(key));
+      return JSON.parse(localStorage.getItem(key2));
     } catch (e) {
       return null;
     }
   };
-  var store = (key, value) => {
+  var store = (key2, value) => {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      localStorage.setItem(key2, JSON.stringify(value));
     } catch (e) {
     }
   };
@@ -3967,8 +4184,8 @@ ${puzzle.author.trim()}`;
     let playing = saved?.puzzle?.width ? { from: saved.id ?? null, ...saved } : null;
     let showing = false;
     const layout = () => ({ ...layoutCustom(playing.puzzle, { anySymbols: playing.anySymbols }), key: contentKey(playing) });
-    function entriesFor(key, cells) {
-      const e = load(PROGRESS_KEY)?.[key]?.entries;
+    function entriesFor(key2, cells) {
+      const e = load(PROGRESS_KEY)?.[key2]?.entries;
       return e && ["values", "corner", "centre", "colours"].every((k) => Array.isArray(e[k]) && e[k].length === cells) ? e : null;
     }
     function play(next) {
@@ -4062,7 +4279,7 @@ ${puzzle.author.trim()}`;
         const progress = load(PROGRESS_KEY) ?? {};
         progress[board2.puzzle.key] = { entries: board2.entries, at: Date.now() };
         const keys = Object.keys(progress).sort((a, b) => progress[b].at - progress[a].at);
-        for (const key of keys.slice(KEEP)) delete progress[key];
+        for (const key2 of keys.slice(KEEP)) delete progress[key2];
         store(PROGRESS_KEY, progress);
         showBox();
       },
@@ -4088,16 +4305,16 @@ ${puzzle.author.trim()}`;
   var tabEls = [...document.querySelectorAll("#tabs .tab")];
   var options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
   for (const d of DIFFICULTIES) difficultyEl.add(new Option(d[0].toUpperCase() + d.slice(1), d));
-  var load2 = (key) => {
+  var load2 = (key2) => {
     try {
-      return JSON.parse(localStorage.getItem(key));
+      return JSON.parse(localStorage.getItem(key2));
     } catch (e) {
       return null;
     }
   };
-  var store2 = (key, value) => {
+  var store2 = (key2, value) => {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      localStorage.setItem(key2, JSON.stringify(value));
     } catch (e) {
     }
   };
@@ -4107,7 +4324,7 @@ ${puzzle.author.trim()}`;
     const settings = {
       difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium"
     };
-    for (const { key } of variant.options || []) settings[key] = saved?.settings?.[key] === true;
+    for (const { key: key2 } of variant.options || []) settings[key2] = saved?.settings?.[key2] === true;
     settings.n = sizesFor(variant, settings).includes(saved?.settings?.n) ? saved.settings.n : variant.size;
     return [kind, { variant, settings, board: null }];
   }));
@@ -4213,12 +4430,12 @@ ${puzzle.author.trim()}`;
     sizeEl.replaceChildren(...sizesFor(tab.variant, tab.settings).map((n) => new Option(`${n} \xD7 ${n}`, n)));
     sizeEl.value = String(tab.settings.n);
     difficultyEl.value = tab.settings.difficulty;
-    optionsEl.replaceChildren(...(tab.variant.options || []).map(({ key, label, title }) => {
+    optionsEl.replaceChildren(...(tab.variant.options || []).map(({ key: key2, label, title }) => {
       const input = document.createElement("input");
       input.type = "checkbox";
-      input.checked = tab.settings[key];
+      input.checked = tab.settings[key2];
       input.addEventListener("change", () => {
-        tab.settings[key] = input.checked;
+        tab.settings[key2] = input.checked;
         if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
         showSettings(tab);
         save();
@@ -4322,6 +4539,7 @@ ${puzzle.author.trim()}`;
       cage: ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
       clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
       signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
+      dots: ["Look at the dots by the selected cell, and where there are none: with what the cells next to it can hold, they leave only one number.", `The dots, and the missing dots, leave only ${value} here.`],
       steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
       none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`]
     }[rule];
