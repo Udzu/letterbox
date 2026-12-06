@@ -133,6 +133,7 @@
   #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
   .save-row { margin-top: 10px; }
   .save-row button, .box-header button, #box-panel button, .file-button { padding: 4px 10px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; color: #000; font-size: 0.95rem; }
+  .save-row button.unsaved { background: #1757c2; border-color: #1757c2; color: #fff; }
   .save-row button:disabled, .box-header button:disabled, #box-panel button:disabled { color: #aaa; border-color: #ddd; cursor: default; }
   .link-button { border: none !important; background: none !important; padding: 0 !important; color: #06c !important; text-decoration: underline; font-size: inherit !important; cursor: pointer; }
   .box-section { margin-top: 18px; max-width: 420px; }
@@ -152,6 +153,9 @@
   .box-list .unfinished { color: #c05a00; }
   .box-list .remove { border: none; background: none; color: #888; font-size: 1.1rem; line-height: 1; padding: 0 4px; cursor: pointer; }
   .box-list .remove:hover { color: #d00; }
+  .box-list .row-action { border: 1px solid #bbb; border-radius: 5px; background: #fff; padding: 2px 7px; font-size: 0.95rem; cursor: pointer; }
+  .box-list .row-action:disabled { color: #bbb; border-color: #e2e2e2; cursor: default; }
+  #box-status:empty { display: none; }
   .file-button { cursor: pointer; }
   .file-button input { display: none; }
   #box-panel { max-width: 760px; margin-bottom: 10px; }
@@ -163,6 +167,7 @@
   .editor-tools button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
   .editor-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; margin-bottom: 6px; }
   #editor-panel .editor-pad button { height: 2.8rem; background: #fff; font-size: 1.3rem; }
+  #editor-panel .editor-pad button.unused { border-style: dashed; color: #666; }
   #editor-panel .editor-pad.colours button { font-size: 0.9rem; color: #444; }
   .sides { display: inline-flex; gap: 4px; }
   #editor-panel .sides button { width: 2.4rem; }
@@ -194,7 +199,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -205,8 +210,11 @@
       <button type="button" id="new">New puzzle</button>
     </div>
   </section>
+  <section id="play-setup" hidden>
+    <p class="intro">Play puzzles from your puzzle box: design them in the editor (✎), or import them.</p>
+  </section>
   <section id="custom-setup" hidden>
-    <p class="intro">Design a puzzle of your own: type its solution, choose the cells given at the start, and add any clues. The page doesn't know your rules, but it can check entries against the solution.</p>
+    <p class="intro">Design a puzzle of your own: type its solution, choose the cells given at the start, and add any clues. The page doesn't know your rules, but it can check entries against the solution. Play it in the Custom tab.</p>
     <div class="row">
       <label>Title <input type="text" id="custom-title" size="18"></label>
       <label>Author <input type="text" id="custom-author" size="12"></label>
@@ -218,6 +226,8 @@
       <button type="button" id="box-new" title="Start a new puzzle (you can undo this)">New</button>
       <button type="button" id="custom-save" title="Add this puzzle to the puzzle box as a new puzzle">Add</button>
       <button type="button" id="custom-update" title="Save over the puzzle in the box this one was opened from or added as, picked out there (a new title renames it)">Update</button>
+      <button type="button" id="custom-play" title="Play this puzzle in the Custom tab (where its solution is incomplete, entries can't be checked)">▶ Play</button>
+      <span id="save-cue" class="editor-note"></span>
       <span id="save-status" class="editor-note" aria-live="polite"></span>
     </div>
   </section>
@@ -238,28 +248,6 @@
         <button type="button" id="editor-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
       </div>
       <p id="editor-status" class="editor-note" aria-live="polite"></p>
-      <section class="box-section">
-        <div class="box-header">
-          <h2>Puzzle box</h2>
-          <div class="row">
-            <button type="button" id="box-import" title="Open a puzzle written as text, pasted or from a file">Import</button>
-            <button type="button" id="box-export" title="The open puzzle as text, to copy or download">Export</button>
-          </div>
-        </div>
-        <div id="box-panel" hidden>
-          <textarea id="box-text" rows="10" spellcheck="false"></textarea>
-          <div class="row">
-            <label data-for="import" class="file-button">Choose file <input type="file" id="box-file" accept=".txt,text/plain"></label>
-            <button type="button" id="box-load" data-for="import">Import</button>
-            <button type="button" id="box-copy-text" data-for="export">Copy</button>
-            <button type="button" id="box-download" data-for="export">Download</button>
-            <button type="button" id="box-close">Close</button>
-            <span id="box-message" class="editor-note" aria-live="polite"></span>
-          </div>
-        </div>
-        <ul id="box-list" class="box-list"></ul>
-        <p id="box-empty" class="editor-note">Your puzzle box is empty: Add a puzzle to keep it here (in this browser).</p>
-      </section>
     </div>
     <div id="play-tools">
     <div id="modes" role="group" aria-label="What the number pad and keys enter"></div>
@@ -288,6 +276,29 @@
       <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>
     </ul>
     </div>
+    <section class="box-section" id="box-section" hidden>
+      <div class="box-header">
+        <h2>Puzzle box</h2>
+        <div class="row">
+          <button type="button" id="box-import" title="A puzzle written as text, pasted or from a file">Import</button>
+          <button type="button" id="box-export" title="The puzzle open or being played, as text, to copy or download">Export</button>
+        </div>
+      </div>
+      <p id="box-status" class="editor-note" aria-live="polite"></p>
+      <div id="box-panel" hidden>
+        <textarea id="box-text" rows="10" spellcheck="false"></textarea>
+        <div class="row">
+          <label data-for="import" class="file-button">Choose file <input type="file" id="box-file" accept=".txt,text/plain"></label>
+          <button type="button" id="box-load" data-for="import">Import</button>
+          <button type="button" id="box-copy-text" data-for="export">Copy</button>
+          <button type="button" id="box-download" data-for="export">Download</button>
+          <button type="button" id="box-close">Close</button>
+          <span id="box-message" class="editor-note" aria-live="polite"></span>
+        </div>
+      </div>
+      <ul id="box-list" class="box-list"></ul>
+      <p id="box-empty" class="editor-note">Your puzzle box is empty. Puzzles added in the editor (✎), or imported, are kept here (in this browser).</p>
+    </section>
   </section>
 </main>
 <script type="text/plain" id="maker">
@@ -1947,7 +1958,7 @@
     let options2 = { errors: false, clashes: true, highlight: true, multi: false };
     let peers = [];
     let hint = null;
-    let editor = null;
+    let editor2 = null;
     let undoStack = [];
     let redoStack = [];
     root.classList.add("board");
@@ -2030,7 +2041,7 @@
         el2.classList.toggle("revealed", revealed.has(cell));
         el2.classList.toggle("hinted", hinted.has(cell));
         el2.classList.toggle("hint", hinting && hint.area.includes(cell));
-        el2.classList.toggle("wrong", options2.errors && !given && value !== 0 && value !== puzzle.solution[cell]);
+        el2.classList.toggle("wrong", options2.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
         el2.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
         const label = puzzle.labels?.[cell];
         let html = label ? `<span class="label">${escape(label)}</span>` : "";
@@ -2052,7 +2063,7 @@
       for (const button2 of modesEl.querySelectorAll("button")) button2.ariaPressed = String(button2.dataset.mode === mode);
       padEl.classList.toggle("colours", mode === "colour");
       padEl.dataset.mode = mode;
-      editor?.selectionShown?.();
+      editor2?.selectionShown?.();
     }
     let clipped = [];
     function fitLabels() {
@@ -2202,12 +2213,12 @@
       e.preventDefault();
       const focused = document.activeElement;
       if (focused && focused !== document.body && !focused.contains(cellsEl)) focused.blur();
-      const edge = editor?.edge && edgeAt(e);
+      const edge = editor2?.edge && edgeAt(e);
       if (edge) {
-        editor.edge(...edge);
+        editor2.edge(...edge);
         return;
       }
-      if (editor?.paint?.(cell, true)) {
+      if (editor2?.paint?.(cell, true)) {
         selected = /* @__PURE__ */ new Set([cell]);
         cursor = cell;
         dragging = { paint: true, last: cell };
@@ -2231,7 +2242,7 @@
       if (cell < 0 || cell === dragging.last) return;
       dragging.last = cell;
       if (dragging.paint) {
-        editor?.paint?.(cell, false);
+        editor2?.paint?.(cell, false);
         return;
       }
       if (dragging.add) selected.add(cell);
@@ -2266,8 +2277,8 @@
       if (t.isContentEditable || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(t.type)) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      if (editor && !ARROWS[e.key] && e.key !== "Escape" && !(ctrl && key === "a")) {
-        if (editor.key(e)) e.preventDefault();
+      if (editor2 && !ARROWS[e.key] && e.key !== "Escape" && !(ctrl && key === "a")) {
+        if (editor2.key(e)) e.preventDefault();
         return;
       }
       let handled = true;
@@ -2319,7 +2330,7 @@
       clear: () => clearSelected(),
       giveUp: () => change((e) => {
         puzzle.solution.forEach((v, c) => {
-          if (puzzle.givens[c] || e.values[c] === v) return;
+          if (puzzle.givens[c] || !v || e.values[c] === v) return;
           e.values[c] = v;
           e.revealed.push(c);
         });
@@ -2355,7 +2366,7 @@
       },
       // Set or clear (with null) the editor for a puzzle being designed.
       setEditor(next) {
-        editor = next;
+        editor2 = next;
       },
       get selected() {
         return [...selected];
@@ -2409,21 +2420,24 @@
         return mode;
       },
       // How the numbers entered compare with the solution.
+      // (unchecked counts the numbers entered in cells with no solution, 0, which a custom puzzle may have)
       progress() {
-        if (!puzzle) return { filled: 0, wrong: 0, empty: 0, solved: false, revealed: 0 };
+        if (!puzzle) return { filled: 0, wrong: 0, empty: 0, unchecked: 0, solved: false, revealed: 0 };
         let filled = 0;
         let wrong = 0;
         let empty = 0;
+        let unchecked = 0;
         puzzle.givens.forEach((g, c) => {
           if (g) return;
           const v = entries.values[c];
           if (!v) empty++;
           else {
             filled++;
-            if (v !== puzzle.solution[c]) wrong++;
+            if (!puzzle.solution[c]) unchecked++;
+            else if (v !== puzzle.solution[c]) wrong++;
           }
         });
-        return { filled, wrong, empty, solved: empty === 0 && wrong === 0, revealed: entries.revealed.length, hints: entries.hints };
+        return { filled, wrong, empty, unchecked, solved: empty === 0 && wrong === 0, revealed: entries.revealed.length, hints: entries.hints };
       }
     };
   }
@@ -2504,6 +2518,7 @@
       rules: "",
       width,
       height,
+      symbols: [],
       solution: new Array(cells).fill(""),
       given: new Array(cells).fill(false),
       lines: [],
@@ -2596,6 +2611,8 @@
     for (const key of ["title", "author"]) if (puzzle[key]) out.push(`${key}: ${puzzle[key]}`);
     if (puzzle.rules) out.push(`rules: ${puzzle.rules.replace(/\n\s*\n/g, "\n")}`);
     out.push(`size: ${width}x${height}`);
+    const extraSymbols = (puzzle.symbols ?? []).filter((x) => !puzzle.solution.includes(x));
+    if (extraSymbols.length) out.push(`symbols: ${[.../* @__PURE__ */ new Set([...puzzle.solution.filter(Boolean), ...extraSymbols])].sort().join(" ")}`);
     const grid = (name, items) => {
       if (items.every((x) => x === ".")) return;
       out.push("", `${name}:`);
@@ -2618,7 +2635,7 @@
     return `${out.join("\n")}
 `;
   }
-  var KNOWN = /* @__PURE__ */ new Set(["title", "author", "rules", "size", "solution", "given", "regions", "lines", "edges", "labels", "colours", "cages"]);
+  var KNOWN = /* @__PURE__ */ new Set(["title", "author", "rules", "size", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "colours", "cages"]);
   function parsePuzzle(text) {
     const errors = [];
     const lines = text.replace(/\r/g, "").split("\n");
@@ -2676,7 +2693,11 @@
       }
       if (key === "size") continue;
       if (key === "title" || key === "author") puzzle[key] = section.value;
-      else if (key === "rules") puzzle.rules = [section.value, ...section.rows.map(([, row]) => row.trim())].filter(Boolean).join("\n");
+      else if (key === "symbols") {
+        const tokens = section.value.split(/\s+/).filter(Boolean);
+        for (const t of tokens) if ([...t].length > 1) errors.push(`Line ${section.at}: \u201C${t}\u201D isn't a single character`);
+        puzzle.symbols = [...new Set(tokens.map((t) => [...t][0]))];
+      } else if (key === "rules") puzzle.rules = [section.value, ...section.rows.map(([, row]) => row.trim())].filter(Boolean).join("\n");
       else if (key === "solution") {
         puzzle.solution = gridOf(section).map((t, c) => {
           if (t === ".") return "";
@@ -2728,13 +2749,15 @@
     return { puzzle, errors };
   }
   function symbolsOf(puzzle, anySymbols) {
+    const used = [...puzzle.solution.filter(Boolean), ...puzzle.symbols ?? []];
     if (!anySymbols) {
-      const largest = Math.max(0, ...puzzle.solution.filter((s) => /^[1-9]$/.test(s)).map(Number));
-      return [..."123456789"].slice(0, largest || Math.min(9, Math.max(puzzle.width, puzzle.height)));
+      const largest = Math.max(0, ...used.filter((s) => /^[1-9]$/.test(s)).map(Number));
+      const side = puzzle.solution.every(Boolean) ? 0 : Math.min(9, Math.max(puzzle.width, puzzle.height));
+      return [..."123456789"].slice(0, Math.max(largest, side));
     }
-    return [...new Set(puzzle.solution.filter(Boolean))].sort();
+    return [...new Set(used)].sort();
   }
-  var usesOtherSymbols = (puzzle) => puzzle.solution.some((s) => s && !/^[1-9]$/.test(s));
+  var usesOtherSymbols = (puzzle) => [...puzzle.solution, ...puzzle.symbols ?? []].some((s) => s && !/^[1-9]$/.test(s));
   function groupsOf(puzzle) {
     const { width, height, solution } = puzzle;
     const groups = [];
@@ -2744,7 +2767,10 @@
     const count2 = Math.max(...region) + 1;
     if (count2 > 1) for (let i = 0; i < count2; i++) groups.push(["region", [...region.keys()].filter((c) => region[c] === i)]);
     for (const cage of puzzle.cages) groups.push(["cage", cage]);
-    return groups.filter(([, cells]) => cells.length > 1 && new Set(cells.map((c) => solution[c])).size === cells.length);
+    return groups.filter(([, cells]) => {
+      const known = cells.map((c) => solution[c]).filter(Boolean);
+      return cells.length > 1 && new Set(known).size === known.length;
+    });
   }
   function checkPuzzle(puzzle) {
     const { width, height, solution } = puzzle;
@@ -2762,7 +2788,7 @@
     return { missing, repeats, playable: missing === 0 };
   }
   function resizePuzzle(puzzle, width, height) {
-    const resized = { ...blankPuzzle(width, height), title: puzzle.title, author: puzzle.author, rules: puzzle.rules, extra: puzzle.extra };
+    const resized = { ...blankPuzzle(width, height), title: puzzle.title, author: puzzle.author, rules: puzzle.rules, symbols: puzzle.symbols ?? [], extra: puzzle.extra };
     const at = (cell) => {
       const [r, c] = [Math.floor(cell / puzzle.width), cell % puzzle.width];
       return r < height && c < width ? r * width + c : -1;
@@ -2809,8 +2835,7 @@
     };
   }
 
-  // src/squares/custom-page.js
-  var DRAFT_KEY = "squares-custom-draft";
+  // src/squares/custom-box.js
   var BOX_KEY = "squares-custom-box";
   var $ = (id) => document.getElementById(id);
   var el = (tag, { dataset = {}, ...props } = {}, ...children) => {
@@ -2820,6 +2845,131 @@
     return node;
   };
   var button = (text, title, onclick, props = {}) => el("button", { type: "button", textContent: text, title, onclick, ...props });
+  function loadBox() {
+    try {
+      const box = JSON.parse(localStorage.getItem(BOX_KEY));
+      return Array.isArray(box) ? box.filter((entry) => entry?.id && entry.puzzle?.width) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function storeBox(box) {
+    try {
+      localStorage.setItem(BOX_KEY, JSON.stringify(box));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  var nameOf = (puzzle) => puzzle.title.trim() || `Untitled ${puzzle.width} \xD7 ${puzzle.height}`;
+  var newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  var finished = (puzzle) => puzzle.solution.every(Boolean);
+  var lacking = (puzzle) => finished(puzzle) ? "" : puzzle.solution.some(Boolean) ? "partial solution" : "no solution";
+  var when = (ms) => new Date(ms).toLocaleString(void 0, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  var noteTimer = null;
+  function note(text, action = null) {
+    clearTimeout(noteTimer);
+    $("box-status").replaceChildren(text, ...action ? [" ", button(action.label, action.title ?? "", () => {
+      note("");
+      action.run();
+    }, { className: "link-button" })] : []);
+    if (text) noteTimer = setTimeout(() => note(""), action ? 1e4 : 6e3);
+  }
+  var view = null;
+  function show(next = view) {
+    if (next?.tab !== view?.tab) panel.hidden = true;
+    view = next;
+    if (!view) return;
+    const box = loadBox();
+    const name = (e) => nameOf(e.id === view.openId && view.open ? view.open : e.puzzle);
+    const entries = box.slice().sort((a, b) => name(a).localeCompare(name(b)) || b.saved - a.saved);
+    $("box-list").replaceChildren(...entries.map((e) => {
+      const open = e.id === view.openId;
+      const puzzle = open && view.open ? view.open : e.puzzle;
+      const details = [open ? view.openTitle : "", puzzle.author.trim(), `${puzzle.width} \xD7 ${puzzle.height}`, `saved ${when(e.saved)}`, open && view.changed ? "changed since" : ""];
+      const text = el(
+        "span",
+        { className: "text", title: open ? "" : view.choice(e) },
+        el("span", { className: "name" }, name(e)),
+        el(
+          "span",
+          { className: "summary" },
+          details.filter(Boolean).join(" \xB7 "),
+          ...finished(puzzle) ? [] : [" \xB7 ", el("span", { className: "unfinished", title: "Not every cell has a solution yet: entries there can't be checked" }, lacking(puzzle))]
+        )
+      );
+      if (!open) text.addEventListener("click", () => view.choose(e));
+      const { action, openAction } = view;
+      return el(
+        "li",
+        { className: open ? "current" : "" },
+        text,
+        open && openAction?.shown(e) && button(openAction.label, openAction.title, () => openAction.run(e), { className: "row-action" }),
+        button(action.label, action.title(e), () => action.run(e), { className: "row-action", disabled: !action.enabled(e) }),
+        button("\xD7", `Delete "${name(e)}" from the puzzle box`, () => remove(e), { className: "remove", ariaLabel: `Delete ${name(e)}` })
+      );
+    }));
+    $("box-empty").hidden = box.length > 0;
+    $("box-export").disabled = !view.exported();
+  }
+  function remove(entry) {
+    storeBox(loadBox().filter((e) => e.id !== entry.id));
+    const wasOpen = view.openId === entry.id;
+    if (wasOpen) view.removed(entry);
+    show();
+    note(`Deleted "${nameOf(entry.puzzle)}".`, { label: "Undo", title: "Put it back in the puzzle box", run() {
+      storeBox(loadBox().concat(entry));
+      if (wasOpen) view.undo(entry);
+      show();
+    } });
+  }
+  var panel = $("box-panel");
+  function showPanelFor(kind) {
+    panel.hidden = false;
+    panel.dataset.kind = kind;
+    $("box-text").readOnly = kind === "export";
+    $("box-text").value = kind === "export" ? formatPuzzle(view.exported()) : "";
+    $("box-text").placeholder = kind === "import" ? "Paste a puzzle here, or choose a file" : "";
+    for (const item of panel.querySelectorAll("[data-for]")) item.hidden = item.dataset.for !== kind;
+    $("box-message").textContent = "";
+    if (kind === "import") $("box-text").focus();
+  }
+  $("box-import").addEventListener("click", () => showPanelFor("import"));
+  $("box-export").addEventListener("click", () => showPanelFor("export"));
+  $("box-close").addEventListener("click", () => panel.hidden = true);
+  $("box-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (file) $("box-text").value = await file.text();
+    e.target.value = "";
+  });
+  $("box-load").addEventListener("click", () => {
+    const { puzzle, errors } = parsePuzzle($("box-text").value);
+    if (!puzzle) {
+      $("box-message").textContent = errors.join(". ") || "That isn't a puzzle: it needs at least a size line, like size: 6x6.";
+      return;
+    }
+    panel.hidden = true;
+    view.imported({ puzzle, anySymbols: usesOtherSymbols(puzzle) }, errors);
+  });
+  $("box-copy-text").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("box-text").value);
+      $("box-message").textContent = "Copied.";
+    } catch (e) {
+      $("box-text").select();
+      $("box-message").textContent = "Couldn't copy: select the text and copy it yourself.";
+    }
+  });
+  $("box-download").addEventListener("click", () => {
+    const name = view.exported().title.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "puzzle";
+    const link = el("a", { href: URL.createObjectURL(new Blob([$("box-text").value], { type: "text/plain" })), download: `${name}.txt` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1e3);
+  });
+
+  // src/squares/editor.js
+  var DRAFT_KEY = "squares-custom-draft";
+  var $2 = (id) => document.getElementById(id);
   var TOOLS = [
     ["solution", "Solution", "Type the solution into the selected cells"],
     ["given", "Given", "Choose the cells shown at the start"],
@@ -2831,8 +2981,7 @@
   ];
   var CLEARS = { solution: "solution", given: "givens", label: "labels", colour: "colours", lines: "lines", edges: "edges", cages: "cages" };
   var SIDES = [["\u2191", "top", 0, -1], ["\u2192", "right", 1, 0], ["\u2193", "bottom", 0, 1], ["\u2190", "left", -1, 0]];
-  function createCustom(board2, { onChange = () => {
-  } } = {}) {
+  function createEditor(board2, { onPlay }) {
     let draft = loadDraft();
     let tool = "solution";
     let undoStack = [];
@@ -2885,11 +3034,11 @@
       board2.select(kept.map(([r, c]) => r * width + c));
     }
     function changed(fields = false) {
+      $2("save-status").textContent = "";
       saveDraft();
       draw();
       if (fields) showFields();
       showBox();
-      onChange();
     }
     function open(next) {
       undoStack.push(JSON.stringify(draft));
@@ -2906,7 +3055,7 @@
       showStatus();
       showPanel();
     }
-    const editor = {
+    const editor2 = {
       key(e) {
         const ctrl = e.ctrlKey || e.metaKey;
         const key2 = e.key.toLowerCase();
@@ -2993,7 +3142,7 @@
       });
     }
     function side(dx, dy) {
-      const text = $("edge-text")?.value.trim() ?? "";
+      const text = $2("edge-text")?.value.trim() ?? "";
       edit((p) => {
         const pairs = cells().map((c) => [c, beside(p, c, dx, dy)]).filter(([, b]) => b >= 0);
         if (tool === "lines") {
@@ -3031,7 +3180,7 @@
         }
       }, merge);
       const shared = new Set(chosen.map((c) => draft.puzzle.labels[c] ?? ""));
-      if ($("label-text") && document.activeElement?.id !== "label-text") $("label-text").value = shared.size === 1 ? [...shared][0] : "";
+      if ($2("label-text") && document.activeElement?.id !== "label-text") $2("label-text").value = shared.size === 1 ? [...shared][0] : "";
     }
     function clear(all = false) {
       edit((p) => {
@@ -3047,26 +3196,36 @@
       });
     }
     function showPanel() {
-      const panel2 = $("editor-panel");
+      const panel2 = $2("editor-panel");
       const { puzzle } = draft;
       const sideButtons = () => el("div", { className: "sides" }, ...SIDES.map(([arrow, name, dx, dy]) => button(arrow, `The ${name} side of the selected cells`, () => side(dx, dy))));
       const parts = {
         solution: () => {
-          const symbols = draft.anySymbols ? [...new Set(puzzle.solution.filter(Boolean))].sort() : [..."123456789"];
-          const pad = el("div", { className: "editor-pad" }, ...symbols.map((s) => button(s, `Put ${s} in the selected cells`, () => setSolution(s))));
+          const symbols = draft.anySymbols ? symbolsOf(puzzle, true) : [..."123456789"];
+          const unused = draft.anySymbols ? symbols.filter((x) => !puzzle.solution.includes(x)) : [];
+          const pad = el("div", { className: "editor-pad" }, ...symbols.map((x) => button(x, `Put ${x} in the selected cells${unused.includes(x) ? " (the solution doesn't use it yet)" : ""}`, () => setSolution(x), { className: unused.includes(x) ? "unused" : "" })));
           if (!draft.anySymbols) return [pad, el("p", { className: "editor-note" }, "Type 1 to 9 into the selected cells.")];
           const input = el("input", { type: "text", id: "symbol-text", size: 4, placeholder: "e.g. A" });
-          const put = () => {
+          const take = (f) => {
             const symbol = [...input.value.trim()][0];
-            if (symbol) setSolution(symbol);
+            if (symbol) f(symbol);
             input.value = "";
             input.blur();
           };
+          const put = () => take(setSolution);
+          const add = () => take((symbol) => edit((p) => p.symbols = [.../* @__PURE__ */ new Set([...p.symbols ?? [], symbol])]));
           input.addEventListener("keydown", (e) => e.key === "Enter" && put());
           return [
             pad,
-            el("div", { className: "row" }, el("label", {}, "Symbol ", input), button("Put", "Put this symbol in the selected cells (Enter)", put)),
-            el("p", { className: "editor-note" }, "Type any character into the selected cells, or put one in the box. The pad shows the symbols the solution uses.")
+            el(
+              "div",
+              { className: "row" },
+              el("label", {}, "Symbol ", input),
+              button("Put", "Put this symbol in the selected cells (Enter)", put),
+              button("Add to pad", "Add this symbol to the pad, for players too, before the solution uses it", add),
+              unused.length > 0 && button("Take off unused", "Take the symbols the solution doesn't use off the pad", () => edit((p) => p.symbols = (p.symbols ?? []).filter((x) => p.solution.includes(x))))
+            ),
+            el("p", { className: "editor-note" }, "Type any character into the selected cells, or put one in the box. The pad shows the symbols the solution uses, and any added to it (dashed, until the solution uses them).")
           ];
         },
         given: () => [
@@ -3103,28 +3262,28 @@
           el("p", { className: "editor-note" }, "Use Label for a cage's total, in its first cell.")
         ]
       };
-      for (const b of $("editor-tools").querySelectorAll("button")) b.ariaPressed = String(b.dataset.tool === tool);
-      $("editor-undo").disabled = !undoStack.length;
-      $("editor-redo").disabled = !redoStack.length;
+      for (const b of $2("editor-tools").querySelectorAll("button")) b.ariaPressed = String(b.dataset.tool === tool);
+      $2("editor-undo").disabled = !undoStack.length;
+      $2("editor-redo").disabled = !redoStack.length;
       const things = CLEARS[tool];
-      $("editor-clear").textContent = `Clear ${things}`;
-      $("editor-clear").title = `Take away all the ${things} (you can undo this)`;
+      $2("editor-clear").textContent = `Clear ${things}`;
+      $2("editor-clear").title = `Take away all the ${things} (you can undo this)`;
       const focused = document.activeElement?.id;
       if (panel2.dataset.tool === tool && ["edge-text", "label-text", "symbol-text"].includes(focused)) return;
-      const typed = $("edge-text")?.value;
+      const typed = $2("edge-text")?.value;
       panel2.dataset.tool = tool;
-      $("board").classList.toggle("choosing-givens", tool === "given");
+      $2("board").classList.toggle("choosing-givens", tool === "given");
       panel2.replaceChildren(...parts[tool]());
-      if (typed && $("edge-text")) $("edge-text").value = typed;
+      if (typed && $2("edge-text")) $2("edge-text").value = typed;
     }
-    $("editor-tools").replaceChildren(...TOOLS.map(([name, label, title]) => button(label, title, () => {
+    $2("editor-tools").replaceChildren(...TOOLS.map(([name, label, title]) => button(label, title, () => {
       tool = name;
       showPanel();
     }, { dataset: { tool: name } })));
-    $("editor-undo").onclick = undo;
-    $("editor-redo").onclick = redo;
-    $("editor-delete").onclick = () => clear();
-    $("editor-clear").onclick = () => clear(true);
+    $2("editor-undo").onclick = undo;
+    $2("editor-redo").onclick = redo;
+    $2("editor-delete").onclick = () => clear();
+    $2("editor-clear").onclick = () => clear(true);
     function showStatus() {
       const { missing, repeats } = checkPuzzle(draft.puzzle);
       const total = draft.puzzle.width * draft.puzzle.height;
@@ -3132,26 +3291,26 @@
       const clipped = board2.clippedLabels.map((c) => cellName(draft.puzzle.width, c));
       if (clipped.length) parts.push(`the label${clipped.length > 1 ? "s" : ""} in ${clipped.join(", ")} ${clipped.length > 1 ? "are" : "is"} too long to show in full`);
       if (repeats.length) parts.push(repeats.slice(0, 3).join(", ") + (repeats.length > 3 ? `, and ${repeats.length - 3} more` : ""));
-      $("editor-status").textContent = parts.join(" \xB7 ");
+      $2("editor-status").textContent = parts.join(" \xB7 ");
     }
     function showFields() {
       const { puzzle } = draft;
-      $("custom-title").value = puzzle.title;
-      $("custom-author").value = puzzle.author;
-      $("custom-rules").value = puzzle.rules;
-      $("custom-width").value = puzzle.width;
-      $("custom-height").value = puzzle.height;
-      $("custom-any").checked = draft.anySymbols;
+      $2("custom-title").value = puzzle.title;
+      $2("custom-author").value = puzzle.author;
+      $2("custom-rules").value = puzzle.rules;
+      $2("custom-width").value = puzzle.width;
+      $2("custom-height").value = puzzle.height;
+      $2("custom-any").checked = draft.anySymbols;
     }
     for (const field of ["title", "author", "rules"]) {
-      $(`custom-${field}`).addEventListener("input", (e) => {
+      $2(`custom-${field}`).addEventListener("input", (e) => {
         draft.puzzle[field] = e.target.value;
         saveDraft();
         showBox();
       });
     }
     for (const dimension of ["width", "height"]) {
-      $(`custom-${dimension}`).addEventListener("change", (e) => {
+      $2(`custom-${dimension}`).addEventListener("change", (e) => {
         const value = Math.max(1, Math.min(MAX_SIZE, Math.round(Number(e.target.value)) || draft.puzzle[dimension]));
         e.target.value = value;
         if (value === draft.puzzle[dimension]) return;
@@ -3162,10 +3321,10 @@
         replace({ ...draft, puzzle: resizePuzzle(draft.puzzle, width, height) });
       });
     }
-    $("custom-any").addEventListener("change", (e) => {
+    $2("custom-any").addEventListener("change", (e) => {
       if (!e.target.checked && usesOtherSymbols(draft.puzzle)) {
         e.target.checked = true;
-        $("editor-status").textContent = "The solution uses symbols other than 1 to 9: change them first.";
+        $2("editor-status").textContent = "The solution or pad uses symbols other than 1 to 9: change or take them off first.";
         return;
       }
       draft.anySymbols = e.target.checked;
@@ -3173,66 +3332,57 @@
       draw();
       showBox();
     });
-    const loadBox = () => {
-      try {
-        const box = JSON.parse(localStorage.getItem(BOX_KEY));
-        return Array.isArray(box) ? box.filter((entry) => entry?.id && entry.puzzle?.width) : [];
-      } catch (e) {
-        return [];
-      }
-    };
-    const storeBox = (box) => {
-      try {
-        localStorage.setItem(BOX_KEY, JSON.stringify(box));
-        return true;
-      } catch (e) {
-        return false;
-      }
-    };
-    const nameOf = (puzzle) => puzzle.title.trim() || `Untitled ${puzzle.width} \xD7 ${puzzle.height}`;
     const sameAs = (entry) => entry && JSON.stringify([entry.puzzle, entry.anySymbols]) === JSON.stringify([draft.puzzle, draft.anySymbols]);
-    const when = (ms) => new Date(ms).toLocaleString(void 0, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    let noteTimer = null;
-    function note(text, action = null) {
-      clearTimeout(noteTimer);
-      $("save-status").replaceChildren(text, ...action ? [" ", button(action.label, action.title ?? "", () => {
-        note("");
-        action.run();
-      }, { className: "link-button" })] : []);
-      if (text) noteTimer = setTimeout(() => note(""), action ? 1e4 : 4e3);
+    const current = () => ({ puzzle: structuredClone(draft.puzzle), anySymbols: draft.anySymbols, id: sameAs(loadBox().find((e) => e.id === draft.id)) ? draft.id : null, from: draft.id ?? null });
+    let noteTimer2 = null;
+    function saveNote(text) {
+      clearTimeout(noteTimer2);
+      $2("save-status").textContent = text;
+      noteTimer2 = setTimeout(() => $2("save-status").textContent = "", 4e3);
     }
+    let showing = false;
     function showBox() {
-      const box = loadBox();
-      const entry = box.find((e) => e.id === draft.id);
-      $("custom-update").disabled = !entry;
-      const list = $("box-list");
-      const name = (e) => nameOf(e.id === draft.id ? draft.puzzle : e.puzzle);
-      const entries = box.slice().sort((a, b) => name(a).localeCompare(name(b)) || b.saved - a.saved);
-      list.replaceChildren(...entries.map((e) => {
-        const open2 = e.id === draft.id;
-        const puzzle = open2 ? draft.puzzle : e.puzzle;
-        const details = [open2 ? "open now" : "", puzzle.author.trim(), `${puzzle.width} \xD7 ${puzzle.height}`, `saved ${when(e.saved)}`, open2 && !sameAs(e) ? "changed since" : ""];
-        const text = el(
-          "span",
-          { className: "text", title: open2 ? "The puzzle open now, which Update saves over" : "Open this puzzle (you can undo this)" },
-          el("span", { className: "name" }, name(e)),
-          el(
-            "span",
-            { className: "summary" },
-            details.filter(Boolean).join(" \xB7 "),
-            ...puzzle.solution.every(Boolean) ? [] : [" \xB7 ", el("span", { className: "unfinished", title: "Not every cell has a solution yet, so it can't be played" }, "unfinished")]
-          )
-        );
-        if (!open2) text.addEventListener("click", () => openEntry(e));
-        return el(
-          "li",
-          { className: open2 ? "current" : "" },
-          text,
-          button("\xD7", `Delete "${name(e)}" from the puzzle box`, () => remove(e), { className: "remove", ariaLabel: `Delete ${name(e)}` })
-        );
-      }));
-      $("box-empty").hidden = box.length > 0;
+      const entry = loadBox().find((e) => e.id === draft.id);
+      $2("custom-update").disabled = !entry;
+      const changed2 = Boolean(entry) && !sameAs(entry);
+      const p = draft.puzzle;
+      const blank = !p.solution.some(Boolean) && !p.colours.some((c) => c.length) && !Object.keys(p.labels).length && !p.lines.length && !p.edges.length && !p.cages.length && !(p.symbols ?? []).length && !(p.title + p.author + p.rules).trim();
+      const unsaved = !entry && !blank;
+      $2("custom-update").classList.toggle("unsaved", changed2);
+      $2("custom-save").classList.toggle("unsaved", unsaved);
+      $2("save-cue").textContent = changed2 ? "Unsaved changes" : unsaved ? "Not saved yet" : "";
+      if (!showing) return;
+      show({
+        tab: "editor",
+        openId: draft.id,
+        open: draft.puzzle,
+        changed: Boolean(entry) && !sameAs(entry),
+        openTitle: "open now",
+        choose: openEntry,
+        choice: () => "Open this puzzle to change it (you can undo this)",
+        action: {
+          label: "\u25B6",
+          title: (e) => `Play "${nameOf(e.id === draft.id ? draft.puzzle : e.puzzle)}" in the Custom tab`,
+          enabled: () => true,
+          run: (e) => onPlay(e.id === draft.id ? current() : { puzzle: e.puzzle, anySymbols: e.anySymbols, id: e.id })
+        },
+        exported: () => draft.puzzle,
+        imported(next, errors) {
+          open(next);
+          note(errors.length ? `Imported, with problems: ${errors.join(". ")}` : "Imported: Add it to keep it in the puzzle box.");
+        },
+        removed() {
+          delete draft.id;
+          saveDraft();
+          showBox();
+        },
+        undo(entry2) {
+          if (draft.id) return;
+          draft.id = entry2.id;
+          saveDraft();
+          showBox();
+        }
+      });
     }
     const openEntry = (e) => open({ puzzle: structuredClone(e.puzzle), anySymbols: e.anySymbols, id: e.id });
     function save2(update2) {
@@ -3244,111 +3394,61 @@ ${puzzle.author.trim()}`;
 (To change that one instead, use Update.)`)) return;
       const id = update2 ? draft.id : newId();
       const entry = { id, puzzle: structuredClone(draft.puzzle), anySymbols: draft.anySymbols, saved: Date.now() };
-      if (!storeBox(box.filter((e) => e.id !== id).concat(entry))) return note("Couldn't save: the browser's storage is full or turned off.");
+      if (!storeBox(box.filter((e) => e.id !== id).concat(entry))) return saveNote("Couldn't save: the browser's storage is full or turned off.");
       draft.id = id;
       saveDraft();
       showBox();
-      note(update2 ? "Updated." : "Added to the puzzle box.");
+      saveNote(update2 ? "Updated." : "Added to the puzzle box.");
     }
-    $("custom-update").addEventListener("click", () => save2(true));
-    $("custom-save").addEventListener("click", () => save2(false));
-    $("box-new").addEventListener("click", () => open({ puzzle: blankPuzzle(draft.puzzle.width, draft.puzzle.height), anySymbols: false }));
-    function remove(entry) {
-      storeBox(loadBox().filter((e) => e.id !== entry.id));
-      const wasOpen = draft.id === entry.id;
-      if (wasOpen) {
-        delete draft.id;
-        saveDraft();
-      }
-      showBox();
-      note(`Deleted "${nameOf(entry.puzzle)}".`, { label: "Undo", title: "Put it back in the puzzle box", run() {
-        storeBox(loadBox().concat(entry));
-        if (wasOpen && !draft.id) {
-          draft.id = entry.id;
-          saveDraft();
-        }
-        showBox();
-      } });
-    }
-    const panel = $("box-panel");
-    function showPanelFor(kind) {
-      panel.hidden = false;
-      panel.dataset.kind = kind;
-      $("box-text").readOnly = kind === "export";
-      $("box-text").value = kind === "export" ? formatPuzzle(draft.puzzle) : "";
-      $("box-text").placeholder = kind === "import" ? "Paste a puzzle here, or choose a file" : "";
-      for (const el2 of panel.querySelectorAll("[data-for]")) el2.hidden = el2.dataset.for !== kind;
-      $("box-message").textContent = "";
-      if (kind === "import") $("box-text").focus();
-    }
-    $("box-import").addEventListener("click", () => showPanelFor("import"));
-    $("box-export").addEventListener("click", () => showPanelFor("export"));
-    $("box-close").addEventListener("click", () => panel.hidden = true);
-    $("box-file").addEventListener("change", async (e) => {
-      const file = e.target.files[0];
-      if (file) $("box-text").value = await file.text();
-      e.target.value = "";
-    });
-    $("box-load").addEventListener("click", () => {
-      const { puzzle, errors } = parsePuzzle($("box-text").value);
-      if (!puzzle) {
-        $("box-message").textContent = errors.join(". ") || "That isn't a puzzle: it needs at least a size line, like size: 6x6.";
-        return;
-      }
-      open({ puzzle, anySymbols: usesOtherSymbols(puzzle) });
-      panel.hidden = true;
-      note(errors.length ? `Imported, with problems: ${errors.join(". ")}` : "Imported: Add it to keep it in the puzzle box.");
-    });
-    $("box-copy-text").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText($("box-text").value);
-        $("box-message").textContent = "Copied.";
-      } catch (e) {
-        $("box-text").select();
-        $("box-message").textContent = "Couldn't copy: select the text and copy it yourself.";
-      }
-    });
-    $("box-download").addEventListener("click", () => {
-      const name = draft.puzzle.title.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "puzzle";
-      const link = el("a", { href: URL.createObjectURL(new Blob([$("box-text").value], { type: "text/plain" })), download: `${name}.txt` });
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1e3);
-    });
+    $2("custom-update").addEventListener("click", () => save2(true));
+    $2("custom-save").addEventListener("click", () => save2(false));
+    $2("box-new").addEventListener("click", () => open({ puzzle: blankPuzzle(draft.puzzle.width, draft.puzzle.height), anySymbols: false }));
+    $2("custom-play").addEventListener("click", () => onPlay(current()));
     return {
       // Start designing (as the tab opens).
       show() {
-        board2.setEditor(editor);
+        showing = true;
+        board2.setEditor(editor2);
         board2.setOptions({ errors: false, clashes: true, highlight: false });
         showFields();
         draw();
         showBox();
       },
       hide() {
+        showing = false;
         board2.setEditor(null);
-        $("board").classList.remove("choosing-givens");
+        $2("board").classList.remove("choosing-givens");
       },
       get draft() {
         return draft;
+      },
+      // Open a puzzle from the box (from the Custom tab).
+      // (with answers, the symbols a player entered in each cell, put in the solution)
+      edit(entry, answers = null) {
+        if (!answers) {
+          if (entry.id !== draft.id || !sameAs(entry)) openEntry(entry);
+          return;
+        }
+        const puzzle = structuredClone(entry.puzzle);
+        let filled = 0;
+        let changed2 = 0;
+        answers.forEach((symbol, c) => {
+          if (!symbol || puzzle.given[c] || puzzle.solution[c] === symbol) return;
+          if (puzzle.solution[c]) changed2++;
+          else filled++;
+          puzzle.solution[c] = symbol;
+        });
+        open({ puzzle, anySymbols: entry.anySymbols || usesOtherSymbols(puzzle), id: entry.id });
+        const cellsText = (k) => `${k} ${k === 1 ? "cell" : "cells"}`;
+        note(`Your answers filled in ${cellsText(filled)} of the solution${changed2 ? ` and changed ${cellsText(changed2)}` : ""}. Update to keep this.`);
       }
     };
   }
 
-  // src/squares/page.js
-  var $2 = (id) => document.getElementById(id);
-  var sizeEl = $2("size");
-  var difficultyEl = $2("difficulty");
-  var optionsEl = $2("options");
-  var messageEl = $2("message");
-  var rulesEl = $2("puzzle-rules");
-  var detailsEl = $2("puzzle-details");
-  var errorsEl = $2("show-errors");
-  var clashesEl = $2("show-clashes");
-  var highlightEl = $2("highlight");
-  var multiEl = $2("multi");
-  var newEl = $2("new");
-  var tabEls = [...document.querySelectorAll("#tabs .tab")];
-  var options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
-  for (const d of DIFFICULTIES) difficultyEl.add(new Option(d[0].toUpperCase() + d.slice(1), d));
+  // src/squares/custom-play.js
+  var CURRENT_KEY = "squares-custom";
+  var PROGRESS_KEY = "squares-custom-progress";
+  var KEEP = 100;
   var load = (key) => {
     try {
       return JSON.parse(localStorage.getItem(key));
@@ -3362,9 +3462,168 @@ ${puzzle.author.trim()}`;
     } catch (e) {
     }
   };
+  function contentKey({ puzzle, anySymbols }) {
+    const { title, author, rules, extra, ...rest } = puzzle;
+    const text = JSON.stringify([rest, anySymbols]);
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return `${(hash >>> 0).toString(36)}-${text.length.toString(36)}`;
+  }
+  function carried(entries, from, to) {
+    if (!entries || from.width !== to.width || from.height !== to.height) return null;
+    const map = (d) => to.symbols.indexOf(from.symbols[d - 1]) + 1;
+    const marks = (list) => list.map(map).filter(Boolean).sort((a, b) => a - b);
+    return {
+      ...emptyEntries(to.width * to.height),
+      values: entries.values.map((v, c) => to.givens[c] || !v ? 0 : map(v)),
+      corner: entries.corner.map((list, c) => to.givens[c] ? [] : marks(list)),
+      centre: entries.centre.map((list, c) => to.givens[c] ? [] : marks(list)),
+      colours: entries.colours.map((list) => list.slice()),
+      hints: entries.hints ?? 0
+    };
+  }
+  function createPlay(board2, { onEdit }) {
+    const saved = load(CURRENT_KEY);
+    let playing = saved?.puzzle?.width ? { from: saved.id ?? null, ...saved } : null;
+    let showing = false;
+    const layout = () => ({ ...layoutCustom(playing.puzzle, { anySymbols: playing.anySymbols }), key: contentKey(playing) });
+    function entriesFor(key, cells) {
+      const e = load(PROGRESS_KEY)?.[key]?.entries;
+      return e && ["values", "corner", "centre", "colours"].every((k) => Array.isArray(e[k]) && e[k].length === cells) ? e : null;
+    }
+    function play(next) {
+      const from = next.from ?? next.id ?? null;
+      let before = null;
+      if (playing && from && from === playing.from) {
+        const was = board2.puzzle?.key === contentKey(playing) ? board2.puzzle : layout();
+        before = { layout: was, entries: board2.puzzle === was ? board2.entries : entriesFor(was.key, was.width * was.height) };
+      }
+      playing = { puzzle: structuredClone(next.puzzle), anySymbols: next.anySymbols, id: next.id ?? null, from };
+      store(CURRENT_KEY, playing);
+      const puzzle = layout();
+      const own = entriesFor(puzzle.key, puzzle.width * puzzle.height);
+      const kept = !own && before && before.layout.key !== puzzle.key ? carried(before.entries, before.layout, puzzle) : null;
+      board2.load(puzzle, own ?? kept);
+      showBox();
+      if (before && before.layout.key !== puzzle.key) {
+        note(kept?.values.some(Boolean) ? "This puzzle has changed since you last played it: what you entered is kept, so check it." : "This puzzle has changed since you last played it, so it starts again.");
+      }
+    }
+    function latest() {
+      const entry = playing?.id && loadBox().find((e) => e.id === playing.id);
+      if (!entry) return null;
+      const next = { puzzle: entry.puzzle, anySymbols: entry.anySymbols, id: entry.id };
+      return JSON.stringify(next.puzzle) === JSON.stringify(playing.puzzle) && next.anySymbols === playing.anySymbols ? null : next;
+    }
+    function showBox() {
+      if (!showing) return;
+      show({
+        tab: "custom",
+        openId: playing?.id,
+        openTitle: "playing now",
+        choose: play,
+        choice: (e) => finished(e.puzzle) ? "Play this puzzle" : "Play this puzzle (only the cells with a solution can be checked)",
+        action: { label: "\u270E", title: (e) => `Open "${nameOf(e.puzzle)}" in the editor`, enabled: () => true, run: (e) => onEdit(e) },
+        // (the puzzle being played, if its solution isn't complete, can be edited with what's been entered filling it in)
+        openAction: {
+          label: "\u270E with answers",
+          title: "Open this puzzle in the editor, with your answers filling in its solution where it has none",
+          shown: (e) => board2.puzzle && board2.puzzle.solution.some((v, c) => !v && board2.entries.values[c]),
+          run(e) {
+            const { solution, givens, width } = board2.puzzle;
+            const values = board2.entries.values;
+            const differ = values.map((v, c) => v && solution[c] && !givens[c] && v !== solution[c] ? cellName(width, c) : "").filter(Boolean);
+            if (differ.length && !confirm(`Your answers differ from the solution in ${differ.length === 1 ? "1 cell" : `${differ.length} cells`} (${differ.slice(0, 8).join(", ")}${differ.length > 8 ? "\u2026" : ""}). Change the solution there to match them?`)) return;
+            onEdit(e, values.map((v) => v ? board2.puzzle.symbols[v - 1] : ""));
+          }
+        },
+        exported: () => playing?.puzzle ?? null,
+        // (an imported puzzle goes straight in the box, and is played)
+        imported(next, errors) {
+          const entry = { id: newId(), ...next, saved: Date.now() };
+          if (!storeBox(loadBox().concat(entry))) return note("Couldn't import it: the browser's storage is full or turned off.");
+          play(entry);
+          note(`Imported into the puzzle box${errors.length ? ` (with problems: ${errors.join(". ")})` : ""}.`);
+        },
+        removed() {
+          playing.id = null;
+          store(CURRENT_KEY, playing);
+        },
+        undo(entry) {
+          playing.id = entry.id;
+          store(CURRENT_KEY, playing);
+        }
+      });
+    }
+    return {
+      // Show the tab, with the board as the tab left it (state, if any), unless the puzzle has changed since.
+      show(state) {
+        showing = true;
+        const next = latest();
+        if (next) {
+          if (state) board2.resume(state);
+          play(next);
+        } else if (state && playing && state.puzzle.key === contentKey(playing)) {
+          board2.resume(state);
+          showBox();
+        } else if (playing) play(playing);
+        else {
+          board2.blank();
+          showBox();
+        }
+      },
+      hide() {
+        showing = false;
+      },
+      play,
+      // Keep what's been entered.
+      save() {
+        if (!playing || !board2.puzzle) return;
+        const progress = load(PROGRESS_KEY) ?? {};
+        progress[board2.puzzle.key] = { entries: board2.entries, at: Date.now() };
+        const keys = Object.keys(progress).sort((a, b) => progress[b].at - progress[a].at);
+        for (const key of keys.slice(KEEP)) delete progress[key];
+        store(PROGRESS_KEY, progress);
+        showBox();
+      },
+      // the rules above the board, and the puzzle's name, author and size below it
+      rules: () => playing?.puzzle.rules.trim() || (playing ? "Fill in the grid. (This puzzle's author didn't give its rules.)" : ""),
+      details: () => playing ? [nameOf(playing.puzzle), playing.puzzle.author.trim() && `by ${playing.puzzle.author.trim()}`, `${playing.puzzle.width} \xD7 ${playing.puzzle.height}`].filter(Boolean).join(" \xB7 ") : ""
+    };
+  }
+
+  // src/squares/page.js
+  var $3 = (id) => document.getElementById(id);
+  var sizeEl = $3("size");
+  var difficultyEl = $3("difficulty");
+  var optionsEl = $3("options");
+  var messageEl = $3("message");
+  var rulesEl = $3("puzzle-rules");
+  var detailsEl = $3("puzzle-details");
+  var errorsEl = $3("show-errors");
+  var clashesEl = $3("show-clashes");
+  var highlightEl = $3("highlight");
+  var multiEl = $3("multi");
+  var newEl = $3("new");
+  var tabEls = [...document.querySelectorAll("#tabs .tab")];
+  var options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
+  for (const d of DIFFICULTIES) difficultyEl.add(new Option(d[0].toUpperCase() + d.slice(1), d));
+  var load2 = (key) => {
+    try {
+      return JSON.parse(localStorage.getItem(key));
+    } catch (e) {
+      return null;
+    }
+  };
+  var store2 = (key, value) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+    }
+  };
   var sizesFor = (variant, settings) => variant.sizesFor?.(settings) ?? variant.sizes;
   var tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) => {
-    const saved = load(`squares-${kind}`);
+    const saved = load2(`squares-${kind}`);
     const settings = {
       difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium"
     };
@@ -3376,46 +3635,61 @@ ${puzzle.author.trim()}`;
   var checked = null;
   var making = null;
   var pending = null;
-  var board = createBoard($2("board"), {
-    modesEl: $2("modes"),
-    padEl: $2("pad"),
+  var board = createBoard($3("board"), {
+    modesEl: $3("modes"),
+    padEl: $3("pad"),
     onChange() {
-      if (active === "custom") return;
+      if (active === "editor") return;
       checked = null;
       pending = null;
       update();
       save();
     }
   });
-  var custom = createCustom(board);
+  var editor = createEditor(board, {
+    onPlay(puzzle) {
+      show2("custom");
+      custom.play(puzzle);
+      update();
+    }
+  });
+  var custom = createPlay(board, {
+    onEdit(entry, answers) {
+      show2("editor");
+      editor.edit(entry, answers);
+    }
+  });
+  var customState = null;
   var stored = (puzzle) => {
     const { groups, groupNames: groupNames2, regions, labels, broken, marks, under, round, shaded, ...rest } = puzzle;
     return rest;
   };
   function update() {
+    if (active === "editor") return;
     const tab = tabs[active];
     newEl.disabled = making !== null;
     if (!board.puzzle) {
       rulesEl.textContent = detailsEl.textContent = "";
       messageEl.className = "message";
-      messageEl.textContent = making ? "Making a puzzle\u2026" : "";
+      messageEl.textContent = making ? "Making a puzzle\u2026" : active === "custom" ? "Choose a puzzle from the puzzle box to play it." : "";
       return;
     }
-    rulesEl.textContent = tab.variant.rules(board.puzzle);
-    detailsEl.textContent = tab.variant.details(board.puzzle);
-    const { solved, revealed, hints } = board.progress();
-    messageEl.className = solved && !revealed ? "message solved" : "message";
-    messageEl.textContent = making ? "Making a puzzle\u2026" : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.` : solved && hints ? `Solved, with ${hints === 1 ? "1 hint" : `${hints} hints`}.` : solved ? "Solved!" : checked || "";
-    $2("give-up").disabled = solved;
-    $2("hint").disabled = solved;
-    $2("check").disabled = solved;
-    $2("undo").disabled = !board.canUndo();
-    $2("redo").disabled = !board.canRedo();
+    rulesEl.textContent = active === "custom" ? custom.rules() : tab.variant.rules(board.puzzle);
+    detailsEl.textContent = active === "custom" ? custom.details() : tab.variant.details(board.puzzle);
+    const { solved, revealed, hints, unchecked } = board.progress();
+    messageEl.className = solved && !revealed && !unchecked ? "message solved" : "message";
+    messageEl.textContent = making ? "Making a puzzle\u2026" : solved && unchecked ? `Every cell is filled, and matches the solution where there is one (${unchecked === 1 ? "1 cell has" : `${unchecked} cells have`} none yet).` : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.` : solved && hints ? `Solved, with ${hints === 1 ? "1 hint" : `${hints} hints`}.` : solved ? "Solved!" : checked || "";
+    $3("give-up").disabled = solved;
+    $3("hint").disabled = solved;
+    $3("check").disabled = solved;
+    $3("undo").disabled = !board.canUndo();
+    $3("redo").disabled = !board.canRedo();
   }
   function save() {
+    if (active === "custom") return custom.save();
     const tab = tabs[active];
     if (!board.puzzle) return;
-    store(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
+    store2(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
   }
   var worker = null;
   var nextId = 0;
@@ -3423,7 +3697,7 @@ ${puzzle.author.trim()}`;
     return new Promise((resolve) => {
       if (worker !== false) {
         try {
-          worker ??= new Worker(URL.createObjectURL(new Blob([$2("maker").textContent], { type: "text/javascript" })));
+          worker ??= new Worker(URL.createObjectURL(new Blob([$3("maker").textContent], { type: "text/javascript" })));
           const id = ++nextId;
           const listen = ({ data }) => {
             if (data.id !== id) return;
@@ -3451,7 +3725,7 @@ ${puzzle.author.trim()}`;
     if (active === kind) board.load(tab.variant.layout(puzzle), null, { record });
     else {
       tab.board = null;
-      store(`squares-${kind}`, { puzzle, entries: null, settings: tab.settings });
+      store2(`squares-${kind}`, { puzzle, entries: null, settings: tab.settings });
       update();
     }
   }
@@ -3475,30 +3749,43 @@ ${puzzle.author.trim()}`;
       return el2;
     }));
   }
-  function show(kind) {
+  function show2(kind) {
     if (kind === active) return;
-    if (active && active !== "custom" && board.puzzle) tabs[active].board = board.state();
+    if (active in VARIANTS && board.puzzle) tabs[active].board = board.state();
     if (active === "custom") {
+      customState = board.puzzle ? board.state() : null;
       custom.hide();
+    }
+    if (active === "editor") {
+      editor.hide();
       board.setOptions(options());
     }
     active = kind;
     for (const el2 of tabEls) el2.ariaSelected = String(el2.dataset.tab === kind);
     history.replaceState(null, "", kind === "sudoku" ? location.pathname + location.search : `#${kind}`);
-    const designing = kind === "custom";
-    for (const id of ["setup", "play-tools"]) $2(id).hidden = designing;
-    for (const id of ["custom-setup", "editor"]) $2(id).hidden = !designing;
+    const designing = kind === "editor";
+    $3("setup").hidden = !(kind in VARIANTS);
+    $3("play-setup").hidden = kind !== "custom";
+    $3("play-tools").hidden = designing;
+    for (const id of ["custom-setup", "editor"]) $3(id).hidden = !designing;
+    $3("box-section").hidden = kind in VARIANTS;
     rulesEl.hidden = detailsEl.hidden = messageEl.hidden = designing;
+    checked = null;
+    pending = null;
     if (designing) {
+      document.title = "Editor \xB7 Squares";
+      return editor.show();
+    }
+    if (kind === "custom") {
       document.title = "Custom \xB7 Squares";
-      return custom.show();
+      custom.show(customState);
+      return update();
     }
     document.title = `${VARIANTS[kind].name} \xB7 Squares`;
     const tab = tabs[kind];
     showSettings(tab);
-    checked = null;
     if (tab.board) return board.resume(tab.board);
-    const saved = load(`squares-${kind}`);
+    const saved = load2(`squares-${kind}`);
     if (tab.variant.valid(saved?.puzzle)) {
       const cells = saved.puzzle.n ** 2;
       const e = saved.entries;
@@ -3511,10 +3798,10 @@ ${puzzle.author.trim()}`;
   }
   var fromAddress = () => {
     const kind = location.hash.slice(1);
-    return kind in VARIANTS || kind === "custom" ? kind : "sudoku";
+    return kind in VARIANTS || kind === "custom" || kind === "editor" ? kind : "sudoku";
   };
-  for (const el2 of tabEls) el2.addEventListener("click", () => show(el2.dataset.tab));
-  window.addEventListener("hashchange", () => show(fromAddress()));
+  for (const el2 of tabEls) el2.addEventListener("click", () => show2(el2.dataset.tab));
+  window.addEventListener("hashchange", () => show2(fromAddress()));
   sizeEl.addEventListener("change", () => {
     tabs[active].settings.n = Number(sizeEl.value);
     save();
@@ -3524,18 +3811,25 @@ ${puzzle.author.trim()}`;
     save();
   });
   newEl.addEventListener("click", () => newPuzzle());
-  $2("give-up").addEventListener("click", () => board.giveUp());
-  $2("restart").addEventListener("click", () => board.restart());
-  $2("undo").addEventListener("click", () => board.undo());
-  $2("redo").addEventListener("click", () => board.redo());
-  $2("check").addEventListener("click", () => {
-    const { filled, wrong, empty, solved } = board.progress();
+  $3("give-up").addEventListener("click", () => {
+    board.giveUp();
+    const missing = board.puzzle?.solution.filter((v, c) => !v && !board.puzzle.givens[c]).length;
+    if (missing) {
+      checked = messageEl.textContent = `Here's the solution, where there is one: ${missing === 1 ? "1 cell has" : `${missing} cells have`} none yet.`;
+    }
+  });
+  $3("restart").addEventListener("click", () => board.restart());
+  $3("undo").addEventListener("click", () => board.undo());
+  $3("redo").addEventListener("click", () => board.redo());
+  $3("check").addEventListener("click", () => {
+    const { filled, wrong, empty, unchecked, solved } = board.progress();
     if (solved) return;
     const cells = (k) => `${k.toLocaleString()} ${k === 1 ? "number" : "numbers"}`;
-    checked = !filled ? "You haven't entered any numbers yet." : wrong ? `${wrong === 1 ? "1 error" : `${wrong} errors`} in the ${cells(filled)} you've entered.` : `No errors so far: ${cells(filled)} entered, ${empty.toLocaleString()} to go.`;
+    const can = unchecked ? `the ${cells(filled - unchecked)} that can be checked (${unchecked.toLocaleString()} can't: their cells have no solution yet)` : `the ${cells(filled)} you've entered`;
+    checked = !filled ? "You haven't entered any numbers yet." : wrong ? `${wrong === 1 ? "1 error" : `${wrong} errors`} in ${can}.` : unchecked ? `No errors in ${can}; ${empty.toLocaleString()} to go.` : `No errors so far: ${cells(filled)} entered, ${empty.toLocaleString()} to go.`;
     messageEl.textContent = checked;
   });
-  $2("delete").addEventListener("click", () => board.clear());
+  $3("delete").addEventListener("click", () => board.clear());
   function hintText({ rule, value, group }, puzzle) {
     const n = puzzle.n;
     const name = group === void 0 ? "" : puzzle.groupNames[group];
@@ -3550,7 +3844,7 @@ ${puzzle.author.trim()}`;
       none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`]
     }[rule];
   }
-  $2("hint").addEventListener("click", () => {
+  $3("hint").addEventListener("click", () => {
     const puzzle = board.puzzle;
     if (!puzzle || board.progress().solved) return;
     if (pending) {
@@ -3561,10 +3855,23 @@ ${puzzle.author.trim()}`;
       return;
     }
     const { values } = board.entries;
-    const wrong = values.findIndex((v, c) => v && !puzzle.givens[c] && v !== puzzle.solution[c]);
+    const wrong = values.findIndex((v, c) => v && !puzzle.givens[c] && puzzle.solution[c] && v !== puzzle.solution[c]);
     if (wrong >= 0) {
       board.showHint(wrong, []);
       checked = messageEl.textContent = "The selected number is wrong: fix it first.";
+      return;
+    }
+    if (active === "custom") {
+      const empty = puzzle.givens.map((g, c) => g || values[c] || !puzzle.solution[c] ? -1 : c).filter((c) => c >= 0);
+      const chosen = board.selected.length === 1 && empty.includes(board.selected[0]) ? board.selected[0] : empty[Math.floor(Math.random() * empty.length)];
+      if (chosen === void 0) {
+        checked = messageEl.textContent = "No hint: the empty cells have no solution yet.";
+        return;
+      }
+      board.showHint(chosen, []);
+      board.fillHint(chosen, puzzle.solution[chosen]);
+      checked = "Here's a number to help.";
+      update();
       return;
     }
     const grid = puzzle.givens.map((g, c) => g || values[c]);
@@ -3581,15 +3888,15 @@ ${puzzle.author.trim()}`;
   for (const el2 of [errorsEl, clashesEl, highlightEl]) {
     el2.addEventListener("change", () => {
       board.setOptions(options());
-      store("squares-options", options());
+      store2("squares-options", options());
     });
   }
-  var savedOptions = load("squares-options");
+  var savedOptions = load2("squares-options");
   errorsEl.checked = savedOptions?.errors ?? false;
   clashesEl.checked = savedOptions?.clashes ?? true;
   highlightEl.checked = savedOptions?.highlight ?? true;
   board.setOptions(options());
-  show(fromAddress());
+  show2(fromAddress());
 })();
 </script>
 <footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>

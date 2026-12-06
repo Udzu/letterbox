@@ -132,6 +132,7 @@
   #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
   .save-row { margin-top: 10px; }
   .save-row button, .box-header button, #box-panel button, .file-button { padding: 4px 10px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; color: #000; font-size: 0.95rem; }
+  .save-row button.unsaved { background: #1757c2; border-color: #1757c2; color: #fff; }
   .save-row button:disabled, .box-header button:disabled, #box-panel button:disabled { color: #aaa; border-color: #ddd; cursor: default; }
   .link-button { border: none !important; background: none !important; padding: 0 !important; color: #06c !important; text-decoration: underline; font-size: inherit !important; cursor: pointer; }
   .box-section { margin-top: 18px; max-width: 420px; }
@@ -151,6 +152,9 @@
   .box-list .unfinished { color: #c05a00; }
   .box-list .remove { border: none; background: none; color: #888; font-size: 1.1rem; line-height: 1; padding: 0 4px; cursor: pointer; }
   .box-list .remove:hover { color: #d00; }
+  .box-list .row-action { border: 1px solid #bbb; border-radius: 5px; background: #fff; padding: 2px 7px; font-size: 0.95rem; cursor: pointer; }
+  .box-list .row-action:disabled { color: #bbb; border-color: #e2e2e2; cursor: default; }
+  #box-status:empty { display: none; }
   .file-button { cursor: pointer; }
   .file-button input { display: none; }
   #box-panel { max-width: 760px; margin-bottom: 10px; }
@@ -162,6 +166,7 @@
   .editor-tools button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
   .editor-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; margin-bottom: 6px; }
   #editor-panel .editor-pad button { height: 2.8rem; background: #fff; font-size: 1.3rem; }
+  #editor-panel .editor-pad button.unused { border-style: dashed; color: #666; }
   #editor-panel .editor-pad.colours button { font-size: 0.9rem; color: #444; }
   .sides { display: inline-flex; gap: 4px; }
   #editor-panel .sides button { width: 2.4rem; }
@@ -193,7 +198,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -204,8 +209,11 @@
       <button type="button" id="new">New puzzle</button>
     </div>
   </section>
+  <section id="play-setup" hidden>
+    <p class="intro">Play puzzles from your puzzle box: design them in the editor (✎), or import them.</p>
+  </section>
   <section id="custom-setup" hidden>
-    <p class="intro">Design a puzzle of your own: type its solution, choose the cells given at the start, and add any clues. The page doesn't know your rules, but it can check entries against the solution.</p>
+    <p class="intro">Design a puzzle of your own: type its solution, choose the cells given at the start, and add any clues. The page doesn't know your rules, but it can check entries against the solution. Play it in the Custom tab.</p>
     <div class="row">
       <label>Title <input type="text" id="custom-title" size="18"></label>
       <label>Author <input type="text" id="custom-author" size="12"></label>
@@ -217,6 +225,8 @@
       <button type="button" id="box-new" title="Start a new puzzle (you can undo this)">New</button>
       <button type="button" id="custom-save" title="Add this puzzle to the puzzle box as a new puzzle">Add</button>
       <button type="button" id="custom-update" title="Save over the puzzle in the box this one was opened from or added as, picked out there (a new title renames it)">Update</button>
+      <button type="button" id="custom-play" title="Play this puzzle in the Custom tab (where its solution is incomplete, entries can't be checked)">▶ Play</button>
+      <span id="save-cue" class="editor-note"></span>
       <span id="save-status" class="editor-note" aria-live="polite"></span>
     </div>
   </section>
@@ -237,28 +247,6 @@
         <button type="button" id="editor-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
       </div>
       <p id="editor-status" class="editor-note" aria-live="polite"></p>
-      <section class="box-section">
-        <div class="box-header">
-          <h2>Puzzle box</h2>
-          <div class="row">
-            <button type="button" id="box-import" title="Open a puzzle written as text, pasted or from a file">Import</button>
-            <button type="button" id="box-export" title="The open puzzle as text, to copy or download">Export</button>
-          </div>
-        </div>
-        <div id="box-panel" hidden>
-          <textarea id="box-text" rows="10" spellcheck="false"></textarea>
-          <div class="row">
-            <label data-for="import" class="file-button">Choose file <input type="file" id="box-file" accept=".txt,text/plain"></label>
-            <button type="button" id="box-load" data-for="import">Import</button>
-            <button type="button" id="box-copy-text" data-for="export">Copy</button>
-            <button type="button" id="box-download" data-for="export">Download</button>
-            <button type="button" id="box-close">Close</button>
-            <span id="box-message" class="editor-note" aria-live="polite"></span>
-          </div>
-        </div>
-        <ul id="box-list" class="box-list"></ul>
-        <p id="box-empty" class="editor-note">Your puzzle box is empty: Add a puzzle to keep it here (in this browser).</p>
-      </section>
     </div>
     <div id="play-tools">
     <div id="modes" role="group" aria-label="What the number pad and keys enter"></div>
@@ -287,6 +275,29 @@
       <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>
     </ul>
     </div>
+    <section class="box-section" id="box-section" hidden>
+      <div class="box-header">
+        <h2>Puzzle box</h2>
+        <div class="row">
+          <button type="button" id="box-import" title="A puzzle written as text, pasted or from a file">Import</button>
+          <button type="button" id="box-export" title="The puzzle open or being played, as text, to copy or download">Export</button>
+        </div>
+      </div>
+      <p id="box-status" class="editor-note" aria-live="polite"></p>
+      <div id="box-panel" hidden>
+        <textarea id="box-text" rows="10" spellcheck="false"></textarea>
+        <div class="row">
+          <label data-for="import" class="file-button">Choose file <input type="file" id="box-file" accept=".txt,text/plain"></label>
+          <button type="button" id="box-load" data-for="import">Import</button>
+          <button type="button" id="box-copy-text" data-for="export">Copy</button>
+          <button type="button" id="box-download" data-for="export">Download</button>
+          <button type="button" id="box-close">Close</button>
+          <span id="box-message" class="editor-note" aria-live="polite"></span>
+        </div>
+      </div>
+      <ul id="box-list" class="box-list"></ul>
+      <p id="box-empty" class="editor-note">Your puzzle box is empty. Puzzles added in the editor (✎), or imported, are kept here (in this browser).</p>
+    </section>
   </section>
 </main>
 <!-- @worker worker.js maker -->

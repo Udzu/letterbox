@@ -119,3 +119,20 @@ test("symbols, groups and checks come from the solution", () => {
   assert.deepEqual(checkPuzzle(letters), { missing: 0, repeats: ["row 1 has C twice"], playable: true });
   assert.equal(checkPuzzle(blankPuzzle(2)).playable, false);
 });
+
+test("listed symbols and partial solutions", () => {
+  const { puzzle, errors } = parsePuzzle("size: 3x1\nsymbols: A B C\nsolution:\nC . .\n");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(symbolsOf(puzzle, true), ["A", "B", "C"]);
+  assert.ok(usesOtherSymbols(puzzle));
+  assert.match(formatPuzzle(puzzle), /^symbols: A B C$/m);
+  assert.deepEqual(parsePuzzle(formatPuzzle(puzzle)).puzzle.symbols, ["A", "B", "C"]);
+  // no symbols line when the solution uses them all
+  assert.doesNotMatch(formatPuzzle(parsePuzzle("size: 2x1\nsymbols: 1 2\nsolution:\n1 2").puzzle), /symbols:/);
+  // digits: while the solution isn't complete, up to the larger side
+  const digits = parsePuzzle("size: 6x2\nsolution:\n1 2").puzzle;
+  assert.deepEqual(symbolsOf(digits, false), ["1", "2", "3", "4", "5", "6"]);
+  // groups ignore cells with no solution yet
+  assert.deepEqual(groupsOf(digits).map(([name]) => name), ["row", "row", "column", "column", "column", "column", "column", "column"]);
+  assert.deepEqual(groupsOf(parsePuzzle("size: 3x1\nsolution:\n1 . 1").puzzle), []);
+});

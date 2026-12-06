@@ -165,7 +165,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       el.classList.toggle("revealed", revealed.has(cell));
       el.classList.toggle("hinted", hinted.has(cell));
       el.classList.toggle("hint", hinting && hint.area.includes(cell));
-      el.classList.toggle("wrong", options.errors && !given && value !== 0 && value !== puzzle.solution[cell]);
+      el.classList.toggle("wrong", options.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
       el.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
       const label = puzzle.labels?.[cell];
       let html = label ? `<span class="label">${escape(label)}</span>` : "";
@@ -506,7 +506,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     clear: () => clearSelected(),
     giveUp: () => change((e) => {
       puzzle.solution.forEach((v, c) => {
-        if (puzzle.givens[c] || e.values[c] === v) return;
+        if (puzzle.givens[c] || !v || e.values[c] === v) return;
         e.values[c] = v;
         e.revealed.push(c);
       });
@@ -586,21 +586,24 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     get entries() { return copyEntries(entries); },
     get mode() { return mode; },
     // How the numbers entered compare with the solution.
+    // (unchecked counts the numbers entered in cells with no solution, 0, which a custom puzzle may have)
     progress() {
-      if (!puzzle) return { filled: 0, wrong: 0, empty: 0, solved: false, revealed: 0 };
+      if (!puzzle) return { filled: 0, wrong: 0, empty: 0, unchecked: 0, solved: false, revealed: 0 };
       let filled = 0;
       let wrong = 0;
       let empty = 0;
+      let unchecked = 0;
       puzzle.givens.forEach((g, c) => {
         if (g) return;
         const v = entries.values[c];
         if (!v) empty++;
         else {
           filled++;
-          if (v !== puzzle.solution[c]) wrong++;
+          if (!puzzle.solution[c]) unchecked++;
+          else if (v !== puzzle.solution[c]) wrong++;
         }
       });
-      return { filled, wrong, empty, solved: empty === 0 && wrong === 0, revealed: entries.revealed.length, hints: entries.hints };
+      return { filled, wrong, empty, unchecked, solved: empty === 0 && wrong === 0, revealed: entries.revealed.length, hints: entries.hints };
     },
   };
 }

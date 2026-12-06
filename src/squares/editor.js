@@ -1,21 +1,13 @@
-// The Custom tab of the Squares page, for designing puzzles (see custom.js): a puzzle being designed (the
+// The Editor tab of the Squares page, for designing custom puzzles (see custom.js): a puzzle being designed (the
 // "draft", kept between visits in localStorage "squares-custom-draft"), shown on the page's board, with tools to
-// change it and undo; and the puzzle box, the puzzles saved (in "squares-custom-box"), with import and export as
-// text.
+// change it and undo, and buttons to add it to the puzzle box (see custom-box.js) or update it there.
 
 import { PALE_COLOURS, emptyEntries } from "./board.js";
-import { MAX_SIZE, blankPuzzle, cellName, checkPuzzle, formatPuzzle, layoutCustom, parsePuzzle, resizePuzzle, usesOtherSymbols } from "./custom.js";
+import { MAX_SIZE, blankPuzzle, cellName, checkPuzzle, layoutCustom, resizePuzzle, symbolsOf, usesOtherSymbols } from "./custom.js";
+import { button, el, loadBox, nameOf, newId, note, show as showList, storeBox } from "./custom-box.js";
 
 const DRAFT_KEY = "squares-custom-draft";
-const BOX_KEY = "squares-custom-box";
 const $ = (id) => document.getElementById(id);
-const el = (tag, { dataset = {}, ...props } = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props);
-  Object.assign(node.dataset, dataset);
-  node.append(...children.filter((c) => c !== null && c !== false && c !== undefined));
-  return node;
-};
-const button = (text, title, onclick, props = {}) => el("button", { type: "button", textContent: text, title, onclick, ...props });
 
 export const TOOLS = [
   ["solution", "Solution", "Type the solution into the selected cells"],
@@ -30,7 +22,8 @@ export const TOOLS = [
 const CLEARS = { solution: "solution", given: "givens", label: "labels", colour: "colours", lines: "lines", edges: "edges", cages: "cages" };
 const SIDES = [["↑", "top", 0, -1], ["→", "right", 1, 0], ["↓", "bottom", 0, 1], ["←", "left", -1, 0]];
 
-export function createCustom(board, { onChange = () => {} } = {}) {
+// The editor, on the board given; onPlay({ puzzle, anySymbols, id }) plays a puzzle (id, if it's in the box as it is).
+export function createEditor(board, { onPlay }) {
   let draft = loadDraft();
   let tool = "solution";
   let undoStack = [];
@@ -90,11 +83,11 @@ export function createCustom(board, { onChange = () => {} } = {}) {
     board.select(kept.map(([r, c]) => r * width + c));
   }
   function changed(fields = false) {
+    $("save-status").textContent = ""; // (a note like "Updated" is out of date)
     saveDraft();
     draw();
     if (fields) showFields();
     showBox();
-    onChange();
   }
   // Start on another puzzle (which undo can go back from).
   function open(next) {
@@ -280,22 +273,29 @@ export function createCustom(board, { onChange = () => {} } = {}) {
       button(arrow, `The ${name} side of the selected cells`, () => side(dx, dy))));
     const parts = {
       solution: () => {
-        const symbols = draft.anySymbols ? [...new Set(puzzle.solution.filter(Boolean))].sort() : [..."123456789"];
-        const pad = el("div", { className: "editor-pad" }, ...symbols.map((s) => button(s, `Put ${s} in the selected cells`, () => setSolution(s))));
+        const symbols = draft.anySymbols ? symbolsOf(puzzle, true) : [..."123456789"];
+        // (with any symbols, those added to the pad that the solution doesn't use yet are dashed)
+        const unused = draft.anySymbols ? symbols.filter((x) => !puzzle.solution.includes(x)) : [];
+        const pad = el("div", { className: "editor-pad" }, ...symbols.map((x) => button(x, `Put ${x} in the selected cells${unused.includes(x) ? " (the solution doesn't use it yet)" : ""}`, () => setSolution(x), { className: unused.includes(x) ? "unused" : "" })));
         if (!draft.anySymbols) return [pad, el("p", { className: "editor-note" }, "Type 1 to 9 into the selected cells.")];
         // (a box for a symbol not yet on the pad, for phones; one character, or the first of several)
         const input = el("input", { type: "text", id: "symbol-text", size: 4, placeholder: "e.g. A" });
-        const put = () => {
+        const take = (f) => {
           const symbol = [...input.value.trim()][0];
-          if (symbol) setSolution(symbol);
+          if (symbol) f(symbol);
           input.value = "";
           input.blur();
         };
+        const put = () => take(setSolution);
+        // (symbols added to the pad are offered to players too, before the solution uses them)
+        const add = () => take((symbol) => edit((p) => (p.symbols = [...new Set([...(p.symbols ?? []), symbol])])));
         input.addEventListener("keydown", (e) => e.key === "Enter" && put());
         return [
           pad,
-          el("div", { className: "row" }, el("label", {}, "Symbol ", input), button("Put", "Put this symbol in the selected cells (Enter)", put)),
-          el("p", { className: "editor-note" }, "Type any character into the selected cells, or put one in the box. The pad shows the symbols the solution uses."),
+          el("div", { className: "row" }, el("label", {}, "Symbol ", input), button("Put", "Put this symbol in the selected cells (Enter)", put),
+            button("Add to pad", "Add this symbol to the pad, for players too, before the solution uses it", add),
+            unused.length > 0 && button("Take off unused", "Take the symbols the solution doesn't use off the pad", () => edit((p) => (p.symbols = (p.symbols ?? []).filter((x) => p.solution.includes(x)))))),
+          el("p", { className: "editor-note" }, "Type any character into the selected cells, or put one in the box. The pad shows the symbols the solution uses, and any added to it (dashed, until the solution uses them)."),
         ];
       },
       given: () => [
@@ -405,7 +405,7 @@ export function createCustom(board, { onChange = () => {} } = {}) {
     // (symbols other than 1 to 9 can only be turned off once the solution has none)
     if (!e.target.checked && usesOtherSymbols(draft.puzzle)) {
       e.target.checked = true;
-      $("editor-status").textContent = "The solution uses symbols other than 1 to 9: change them first.";
+      $("editor-status").textContent = "The solution or pad uses symbols other than 1 to 9: change or take them off first.";
       return;
     }
     draft.anySymbols = e.target.checked;
@@ -414,62 +414,62 @@ export function createCustom(board, { onChange = () => {} } = {}) {
     showBox();
   });
 
-  // ---- the puzzle box: [{ id, puzzle, anySymbols, saved (when, in ms) }]
+  // ---- the puzzle box (see custom-box.js), where the open puzzle can be added or updated
 
-  const loadBox = () => {
-    try {
-      const box = JSON.parse(localStorage.getItem(BOX_KEY));
-      return Array.isArray(box) ? box.filter((entry) => entry?.id && entry.puzzle?.width) : [];
-    } catch (e) {
-      return [];
-    }
-  };
-  const storeBox = (box) => {
-    try {
-      localStorage.setItem(BOX_KEY, JSON.stringify(box));
-      return true;
-    } catch (e) {
-      return false;
-    }
-  };
-  const nameOf = (puzzle) => puzzle.title.trim() || `Untitled ${puzzle.width} × ${puzzle.height}`;
   const sameAs = (entry) => entry && JSON.stringify([entry.puzzle, entry.anySymbols]) === JSON.stringify([draft.puzzle, draft.anySymbols]);
-  const when = (ms) => new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  // the open puzzle, to play: with its id if it's in the box as it is, and the id of the one it's a version of
+  const current = () => ({ puzzle: structuredClone(draft.puzzle), anySymbols: draft.anySymbols, id: sameAs(loadBox().find((e) => e.id === draft.id)) ? draft.id : null, from: draft.id ?? null });
 
-  // a message by the Add and Update buttons, perhaps with a button (like Undo), shown until the next one (or for a while)
+  // a message by the Add and Update buttons, shown for a while
   let noteTimer = null;
-  function note(text, action = null) {
+  function saveNote(text) {
     clearTimeout(noteTimer);
-    $("save-status").replaceChildren(text, ...(action ? [" ", button(action.label, action.title ?? "", () => {
-      note("");
-      action.run();
-    }, { className: "link-button" })] : []));
-    if (text) noteTimer = setTimeout(() => note(""), action ? 10000 : 4000);
+    $("save-status").textContent = text;
+    noteTimer = setTimeout(() => ($("save-status").textContent = ""), 4000);
   }
 
-  // The box as a list, in order of name: each puzzle with its author, size and when it was saved, and a button to
-  // delete it; clicking one opens it. The open puzzle is picked out, with the name it has now.
+  let showing = false; // (whether the tab is open)
   function showBox() {
-    const box = loadBox();
-    const entry = box.find((e) => e.id === draft.id);
+    const entry = loadBox().find((e) => e.id === draft.id);
     $("custom-update").disabled = !entry;
-    const list = $("box-list");
-    const name = (e) => nameOf(e.id === draft.id ? draft.puzzle : e.puzzle);
-    const entries = box.slice().sort((a, b) => name(a).localeCompare(name(b)) || b.saved - a.saved);
-    list.replaceChildren(...entries.map((e) => {
-      const open = e.id === draft.id;
-      const puzzle = open ? draft.puzzle : e.puzzle;
-      const details = [open ? "open now" : "", puzzle.author.trim(), `${puzzle.width} × ${puzzle.height}`, `saved ${when(e.saved)}`, open && !sameAs(e) ? "changed since" : ""];
-      const text = el("span", { className: "text", title: open ? "The puzzle open now, which Update saves over" : "Open this puzzle (you can undo this)" },
-        el("span", { className: "name" }, name(e)), el("span", { className: "summary" }, details.filter(Boolean).join(" · "),
-          // (a puzzle can only be played once its solution is complete)
-          ...(puzzle.solution.every(Boolean) ? [] : [" · ", el("span", { className: "unfinished", title: "Not every cell has a solution yet, so it can't be played" }, "unfinished")])));
-      if (!open) text.addEventListener("click", () => openEntry(e));
-      return el("li", { className: open ? "current" : "" }, text,
-        button("×", `Delete "${name(e)}" from the puzzle box`, () => remove(e), { className: "remove", ariaLabel: `Delete ${name(e)}` }));
-    }));
-    $("box-empty").hidden = box.length > 0;
+    // (a cue to save: changes to a puzzle in the box, or a puzzle with something in it that isn't there)
+    const changed = Boolean(entry) && !sameAs(entry);
+    const p = draft.puzzle;
+    const blank = !p.solution.some(Boolean) && !p.colours.some((c) => c.length) && !Object.keys(p.labels).length
+      && !p.lines.length && !p.edges.length && !p.cages.length && !(p.symbols ?? []).length && !(p.title + p.author + p.rules).trim();
+    const unsaved = !entry && !blank;
+    $("custom-update").classList.toggle("unsaved", changed);
+    $("custom-save").classList.toggle("unsaved", unsaved);
+    $("save-cue").textContent = changed ? "Unsaved changes" : unsaved ? "Not saved yet" : "";
+    if (!showing) return;
+    showList({
+      tab: "editor",
+      openId: draft.id, open: draft.puzzle, changed: Boolean(entry) && !sameAs(entry), openTitle: "open now",
+      choose: openEntry,
+      choice: () => "Open this puzzle to change it (you can undo this)",
+      action: {
+        label: "▶",
+        title: (e) => `Play "${nameOf(e.id === draft.id ? draft.puzzle : e.puzzle)}" in the Custom tab`,
+        enabled: () => true,
+        run: (e) => onPlay(e.id === draft.id ? current() : { puzzle: e.puzzle, anySymbols: e.anySymbols, id: e.id }),
+      },
+      exported: () => draft.puzzle,
+      imported(next, errors) {
+        open(next);
+        note(errors.length ? `Imported, with problems: ${errors.join(". ")}` : "Imported: Add it to keep it in the puzzle box.");
+      },
+      removed() {
+        delete draft.id;
+        saveDraft();
+        showBox();
+      },
+      undo(entry) {
+        if (draft.id) return;
+        draft.id = entry.id;
+        saveDraft();
+        showBox();
+      },
+    });
   }
   const openEntry = (e) => open({ puzzle: structuredClone(e.puzzle), anySymbols: e.anySymbols, id: e.id });
 
@@ -481,85 +481,21 @@ export function createCustom(board, { onChange = () => {} } = {}) {
       && !confirm(`There's already a puzzle called "${nameOf(draft.puzzle)}"${draft.puzzle.author.trim() ? ` by ${draft.puzzle.author.trim()}` : ""}. Add another with the same name?\n\n(To change that one instead, use Update.)`)) return;
     const id = update ? draft.id : newId();
     const entry = { id, puzzle: structuredClone(draft.puzzle), anySymbols: draft.anySymbols, saved: Date.now() };
-    if (!storeBox(box.filter((e) => e.id !== id).concat(entry))) return note("Couldn't save: the browser's storage is full or turned off.");
+    if (!storeBox(box.filter((e) => e.id !== id).concat(entry))) return saveNote("Couldn't save: the browser's storage is full or turned off.");
     draft.id = id;
     saveDraft();
     showBox();
-    note(update ? "Updated." : "Added to the puzzle box.");
+    saveNote(update ? "Updated." : "Added to the puzzle box.");
   }
   $("custom-update").addEventListener("click", () => save(true));
   $("custom-save").addEventListener("click", () => save(false));
   $("box-new").addEventListener("click", () => open({ puzzle: blankPuzzle(draft.puzzle.width, draft.puzzle.height), anySymbols: false }));
-
-  // Delete a puzzle from the box (which Undo, for a few seconds, puts back). The open puzzle stays open, unsaved.
-  function remove(entry) {
-    storeBox(loadBox().filter((e) => e.id !== entry.id));
-    const wasOpen = draft.id === entry.id;
-    if (wasOpen) {
-      delete draft.id;
-      saveDraft();
-    }
-    showBox();
-    note(`Deleted "${nameOf(entry.puzzle)}".`, { label: "Undo", title: "Put it back in the puzzle box", run() {
-      storeBox(loadBox().concat(entry));
-      if (wasOpen && !draft.id) {
-        draft.id = entry.id;
-        saveDraft();
-      }
-      showBox();
-    } });
-  }
-
-  // ---- import and export, as text
-
-  const panel = $("box-panel");
-  function showPanelFor(kind) {
-    panel.hidden = false;
-    panel.dataset.kind = kind;
-    $("box-text").readOnly = kind === "export";
-    $("box-text").value = kind === "export" ? formatPuzzle(draft.puzzle) : "";
-    $("box-text").placeholder = kind === "import" ? "Paste a puzzle here, or choose a file" : "";
-    for (const el of panel.querySelectorAll("[data-for]")) el.hidden = el.dataset.for !== kind;
-    $("box-message").textContent = "";
-    if (kind === "import") $("box-text").focus();
-  }
-  $("box-import").addEventListener("click", () => showPanelFor("import"));
-  $("box-export").addEventListener("click", () => showPanelFor("export"));
-  $("box-close").addEventListener("click", () => (panel.hidden = true));
-  $("box-file").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (file) $("box-text").value = await file.text();
-    e.target.value = "";
-  });
-  $("box-load").addEventListener("click", () => {
-    const { puzzle, errors } = parsePuzzle($("box-text").value);
-    if (!puzzle) {
-      $("box-message").textContent = errors.join(". ") || "That isn't a puzzle: it needs at least a size line, like size: 6x6.";
-      return;
-    }
-    open({ puzzle, anySymbols: usesOtherSymbols(puzzle) });
-    panel.hidden = true;
-    note(errors.length ? `Imported, with problems: ${errors.join(". ")}` : "Imported: Add it to keep it in the puzzle box.");
-  });
-  $("box-copy-text").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText($("box-text").value);
-      $("box-message").textContent = "Copied.";
-    } catch (e) {
-      $("box-text").select();
-      $("box-message").textContent = "Couldn't copy: select the text and copy it yourself.";
-    }
-  });
-  $("box-download").addEventListener("click", () => {
-    const name = draft.puzzle.title.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "puzzle";
-    const link = el("a", { href: URL.createObjectURL(new Blob([$("box-text").value], { type: "text/plain" })), download: `${name}.txt` });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  });
+  $("custom-play").addEventListener("click", () => onPlay(current()));
 
   return {
     // Start designing (as the tab opens).
     show() {
+      showing = true;
       board.setEditor(editor);
       // (while designing, only repeats are picked out)
       board.setOptions({ errors: false, clashes: true, highlight: false });
@@ -568,9 +504,30 @@ export function createCustom(board, { onChange = () => {} } = {}) {
       showBox();
     },
     hide() {
+      showing = false;
       board.setEditor(null);
       $("board").classList.remove("choosing-givens");
     },
     get draft() { return draft; },
+    // Open a puzzle from the box (from the Custom tab).
+    // (with answers, the symbols a player entered in each cell, put in the solution)
+    edit(entry, answers = null) {
+      if (!answers) {
+        if (entry.id !== draft.id || !sameAs(entry)) openEntry(entry);
+        return;
+      }
+      const puzzle = structuredClone(entry.puzzle);
+      let filled = 0;
+      let changed = 0;
+      answers.forEach((symbol, c) => {
+        if (!symbol || puzzle.given[c] || puzzle.solution[c] === symbol) return;
+        if (puzzle.solution[c]) changed++;
+        else filled++;
+        puzzle.solution[c] = symbol;
+      });
+      open({ puzzle, anySymbols: entry.anySymbols || usesOtherSymbols(puzzle), id: entry.id });
+      const cellsText = (k) => `${k} ${k === 1 ? "cell" : "cells"}`;
+      note(`Your answers filled in ${cellsText(filled)} of the solution${changed ? ` and changed ${cellsText(changed)}` : ""}. Update to keep this.`);
+    },
   };
 }

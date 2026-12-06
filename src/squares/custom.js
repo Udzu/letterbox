@@ -6,6 +6,7 @@
 //   author: Uri
 //   rules: Fill each row and column with 1 to 4. Each sign points to the smaller number.
 //   size: 4x4                 (width x height)
+//   symbols: A B C D          (the symbols players can enter, if the solution doesn't use them all)
 //
 //   solution:                 (a symbol for each cell: any single character)
 //   1 3 4 2
@@ -24,7 +25,7 @@
 //
 // As an object, a puzzle is { title, author, rules, width, height, solution (a string for each cell, "" for
 // none), given (true for each cell given), lines (thick lines, as pairs of neighbouring cells [a, b], a < b),
-// edges ([{ a, b, text }]), labels ({ cell: text }), colours (an array of colours for each cell), cages
+// symbols (more symbols players can enter, besides those in the solution), edges ([{ a, b, text }]), labels ({ cell: text }), colours (an array of colours for each cell), cages
 // (arrays of cells), extra (the
 // lines of sections it doesn't know) }. Cells are numbered across the rows from 0.
 
@@ -37,7 +38,7 @@ const COLOUR_COUNT = 9;
 export function blankPuzzle(width = 6, height = width) {
   const cells = width * height;
   return {
-    title: "", author: "", rules: "", width, height,
+    title: "", author: "", rules: "", width, height, symbols: [],
     solution: new Array(cells).fill(""), given: new Array(cells).fill(false), lines: [], edges: [], labels: {},
     colours: Array.from({ length: cells }, () => []), cages: [],
     extra: [],
@@ -143,6 +144,8 @@ export function formatPuzzle(puzzle) {
   for (const key of ["title", "author"]) if (puzzle[key]) out.push(`${key}: ${puzzle[key]}`);
   if (puzzle.rules) out.push(`rules: ${puzzle.rules.replace(/\n\s*\n/g, "\n")}`);
   out.push(`size: ${width}x${height}`);
+  const extraSymbols = (puzzle.symbols ?? []).filter((x) => !puzzle.solution.includes(x));
+  if (extraSymbols.length) out.push(`symbols: ${[...new Set([...puzzle.solution.filter(Boolean), ...extraSymbols])].sort().join(" ")}`);
   const grid = (name, items) => {
     if (items.every((x) => x === ".")) return;
     out.push("", `${name}:`);
@@ -169,7 +172,7 @@ export function formatPuzzle(puzzle) {
 
 // ---- reading
 
-const KNOWN = new Set(["title", "author", "rules", "size", "solution", "given", "regions", "lines", "edges", "labels", "colours", "cages"]);
+const KNOWN = new Set(["title", "author", "rules", "size", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "colours", "cages"]);
 
 // A puzzle from text (see the top of this file): { puzzle, errors }, with errors a list of problems (each a
 // message with a line number), and puzzle null if it has no size.
@@ -235,6 +238,11 @@ export function parsePuzzle(text) {
     }
     if (key === "size") continue;
     if (key === "title" || key === "author") puzzle[key] = section.value;
+    else if (key === "symbols") {
+      const tokens = section.value.split(/\s+/).filter(Boolean);
+      for (const t of tokens) if ([...t].length > 1) errors.push(`Line ${section.at}: “${t}” isn't a single character`);
+      puzzle.symbols = [...new Set(tokens.map((t) => [...t][0]))];
+    }
     else if (key === "rules") puzzle.rules = [section.value, ...section.rows.map(([, row]) => row.trim())].filter(Boolean).join("\n");
     else if (key === "solution") {
       puzzle.solution = gridOf(section).map((t, c) => {
@@ -289,18 +297,21 @@ export function parsePuzzle(text) {
 
 // ---- checking
 
-// The symbols a puzzle uses, in order (digits and letters by their character codes); or when anySymbols is
-// false, 1 up to the largest digit in its solution (or with no solution yet, to its larger side, at most 9).
+// The symbols a puzzle uses (in its solution, and any more it lists), in order (digits and letters by their
+// character codes); or when anySymbols is false, 1 up to the largest digit it uses (and while its solution isn't
+// complete, at least up to its larger side, at most 9).
 export function symbolsOf(puzzle, anySymbols) {
+  const used = [...puzzle.solution.filter(Boolean), ...(puzzle.symbols ?? [])];
   if (!anySymbols) {
-    const largest = Math.max(0, ...puzzle.solution.filter((s) => /^[1-9]$/.test(s)).map(Number));
-    return [..."123456789"].slice(0, largest || Math.min(9, Math.max(puzzle.width, puzzle.height)));
+    const largest = Math.max(0, ...used.filter((s) => /^[1-9]$/.test(s)).map(Number));
+    const side = puzzle.solution.every(Boolean) ? 0 : Math.min(9, Math.max(puzzle.width, puzzle.height));
+    return [..."123456789"].slice(0, Math.max(largest, side));
   }
-  return [...new Set(puzzle.solution.filter(Boolean))].sort();
+  return [...new Set(used)].sort();
 }
 
-// Whether a puzzle's solution uses symbols other than 1 to 9.
-export const usesOtherSymbols = (puzzle) => puzzle.solution.some((s) => s && !/^[1-9]$/.test(s));
+// Whether a puzzle uses symbols other than 1 to 9 (in its solution, or listed).
+export const usesOtherSymbols = (puzzle) => [...puzzle.solution, ...(puzzle.symbols ?? [])].some((s) => s && !/^[1-9]$/.test(s));
 
 // The groups of cells in which the solution repeats no symbol (rows, columns, regions and cages, each with a
 // name), so a repeat there must be a mistake. Only for a complete solution.
@@ -313,7 +324,11 @@ export function groupsOf(puzzle) {
   const count = Math.max(...region) + 1;
   if (count > 1) for (let i = 0; i < count; i++) groups.push(["region", [...region.keys()].filter((c) => region[c] === i)]);
   for (const cage of puzzle.cages) groups.push(["cage", cage]);
-  return groups.filter(([, cells]) => cells.length > 1 && new Set(cells.map((c) => solution[c])).size === cells.length);
+  // (with no repeats among the cells that have a solution so far)
+  return groups.filter(([, cells]) => {
+    const known = cells.map((c) => solution[c]).filter(Boolean);
+    return cells.length > 1 && new Set(known).size === known.length;
+  });
 }
 
 // Problems with a puzzle as it's designed, to show while editing: cells with no solution (which make it
@@ -338,7 +353,7 @@ export function checkPuzzle(puzzle) {
 
 // A puzzle at a new size, keeping what's in the cells (and edges) both sizes have.
 export function resizePuzzle(puzzle, width, height) {
-  const resized = { ...blankPuzzle(width, height), title: puzzle.title, author: puzzle.author, rules: puzzle.rules, extra: puzzle.extra };
+  const resized = { ...blankPuzzle(width, height), title: puzzle.title, author: puzzle.author, rules: puzzle.rules, symbols: puzzle.symbols ?? [], extra: puzzle.extra };
   const at = (cell) => {
     const [r, c] = [Math.floor(cell / puzzle.width), cell % puzzle.width];
     return r < height && c < width ? r * width + c : -1;
