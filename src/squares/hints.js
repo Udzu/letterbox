@@ -11,8 +11,20 @@
 // - "steps": a cell with only one number left once all those rules have been used over and over (the one
 //   settled soonest);
 // - "none": no step those rules find, so just a cell with as few numbers left as any, to fill in.
-// A hint is { rule, cell, value, area }, with area the cells the reasoning is about (a group, cage or signs) and,
-// for "place", group the index of the group.
+// A hint is { rule, cell, value, area, why, marked }, with area the cells the reasoning is about (a group, cage or
+// signs), for "place" group the index of the group, and why what rules out the rest, for saying why once the number
+// is filled in:
+// - "place": others, for each other empty cell of the group, { cell, group, at }: a group of its own with the number
+//   at cell at;
+// - "single": out, for each other number, { value, group, at }: a group of the cell's with it at cell at;
+// - "cage" and "clue": fits, the tuples (numbers in the order of the cells, in area) that fit what the cells can hold;
+// - "signs": above and below, the number it must be more than and less than (0 and n + 1 for none);
+// - "dots": next, for each neighbour whose dot (or missing dot) rules out some of its numbers, { cell, allowed }
+//   (a bit mask);
+// - "capture": piece, the piece's cell, and counts, for each number ruled out, { value, least, most }: the fewest
+//   and most it could capture with that number here (least null if it can't at all);
+// and candidates, the cell's numbers its groups allow (a bit mask). marked is the cells whose numbers rule the
+// others out ("place" and "single"), to pick out.
 
 import { solver } from "./latin.js";
 
@@ -46,33 +58,53 @@ export function findHint({ n, groups, cages = [], less = [], rules = [], solutio
     for (const bit of bits(n)) {
       if (group.some((c) => grid[c] && basic[c] === bit)) continue;
       const places = group.filter((c) => empty(c) && basic[c] & bit);
-      if (places.length === 1) return { rule: "place", cell: places[0], value: digitOf(bit), area: group, group: g };
+      if (places.length !== 1) continue;
+      // (for each other empty cell, a group of its own holding the number)
+      const others = group.filter((c) => empty(c) && c !== places[0]).map((c) => {
+        const own = groupsOf[c].find((h) => h !== g && groups[h].some((d) => grid[d] === digitOf(bit)));
+        return { cell: c, group: own, at: groups[own].find((d) => grid[d] === digitOf(bit)) };
+      });
+      return { rule: "place", cell: places[0], value: digitOf(bit), area: group, group: g, why: { others }, marked: others.map((o) => o.at) };
     }
   }
   for (let cell = 0; cell < cells; cell++) {
-    if (empty(cell) && single(basic[cell])) return { rule: "single", cell, value: digitOf(basic[cell]), area: [] };
+    if (!empty(cell) || !single(basic[cell])) continue;
+    // (for each other number, a group of the cell's holding it)
+    const out = [];
+    for (let v = 1; v <= n; v++) {
+      if (basic[cell] === 1 << (v - 1)) continue;
+      const group = groupsOf[cell].find((h) => groups[h].some((d) => grid[d] === v));
+      out.push({ value: v, group, at: groups[group].find((d) => grid[d] === v) });
+    }
+    return { rule: "single", cell, value: digitOf(basic[cell]), area: [], why: { out }, marked: [...new Set(out.map((o) => o.at))] };
   }
   for (const { cells: inCage, tuples, kind } of cages) {
     if (kind === "dot" || !inCage.some(empty)) continue;
     const masks = inCage.map(() => 0);
-    for (const t of tuples) {
-      if (t.every((d, i) => basic[inCage[i]] & (1 << (d - 1)))) t.forEach((d, i) => (masks[i] |= 1 << (d - 1)));
-    }
+    const fits = tuples.filter((t) => t.every((d, i) => basic[inCage[i]] & (1 << (d - 1))));
+    for (const t of fits) t.forEach((d, i) => (masks[i] |= 1 << (d - 1)));
     const i = inCage.findIndex((c, i) => empty(c) && single(masks[i]));
-    if (i >= 0) return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf(masks[i]), area: inCage };
+    if (i >= 0) {
+      return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf(masks[i]), area: inCage, why: { fits, candidates: basic[inCage[i]] } };
+    }
   }
   for (let cell = 0; cell < cells; cell++) {
     if (!empty(cell)) continue;
     let cands = basic[cell];
     const area = [];
+    let [above, below] = [0, n + 1];
     for (const [a, b] of less) {
       // (a < b: a is less than b's largest candidate, and b more than a's smallest)
-      if (a === cell) cands &= (1 << (31 - Math.clz32(basic[b]))) - 1;
-      else if (b === cell) cands &= ~((basic[a] & -basic[a]) * 2 - 1);
-      else continue;
+      if (a === cell) {
+        below = Math.min(below, digitOf(basic[b]));
+        cands &= (1 << (31 - Math.clz32(basic[b]))) - 1;
+      } else if (b === cell) {
+        above = Math.max(above, digitOf(basic[a] & -basic[a]));
+        cands &= ~((basic[a] & -basic[a]) * 2 - 1);
+      } else continue;
       area.push(a === cell ? b : a);
     }
-    if (area.length && single(cands)) return { rule: "signs", cell, value: digitOf(cands), area };
+    if (area.length && single(cands)) return { rule: "signs", cell, value: digitOf(cands), area, why: { above, below, candidates: basic[cell] } };
   }
   // (the dots: each neighbour's candidates allow only the numbers next to them, or only those not next to them)
   const dots = cages.filter((cage) => cage.kind === "dot");
@@ -80,22 +112,37 @@ export function findHint({ n, groups, cages = [], less = [], rules = [], solutio
     if (!empty(cell) || !dots.length) continue;
     let cands = basic[cell];
     const area = [];
+    const next = [];
     for (const { cells: [a, b], tuples } of dots) {
       if (a !== cell && b !== cell) continue;
       const [other, mine] = a === cell ? [b, 0] : [a, 1];
       let allowed = 0;
       for (const t of tuples) if (basic[other] & (1 << (t[1 - mine] - 1))) allowed |= 1 << (t[mine] - 1);
-      if ((cands & allowed) !== cands) area.push(other);
+      if ((cands & allowed) !== cands) {
+        area.push(other);
+        next.push({ cell: other, allowed });
+      }
       cands &= allowed;
     }
-    if (area.length && single(cands)) return { rule: "dots", cell, value: digitOf(cands), area };
+    if (area.length && single(cands)) return { rule: "dots", cell, value: digitOf(cands), area, why: { next, candidates: basic[cell] } };
   }
   // (a rule, such as a Capture piece, narrowing the numbers its cells can hold to one in an empty cell)
   for (const rule of rules) {
     const cands = basic.slice();
     if (rule.prune(cands) < 0) continue;
     const cell = rule.cells.find((c) => empty(c) && single(cands[c]));
-    if (cell !== undefined) return { rule: rule.kind, cell, value: digitOf(cands[cell]), area: rule.cells };
+    if (cell === undefined) continue;
+    const value = digitOf(cands[cell]);
+    // (for each other number the cell could hold, the counts the piece could make with it there)
+    const counts = [];
+    for (let v = 1; v <= n; v++) {
+      if (v === value || !(basic[cell] & (1 << (v - 1)))) continue;
+      const trial = basic.slice();
+      trial[cell] = 1 << (v - 1);
+      const [least, most] = rule.range?.(trial) ?? [null, null];
+      counts.push({ value: v, least, most });
+    }
+    return { rule: rule.kind, cell, value, area: rule.cells, why: { piece: rule.cells[0], counts, candidates: basic[cell] } };
   }
   const settledAt = new Array(cells);
   const deep = solver(n, groups, cages, less, rules).candidates(grid, settledAt);

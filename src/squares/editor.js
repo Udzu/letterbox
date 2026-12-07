@@ -484,7 +484,7 @@ export function createEditor(board, { onPlay }) {
       choice: () => "Open this puzzle to change it (you can undo this)",
       action: {
         label: "▶",
-        title: (e) => `Play "${nameOf(e.id === draft.id ? draft.puzzle : e.puzzle)}" in the Custom tab`,
+        title: (e) => `Play "${nameOf(e.id === draft.id ? draft.puzzle : e.puzzle)}" in the Homemade tab`,
         enabled: () => true,
         run: (e) => onPlay(e.id === draft.id ? current() : { puzzle: e.puzzle, anySymbols: e.anySymbols, id: e.id }),
       },
@@ -544,7 +544,7 @@ export function createEditor(board, { onPlay }) {
       $("board").classList.remove("choosing-givens");
     },
     get draft() { return draft; },
-    // Open a puzzle from the box (from the Custom tab).
+    // Open a puzzle from the box (from the Homemade tab).
     // (with answers, the symbols a player entered in each cell, put in the solution)
     edit(entry, answers = null) {
       if (!answers) {

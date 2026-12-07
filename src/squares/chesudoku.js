@@ -179,7 +179,41 @@ export function captureRule(n, piece) {
     }
     return changed;
   }
-  return { cells: [cell, ...targets], prune, kind: "capture" };
+  // The fewest and most lower numbers the piece could capture with these candidates, whatever its count says, as
+  // [least, most], or null if it can't hold any of its numbers (for explaining hints).
+  function range(cands) {
+    let [least, most] = [Infinity, -1];
+    for (let v = 1; v <= n; v++) {
+      const bit = 1 << (v - 1);
+      if (!(cands[cell] & bit)) continue;
+      const lo = bit - 1;
+      const hi = all & ~lo;
+      let [low, high] = [0, 0];
+      if (lines) {
+        let ok = true;
+        for (const ray of lines) {
+          const ks = [];
+          for (let k = 0; k <= ray.length; k++) {
+            if (k > 0 && !(cands[ray[k - 1]] & lo)) break;
+            if (k === ray.length || cands[ray[k]] & hi) ks.push(k);
+          }
+          if (!ks.length) ok = false;
+          low += Math.min(...ks);
+          high += Math.max(...ks);
+        }
+        if (!ok) continue;
+      } else {
+        for (const t of targets) {
+          if (!(cands[t] & ~lo)) low++;
+          if (cands[t] & lo) high++;
+        }
+      }
+      least = Math.min(least, low);
+      most = Math.max(most, high);
+    }
+    return most < 0 ? null : [least, most];
+  }
+  return { cells: [cell, ...targets], prune, range, kind: "capture" };
 }
 
 export const captureRules = (n, pieces) => pieces.filter((p) => p.count !== undefined).map((p) => captureRule(n, p));

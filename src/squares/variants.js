@@ -305,4 +305,4 @@ const chesudoku = {
     && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length,
 };
 
-export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };
+export const VARIANTS = { sudoku, chain, chesudoku, calcudoku, futoshiki, renzoku, skyscrapers };

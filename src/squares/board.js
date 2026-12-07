@@ -88,7 +88,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   let mode = "number";
   let options = { errors: false, clashes: true, highlight: true, multi: false };
   let peers = []; // for each cell, the cells sharing a group with it
-  let hint = null; // { cell, area }: a hint being shown, while its cell is the one selected
+  let hint = null; // { cell, area, marked }: a hint being shown, while its cell is the one selected
   let editor = null; // while a puzzle is being designed (see setEditor)
   let undoStack = [];
   let redoStack = [];
@@ -250,6 +250,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       el.classList.toggle("revealed", revealed.has(cell));
       el.classList.toggle("hinted", hinted.has(cell));
       el.classList.toggle("hint", hinting && hint.area.includes(cell));
+      el.classList.toggle("hint-mark", hinting && (hint.marked || []).includes(cell));
       el.classList.toggle("wrong", options.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
       el.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
       const label = puzzle.labels?.[cell];
@@ -652,14 +653,20 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       cursor = cell;
       render();
     },
-    // Fill in a hint's number (which can be undone), counting the hint.
-    fillHint: (cell, value) => change((e) => {
-      e.values[cell] = value;
-      e.corner[cell] = [];
-      e.centre[cell] = [];
-      e.hinted.push(cell);
-      e.hints++;
-    }),
+    // Fill in a hint's number (which can be undone), counting the hint. With shown ({ area, marked }), it goes on
+    // shading the area and picks out the marked cells (those whose numbers ruled the rest out), as showHint does.
+    fillHint(cell, value, shown = null) {
+      change((e) => {
+        e.values[cell] = value;
+        e.corner[cell] = [];
+        e.centre[cell] = [];
+        e.hinted.push(cell);
+        e.hints++;
+      });
+      if (!shown) return;
+      hint = { cell, area: shown.area, marked: shown.marked };
+      render();
+    },
     // Take away everything entered (which can be undone).
     restart: () => change((e) => Object.assign(e, emptyEntries(cellCount(puzzle)))),
     // Show a puzzle again as it changes while being designed, with the entries given, keeping the selection (and
