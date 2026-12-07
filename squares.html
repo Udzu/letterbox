@@ -115,7 +115,7 @@
   .cell.hinted .value { color: #7b3fbf; }
   .cell.hint::before { content: ""; position: absolute; inset: 0; background: rgba(123, 63, 191, 0.14); }
   .cell.wrong .value { color: #d00; text-decoration: line-through; text-decoration-thickness: 2px; }
-  .cell .label { position: absolute; left: 4%; top: 2%; font-size: calc(var(--cell) * 0.2); line-height: 1.1; color: #000; white-space: nowrap; z-index: 1; }
+  .cell .label { position: absolute; left: 4%; top: 2%; font-size: calc(var(--cell) * var(--label, 0.2)); line-height: 1.1; color: #000; white-space: nowrap; z-index: 1; }
   .cell .corner { position: absolute; width: 33.3%; height: 33.3%; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); line-height: 1; color: #1757c2; }
   .cell .centre { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); color: #1757c2; letter-spacing: -0.02em; }
   .cell .centre[data-count="5"], .cell .centre[data-count="6"] { font-size: calc(var(--cell) * 0.18); }
@@ -204,6 +204,11 @@
   .board .lines .edge-text { font-size: 0.32px; stroke-width: 0.08px; }
   #pad button.symbol-only { background: #fff; }
 
+  /* on narrower screens, smaller tabs, scrolling sideways if they still don't fit */
+  @media (max-width: 1000px) {
+    #tabs { gap: 3px; overflow-x: auto; scrollbar-width: none; }
+    .tab { font-size: 0.9rem; padding: 6px 7px; white-space: nowrap; }
+  }
   /* on phones, less space round the board, so it and the number pad fit on the screen together */
   @media (max-width: 599px) {
     main { gap: 10px; }
@@ -212,8 +217,6 @@
     #puzzle-rules { font-size: 0.85rem; margin-bottom: 6px; }
     #puzzle-details { margin-top: 4px; font-size: 0.8rem; }
     .message { margin: 2px 0 4px; }
-    #tabs { gap: 3px; overflow-x: auto; scrollbar-width: none; }
-    .tab { font-size: 0.9rem; padding: 6px 7px; white-space: nowrap; }
     #actions { gap: 5px; }
     #actions button { padding-left: 5px; padding-right: 5px; font-size: 0.9rem; }
   }
@@ -226,7 +229,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="chesudoku">ChesuDoku</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -293,7 +296,7 @@
     </div>
     <div class="row">
       <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
-      <label title="Show in red any number that's twice in a row, column, box, region or chain, any full cage that misses its number, and any two numbers that break the sign between them"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Show in red any number that's twice in a row, column, box, region or chain, any full cage that misses its number, and any two numbers that break the sign between them, and any number breaking a chess piece's rule"><input type="checkbox" id="show-clashes"> Show clashes</label>
       <label title="Shade the row and column (and box, region or chain) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
@@ -423,7 +426,7 @@ colours:
   };
   var isSingle = (x) => x !== 0 && (x & x - 1) === 0;
   var digitOf = (bit) => 31 - Math.clz32(bit) + 1;
-  function solver(n, groups, cages = [], less = []) {
+  function solver(n, groups, cages = [], less = [], rules = []) {
     const cells = n * n;
     const all = (1 << n) - 1;
     const peers = peersOf(n, groups);
@@ -433,8 +436,16 @@ colours:
       bits: Int32Array.from(tuples.flat(), (d) => 1 << d - 1)
     }));
     const masks = new Int32Array(Math.max(0, ...cages.map((cage) => cage.cells.length)));
-    function propagate(cands, done) {
+    const ruleCells = rules.map((rule) => Int32Array.from(rule.cells));
+    function propagate(cands, done, order = null) {
+      let step = 0;
+      const note = () => {
+        for (let cell = 0; cell < cells; cell++) if (order[cell] === Infinity && isSingle(cands[cell])) order[cell] = step;
+        step++;
+      };
+      if (order) note();
       const checked = new Int32Array(cells).fill(-1);
+      const seen = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1));
       for (let changed = true; changed; ) {
         changed = false;
         for (let cell = 0; cell < cells; cell++) {
@@ -447,6 +458,7 @@ colours:
             cands[p] &= ~bit;
             if (!cands[p]) return false;
           }
+          if (order) note();
         }
         for (const group of full) {
           for (let bit = 1; bit <= all; bit <<= 1) {
@@ -462,6 +474,7 @@ colours:
             if (count === 1 && cands[place] !== bit) {
               cands[place] = bit;
               changed = true;
+              if (order) note();
             }
           }
         }
@@ -488,6 +501,7 @@ colours:
             }
             checked[cell] = cands[cell];
           }
+          if (order) note();
         }
         for (const [a, b] of less) {
           const below = (1 << 31 - Math.clz32(cands[b])) - 1;
@@ -501,6 +515,18 @@ colours:
             changed = true;
           }
           if (!cands[a] || !cands[b]) return false;
+          if (order) note();
+        }
+        for (let r = 0; r < rules.length; r++) {
+          const inRule = ruleCells[r];
+          let dirty = false;
+          for (let i = 0; i < inRule.length; i++) if (cands[inRule[i]] !== seen[r][i]) dirty = true;
+          if (!dirty) continue;
+          const result = rules[r].prune(cands);
+          if (result < 0) return false;
+          if (result > 0) changed = true;
+          if (order && result > 0) note();
+          for (let i = 0; i < inRule.length; i++) seen[r][i] = cands[inRule[i]];
         }
       }
       return true;
@@ -552,9 +578,10 @@ colours:
       const cands = start(grid);
       return propagate(cands, new Uint8Array(cells)) && cands.every(isSingle);
     }
-    function candidates(grid) {
+    function candidates(grid, order = null) {
       const cands = start(grid);
-      return propagate(cands, new Uint8Array(cells)) ? cands : null;
+      order?.fill(Infinity);
+      return propagate(cands, new Uint8Array(cells), order) ? cands : null;
     }
     return { solve, singlesSolve, candidates, unique: (grid) => solve(grid).count === 1 };
   }
@@ -1214,6 +1241,235 @@ colours:
     return fallback;
   }
 
+  // src/squares/chesudoku.js
+  var CHESUDOKU_SIZES = [6, 7, 8, 9];
+  var RULES = ["truce", "capture", "mixed"];
+  var TRUCE_KINDS = ["B", "N", "K", "P", "p"];
+  var CAPTURE_KINDS = ["R", "B", "Q", "N", "K", "P", "p"];
+  var GLYPHS = { R: "\u265C", B: "\u265D", Q: "\u265B", N: "\u265E", K: "\u265A", P: "\u2659", p: "\u265F" };
+  var glyph = (kind) => `${GLYPHS[kind]}\uFE0E`;
+  var ROOK = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  var BISHOP = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  var SLIDES = { R: ROOK, B: BISHOP, Q: [...ROOK, ...BISHOP] };
+  var LEAPS = {
+    N: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]],
+    K: [...ROOK, ...BISHOP],
+    P: [[-1, -1], [-1, 1]],
+    p: [[1, -1], [1, 1]]
+  };
+  var slides = (kind) => kind in SLIDES;
+  var inside = (n, r, c) => r >= 0 && c >= 0 && r < n && c < n;
+  function rays(n, cell, kind) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return SLIDES[kind].map(([dr, dc]) => {
+      const ray = [];
+      for (let k = 1; inside(n, r + k * dr, c + k * dc); k++) ray.push((r + k * dr) * n + c + k * dc);
+      return ray;
+    }).filter((ray) => ray.length);
+  }
+  function leaps(n, cell, kind) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return LEAPS[kind].filter(([dr, dc]) => inside(n, r + dr, c + dc)).map(([dr, dc]) => (r + dr) * n + c + dc);
+  }
+  var reach = (n, { cell, kind }) => slides(kind) ? rays(n, cell, kind).flat() : leaps(n, cell, kind);
+  function bishopLines(n, cell) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return [[1, 1], [1, -1]].map(([dr, dc]) => {
+      let [r0, c0] = [r, c];
+      while (inside(n, r0 - dr, c0 - dc)) [r0, c0] = [r0 - dr, c0 - dc];
+      const line = [];
+      for (let [x, y] = [r0, c0]; inside(n, x, y); x += dr, y += dc) line.push(x * n + y);
+      return line;
+    }).filter((line) => line.length > 1);
+  }
+  function truceGroups(n, pieces) {
+    const groups = [];
+    const names = [];
+    for (const piece of pieces) {
+      if (piece.count !== void 0) continue;
+      if (piece.kind === "B") {
+        for (const line of bishopLines(n, piece.cell)) groups.push(line), names.push("bishop's diagonal");
+      } else {
+        for (const target of leaps(n, piece.cell, piece.kind)) groups.push([piece.cell, target]), names.push("piece");
+      }
+    }
+    return { groups, names };
+  }
+  function captures(n, { cell, kind }, values) {
+    const v = values[cell];
+    if (slides(kind)) {
+      let total = 0;
+      for (const ray of rays(n, cell, kind)) for (const c of ray) {
+        if (values[c] && values[c] >= v) break;
+        if (values[c]) total++;
+      }
+      return total;
+    }
+    return leaps(n, cell, kind).filter((c) => values[c] && values[c] < v).length;
+  }
+  function captureRule(n, piece) {
+    const { cell, kind, count } = piece;
+    const all = (1 << n) - 1;
+    const lines = slides(kind) ? rays(n, cell, kind) : null;
+    const targets = lines ? lines.flat() : leaps(n, cell, kind);
+    const masks = new Int32Array(n * n);
+    function prune(cands) {
+      let pieceMask = 0;
+      for (const t of targets) masks[t] = 0;
+      for (let v = 1; v <= n; v++) {
+        const bit = 1 << v - 1;
+        if (!(cands[cell] & bit)) continue;
+        const lo = bit - 1;
+        const hi = all & ~lo;
+        if (lines) {
+          const runs = lines.map((ray) => {
+            const ks = [];
+            for (let k = 0; k <= ray.length; k++) {
+              if (k > 0 && !(cands[ray[k - 1]] & lo)) break;
+              if (k === ray.length || cands[ray[k]] & hi) ks.push(k);
+            }
+            return ks;
+          });
+          const upTo = count >= 31 ? -1 : (2 << count) - 1;
+          const m = lines.length;
+          const before = [1];
+          for (let i = 0; i < m; i++) {
+            let next = 0;
+            for (const k of runs[i]) next |= before[i] << k;
+            before.push(next & upTo);
+          }
+          if (!(before[m] >> count & 1)) continue;
+          const after = new Array(m + 1);
+          after[m] = 1;
+          for (let i = m - 1; i >= 0; i--) {
+            let next = 0;
+            for (const k of runs[i]) next |= after[i + 1] << k;
+            after[i] = next & upTo;
+          }
+          pieceMask |= bit;
+          for (let i = 0; i < m; i++) {
+            let others = 0;
+            for (let x = before[i]; x; x &= x - 1) others |= after[i + 1] << 31 - Math.clz32(x & -x);
+            others &= upTo;
+            for (const k of runs[i]) {
+              if (k > count || !(others >> count - k & 1)) continue;
+              lines[i].forEach((t, j) => masks[t] |= j < k ? lo : j === k ? hi : all);
+            }
+          }
+        } else {
+          let must = 0;
+          let may = 0;
+          for (const t of targets) {
+            if (!(cands[t] & ~lo)) must++;
+            else if (cands[t] & lo) may++;
+          }
+          if (count < must || count > must + may) continue;
+          pieceMask |= bit;
+          for (const t of targets) {
+            const [low, high] = [cands[t] & lo, cands[t] & ~lo];
+            masks[t] |= low && high ? (count > must ? lo : 0) | (count < must + may ? ~lo & all : 0) : all;
+          }
+        }
+      }
+      let changed = 0;
+      if ((cands[cell] & pieceMask) !== cands[cell]) {
+        cands[cell] &= pieceMask;
+        if (!cands[cell]) return -1;
+        changed = 1;
+      }
+      for (const t of targets) {
+        if ((cands[t] & masks[t]) === cands[t]) continue;
+        cands[t] &= masks[t];
+        if (!cands[t]) return -1;
+        changed = 1;
+      }
+      return changed;
+    }
+    return { cells: [cell, ...targets], prune, kind: "capture" };
+  }
+  var captureRules = (n, pieces) => pieces.filter((p) => p.count !== void 0).map((p) => captureRule(n, p));
+  function truceHolds(n, piece, values) {
+    return truceGroups(n, [piece]).groups.every((g) => new Set(g.map((c) => values[c])).size === g.length);
+  }
+  function brokenCounts(n, pieces, values) {
+    const bad = [];
+    for (const piece of pieces) {
+      if (piece.count === void 0) continue;
+      const cells = [piece.cell, ...reach(n, piece)];
+      if (cells.every((c) => values[c]) && captures(n, piece, values) !== piece.count) bad.push(...cells);
+    }
+    return bad;
+  }
+  var pieceSolver = (n, pieces) => {
+    const { groups } = truceGroups(n, pieces);
+    return solver(n, [...rowsAndColumns(n), ...groups], [], [], captureRules(n, pieces));
+  };
+  var EASY_CLUES3 = 0.45;
+  function generateChesudoku(n, difficulty = "medium", { rules = "truce", random = Math.random, time = 1500 } = {}) {
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    const deadline = until + 2 * time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const bishops = rules === "capture" ? [] : shuffle([...empty.keys()], random).slice(0, Math.ceil(n / 2)).map((cell) => ({ cell, kind: "B" }));
+      const solution = pieceSolver(n, bishops).solve(empty, { limit: 1, random, steps: 2e4 }).solution;
+      if (!solution) continue;
+      const seeded = new Set(bishops.map((b) => b.cell));
+      let pieces = [];
+      for (let cell = 0; cell < n * n; cell++) {
+        const capture = rules === "capture" || rules === "mixed" && !seeded.has(cell) && random() < 0.5;
+        const kinds = seeded.has(cell) ? ["B"] : (capture ? CAPTURE_KINDS : TRUCE_KINDS).filter((kind) => slides(kind) || leaps(n, cell, kind).length);
+        const fits2 = kinds.filter((kind) => capture || truceHolds(n, { cell, kind }, solution));
+        if (!fits2.length) continue;
+        const piece = { cell, kind: fits2[Math.floor(random() * fits2.length)] };
+        if (capture) piece.count = captures(n, piece, solution);
+        pieces.push(piece);
+      }
+      const givens = solution.slice();
+      const settled = (s) => {
+        const { count, gaveUp } = s.solve(givens, { steps: 3e3 });
+        return count === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
+      };
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES3) : 0;
+      let clues = n * n + pieces.length;
+      let all = pieceSolver(n, pieces);
+      for (const cell of shuffle([...empty.keys()], random)) {
+        if (clues <= keep || Date.now() > deadline) break;
+        givens[cell] = 0;
+        if (settled(all)) {
+          clues--;
+          continue;
+        }
+        givens[cell] = solution[cell];
+        const without = pieces.filter((p) => p.cell !== cell);
+        if (without.length === pieces.length) continue;
+        const fewer = pieceSolver(n, without);
+        if (settled(fewer)) {
+          pieces = without;
+          all = fewer;
+          clues--;
+        }
+      }
+      const shuffled = shuffle(pieces.slice(), random);
+      for (const piece of [...shuffled.filter((p) => givens[p.cell]), ...shuffled.filter((p) => !givens[p.cell])]) {
+        if (!givens[piece.cell] && (clues <= keep || Date.now() > deadline)) break;
+        const without = pieces.filter((p) => p !== piece);
+        if (settled(pieceSolver(n, without))) {
+          pieces = without;
+          clues--;
+        }
+      }
+      pieces.sort((a, b) => a.cell - b.cell);
+      const result = { pieces, givens, solution };
+      const both = pieces.filter((p) => givens[p.cell]).length;
+      const short = 2 * both + (difficulty === "hard" && pieceSolver(n, pieces).singlesSolve(givens) ? 1 : 0);
+      if (!short) return result;
+      if (!fallback || short < fallback.short) fallback = { result, short };
+    }
+    return fallback.result;
+  }
+
   // src/squares/variants.js
   var givenCount = (givens) => {
     const count = givens.filter(Boolean).length;
@@ -1398,7 +1654,41 @@ colours:
     },
     valid: (p) => validBasics(p, skyscrapers.sizes) && p.clues && SIDES.every((side) => Array.isArray(p.clues[side]) && p.clues[side].length === p.n && p.clues[side].every(isNumber(p.n)))
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers };
+  var RULE_NAMES = { truce: "Truce", capture: "Capture", mixed: "Mixed" };
+  var PAWNS = "A white pawn \u2659\uFE0E attacks the two cells diagonally above it, and a black pawn \u265F\uFE0E the two below.";
+  var CHESUDOKU_RULES = {
+    truce: `Cells with pieces hold a number different from every cell they attack. A bishop's diagonals also hold no number twice. ${PAWNS}`,
+    capture: `The number by each piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS}`,
+    mixed: `The number by a piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS} Pieces without a number hold a number different from every cell they attack. An unnumbered bishop's diagonals also hold no number twice.`
+  };
+  var chesudoku = {
+    name: "ChesuDoku",
+    sizes: CHESUDOKU_SIZES,
+    size: 7,
+    options: [{ key: "rules", label: "Rules", title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)", choices: RULES.map((r) => [r, RULE_NAMES[r]]) }],
+    generate({ n, difficulty, rules = "truce" }) {
+      return { n, difficulty, rules, ...generateChesudoku(n, difficulty, { rules }) };
+    },
+    layout(stored) {
+      const { n, pieces } = stored;
+      const { groups, names } = truceGroups(n, pieces);
+      const labels = Object.fromEntries(pieces.map((p) => [p.cell, glyph(p.kind) + (p.count ?? "")]));
+      return {
+        ...stored,
+        groups: [...rowsAndColumns(n), ...groups],
+        groupNames: groupNames(n, names),
+        regions: new Array(n * n).fill(0),
+        labels,
+        labelSize: 0.36,
+        broken: (values) => brokenCounts(n, pieces, values)
+      };
+    },
+    logic: ({ n, pieces }) => ({ rules: captureRules(n, pieces) }),
+    rules: ({ n, rules }) => `Fill each row and column with 1 to ${n}. ${CHESUDOKU_RULES[rules]}`,
+    details: ({ n, difficulty, givens, rules, pieces }) => `${n} \xD7 ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
+    valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces) && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n && (piece.count === void 0 ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind) : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0) && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0)) && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length
+  };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };
 
   // src/squares/worker.js
   self.onmessage = ({ data: { id, variant, settings } }) => {
@@ -1440,7 +1730,7 @@ colours:
   };
   var isSingle = (x) => x !== 0 && (x & x - 1) === 0;
   var digitOf = (bit) => 31 - Math.clz32(bit) + 1;
-  function solver(n, groups, cages = [], less = []) {
+  function solver(n, groups, cages = [], less = [], rules = []) {
     const cells = n * n;
     const all = (1 << n) - 1;
     const peers = peersOf(n, groups);
@@ -1450,8 +1740,16 @@ colours:
       bits: Int32Array.from(tuples.flat(), (d) => 1 << d - 1)
     }));
     const masks = new Int32Array(Math.max(0, ...cages.map((cage) => cage.cells.length)));
-    function propagate(cands, done) {
+    const ruleCells = rules.map((rule) => Int32Array.from(rule.cells));
+    function propagate(cands, done, order = null) {
+      let step = 0;
+      const note2 = () => {
+        for (let cell = 0; cell < cells; cell++) if (order[cell] === Infinity && isSingle(cands[cell])) order[cell] = step;
+        step++;
+      };
+      if (order) note2();
       const checked2 = new Int32Array(cells).fill(-1);
+      const seen = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1));
       for (let changed = true; changed; ) {
         changed = false;
         for (let cell = 0; cell < cells; cell++) {
@@ -1464,6 +1762,7 @@ colours:
             cands[p] &= ~bit;
             if (!cands[p]) return false;
           }
+          if (order) note2();
         }
         for (const group of full) {
           for (let bit = 1; bit <= all; bit <<= 1) {
@@ -1479,6 +1778,7 @@ colours:
             if (count2 === 1 && cands[place] !== bit) {
               cands[place] = bit;
               changed = true;
+              if (order) note2();
             }
           }
         }
@@ -1505,6 +1805,7 @@ colours:
             }
             checked2[cell] = cands[cell];
           }
+          if (order) note2();
         }
         for (const [a, b] of less) {
           const below = (1 << 31 - Math.clz32(cands[b])) - 1;
@@ -1518,6 +1819,18 @@ colours:
             changed = true;
           }
           if (!cands[a] || !cands[b]) return false;
+          if (order) note2();
+        }
+        for (let r = 0; r < rules.length; r++) {
+          const inRule = ruleCells[r];
+          let dirty = false;
+          for (let i = 0; i < inRule.length; i++) if (cands[inRule[i]] !== seen[r][i]) dirty = true;
+          if (!dirty) continue;
+          const result = rules[r].prune(cands);
+          if (result < 0) return false;
+          if (result > 0) changed = true;
+          if (order && result > 0) note2();
+          for (let i = 0; i < inRule.length; i++) seen[r][i] = cands[inRule[i]];
         }
       }
       return true;
@@ -1569,9 +1882,10 @@ colours:
       const cands = start(grid);
       return propagate(cands, new Uint8Array(cells)) && cands.every(isSingle);
     }
-    function candidates(grid) {
+    function candidates(grid, order = null) {
       const cands = start(grid);
-      return propagate(cands, new Uint8Array(cells)) ? cands : null;
+      order?.fill(Infinity);
+      return propagate(cands, new Uint8Array(cells), order) ? cands : null;
     }
     return { solve, singlesSolve, candidates, unique: (grid) => solve(grid).count === 1 };
   }
@@ -2246,6 +2560,235 @@ colours:
     return fallback;
   }
 
+  // src/squares/chesudoku.js
+  var CHESUDOKU_SIZES = [6, 7, 8, 9];
+  var RULES = ["truce", "capture", "mixed"];
+  var TRUCE_KINDS = ["B", "N", "K", "P", "p"];
+  var CAPTURE_KINDS = ["R", "B", "Q", "N", "K", "P", "p"];
+  var GLYPHS = { R: "\u265C", B: "\u265D", Q: "\u265B", N: "\u265E", K: "\u265A", P: "\u2659", p: "\u265F" };
+  var glyph = (kind) => `${GLYPHS[kind]}\uFE0E`;
+  var ROOK = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  var BISHOP = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  var SLIDES = { R: ROOK, B: BISHOP, Q: [...ROOK, ...BISHOP] };
+  var LEAPS = {
+    N: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]],
+    K: [...ROOK, ...BISHOP],
+    P: [[-1, -1], [-1, 1]],
+    p: [[1, -1], [1, 1]]
+  };
+  var slides = (kind) => kind in SLIDES;
+  var inside = (n, r, c) => r >= 0 && c >= 0 && r < n && c < n;
+  function rays(n, cell, kind) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return SLIDES[kind].map(([dr, dc]) => {
+      const ray = [];
+      for (let k = 1; inside(n, r + k * dr, c + k * dc); k++) ray.push((r + k * dr) * n + c + k * dc);
+      return ray;
+    }).filter((ray) => ray.length);
+  }
+  function leaps(n, cell, kind) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return LEAPS[kind].filter(([dr, dc]) => inside(n, r + dr, c + dc)).map(([dr, dc]) => (r + dr) * n + c + dc);
+  }
+  var reach = (n, { cell, kind }) => slides(kind) ? rays(n, cell, kind).flat() : leaps(n, cell, kind);
+  function bishopLines(n, cell) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return [[1, 1], [1, -1]].map(([dr, dc]) => {
+      let [r0, c0] = [r, c];
+      while (inside(n, r0 - dr, c0 - dc)) [r0, c0] = [r0 - dr, c0 - dc];
+      const line = [];
+      for (let [x, y] = [r0, c0]; inside(n, x, y); x += dr, y += dc) line.push(x * n + y);
+      return line;
+    }).filter((line) => line.length > 1);
+  }
+  function truceGroups(n, pieces) {
+    const groups = [];
+    const names = [];
+    for (const piece of pieces) {
+      if (piece.count !== void 0) continue;
+      if (piece.kind === "B") {
+        for (const line of bishopLines(n, piece.cell)) groups.push(line), names.push("bishop's diagonal");
+      } else {
+        for (const target of leaps(n, piece.cell, piece.kind)) groups.push([piece.cell, target]), names.push("piece");
+      }
+    }
+    return { groups, names };
+  }
+  function captures(n, { cell, kind }, values) {
+    const v = values[cell];
+    if (slides(kind)) {
+      let total = 0;
+      for (const ray of rays(n, cell, kind)) for (const c of ray) {
+        if (values[c] && values[c] >= v) break;
+        if (values[c]) total++;
+      }
+      return total;
+    }
+    return leaps(n, cell, kind).filter((c) => values[c] && values[c] < v).length;
+  }
+  function captureRule(n, piece) {
+    const { cell, kind, count: count2 } = piece;
+    const all = (1 << n) - 1;
+    const lines = slides(kind) ? rays(n, cell, kind) : null;
+    const targets = lines ? lines.flat() : leaps(n, cell, kind);
+    const masks = new Int32Array(n * n);
+    function prune(cands) {
+      let pieceMask = 0;
+      for (const t of targets) masks[t] = 0;
+      for (let v = 1; v <= n; v++) {
+        const bit = 1 << v - 1;
+        if (!(cands[cell] & bit)) continue;
+        const lo = bit - 1;
+        const hi = all & ~lo;
+        if (lines) {
+          const runs = lines.map((ray) => {
+            const ks = [];
+            for (let k = 0; k <= ray.length; k++) {
+              if (k > 0 && !(cands[ray[k - 1]] & lo)) break;
+              if (k === ray.length || cands[ray[k]] & hi) ks.push(k);
+            }
+            return ks;
+          });
+          const upTo = count2 >= 31 ? -1 : (2 << count2) - 1;
+          const m = lines.length;
+          const before = [1];
+          for (let i = 0; i < m; i++) {
+            let next = 0;
+            for (const k of runs[i]) next |= before[i] << k;
+            before.push(next & upTo);
+          }
+          if (!(before[m] >> count2 & 1)) continue;
+          const after = new Array(m + 1);
+          after[m] = 1;
+          for (let i = m - 1; i >= 0; i--) {
+            let next = 0;
+            for (const k of runs[i]) next |= after[i + 1] << k;
+            after[i] = next & upTo;
+          }
+          pieceMask |= bit;
+          for (let i = 0; i < m; i++) {
+            let others = 0;
+            for (let x = before[i]; x; x &= x - 1) others |= after[i + 1] << 31 - Math.clz32(x & -x);
+            others &= upTo;
+            for (const k of runs[i]) {
+              if (k > count2 || !(others >> count2 - k & 1)) continue;
+              lines[i].forEach((t, j) => masks[t] |= j < k ? lo : j === k ? hi : all);
+            }
+          }
+        } else {
+          let must = 0;
+          let may = 0;
+          for (const t of targets) {
+            if (!(cands[t] & ~lo)) must++;
+            else if (cands[t] & lo) may++;
+          }
+          if (count2 < must || count2 > must + may) continue;
+          pieceMask |= bit;
+          for (const t of targets) {
+            const [low, high] = [cands[t] & lo, cands[t] & ~lo];
+            masks[t] |= low && high ? (count2 > must ? lo : 0) | (count2 < must + may ? ~lo & all : 0) : all;
+          }
+        }
+      }
+      let changed = 0;
+      if ((cands[cell] & pieceMask) !== cands[cell]) {
+        cands[cell] &= pieceMask;
+        if (!cands[cell]) return -1;
+        changed = 1;
+      }
+      for (const t of targets) {
+        if ((cands[t] & masks[t]) === cands[t]) continue;
+        cands[t] &= masks[t];
+        if (!cands[t]) return -1;
+        changed = 1;
+      }
+      return changed;
+    }
+    return { cells: [cell, ...targets], prune, kind: "capture" };
+  }
+  var captureRules = (n, pieces) => pieces.filter((p) => p.count !== void 0).map((p) => captureRule(n, p));
+  function truceHolds(n, piece, values) {
+    return truceGroups(n, [piece]).groups.every((g) => new Set(g.map((c) => values[c])).size === g.length);
+  }
+  function brokenCounts(n, pieces, values) {
+    const bad = [];
+    for (const piece of pieces) {
+      if (piece.count === void 0) continue;
+      const cells = [piece.cell, ...reach(n, piece)];
+      if (cells.every((c) => values[c]) && captures(n, piece, values) !== piece.count) bad.push(...cells);
+    }
+    return bad;
+  }
+  var pieceSolver = (n, pieces) => {
+    const { groups } = truceGroups(n, pieces);
+    return solver(n, [...rowsAndColumns(n), ...groups], [], [], captureRules(n, pieces));
+  };
+  var EASY_CLUES3 = 0.45;
+  function generateChesudoku(n, difficulty = "medium", { rules = "truce", random = Math.random, time = 1500 } = {}) {
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    const deadline = until + 2 * time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const bishops = rules === "capture" ? [] : shuffle([...empty.keys()], random).slice(0, Math.ceil(n / 2)).map((cell) => ({ cell, kind: "B" }));
+      const solution = pieceSolver(n, bishops).solve(empty, { limit: 1, random, steps: 2e4 }).solution;
+      if (!solution) continue;
+      const seeded = new Set(bishops.map((b) => b.cell));
+      let pieces = [];
+      for (let cell = 0; cell < n * n; cell++) {
+        const capture = rules === "capture" || rules === "mixed" && !seeded.has(cell) && random() < 0.5;
+        const kinds = seeded.has(cell) ? ["B"] : (capture ? CAPTURE_KINDS : TRUCE_KINDS).filter((kind) => slides(kind) || leaps(n, cell, kind).length);
+        const fits2 = kinds.filter((kind) => capture || truceHolds(n, { cell, kind }, solution));
+        if (!fits2.length) continue;
+        const piece = { cell, kind: fits2[Math.floor(random() * fits2.length)] };
+        if (capture) piece.count = captures(n, piece, solution);
+        pieces.push(piece);
+      }
+      const givens = solution.slice();
+      const settled = (s) => {
+        const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
+        return count2 === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
+      };
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES3) : 0;
+      let clues = n * n + pieces.length;
+      let all = pieceSolver(n, pieces);
+      for (const cell of shuffle([...empty.keys()], random)) {
+        if (clues <= keep || Date.now() > deadline) break;
+        givens[cell] = 0;
+        if (settled(all)) {
+          clues--;
+          continue;
+        }
+        givens[cell] = solution[cell];
+        const without = pieces.filter((p) => p.cell !== cell);
+        if (without.length === pieces.length) continue;
+        const fewer = pieceSolver(n, without);
+        if (settled(fewer)) {
+          pieces = without;
+          all = fewer;
+          clues--;
+        }
+      }
+      const shuffled = shuffle(pieces.slice(), random);
+      for (const piece of [...shuffled.filter((p) => givens[p.cell]), ...shuffled.filter((p) => !givens[p.cell])]) {
+        if (!givens[piece.cell] && (clues <= keep || Date.now() > deadline)) break;
+        const without = pieces.filter((p) => p !== piece);
+        if (settled(pieceSolver(n, without))) {
+          pieces = without;
+          clues--;
+        }
+      }
+      pieces.sort((a, b) => a.cell - b.cell);
+      const result = { pieces, givens, solution };
+      const both = pieces.filter((p) => givens[p.cell]).length;
+      const short = 2 * both + (difficulty === "hard" && pieceSolver(n, pieces).singlesSolve(givens) ? 1 : 0);
+      if (!short) return result;
+      if (!fallback || short < fallback.short) fallback = { result, short };
+    }
+    return fallback.result;
+  }
+
   // src/squares/variants.js
   var givenCount = (givens) => {
     const count2 = givens.filter(Boolean).length;
@@ -2430,7 +2973,41 @@ colours:
     },
     valid: (p) => validBasics(p, skyscrapers.sizes) && p.clues && SIDES.every((side) => Array.isArray(p.clues[side]) && p.clues[side].length === p.n && p.clues[side].every(isNumber(p.n)))
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers };
+  var RULE_NAMES = { truce: "Truce", capture: "Capture", mixed: "Mixed" };
+  var PAWNS = "A white pawn \u2659\uFE0E attacks the two cells diagonally above it, and a black pawn \u265F\uFE0E the two below.";
+  var CHESUDOKU_RULES = {
+    truce: `Cells with pieces hold a number different from every cell they attack. A bishop's diagonals also hold no number twice. ${PAWNS}`,
+    capture: `The number by each piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS}`,
+    mixed: `The number by a piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS} Pieces without a number hold a number different from every cell they attack. An unnumbered bishop's diagonals also hold no number twice.`
+  };
+  var chesudoku = {
+    name: "ChesuDoku",
+    sizes: CHESUDOKU_SIZES,
+    size: 7,
+    options: [{ key: "rules", label: "Rules", title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)", choices: RULES.map((r) => [r, RULE_NAMES[r]]) }],
+    generate({ n, difficulty, rules = "truce" }) {
+      return { n, difficulty, rules, ...generateChesudoku(n, difficulty, { rules }) };
+    },
+    layout(stored2) {
+      const { n, pieces } = stored2;
+      const { groups, names } = truceGroups(n, pieces);
+      const labels = Object.fromEntries(pieces.map((p) => [p.cell, glyph(p.kind) + (p.count ?? "")]));
+      return {
+        ...stored2,
+        groups: [...rowsAndColumns(n), ...groups],
+        groupNames: groupNames(n, names),
+        regions: new Array(n * n).fill(0),
+        labels,
+        labelSize: 0.36,
+        broken: (values) => brokenCounts(n, pieces, values)
+      };
+    },
+    logic: ({ n, pieces }) => ({ rules: captureRules(n, pieces) }),
+    rules: ({ n, rules }) => `Fill each row and column with 1 to ${n}. ${CHESUDOKU_RULES[rules]}`,
+    details: ({ n, difficulty, givens, rules, pieces }) => `${n} \xD7 ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
+    valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces) && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n && (piece.count === void 0 ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind) : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0) && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0)) && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length
+  };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };
 
   // src/squares/board.js
   var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
@@ -2577,6 +3154,7 @@ colours:
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
       underSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
       underSvg.innerHTML = puzzle.under || "";
+      cellsEl.style.setProperty("--label", puzzle.labelSize ?? 0.2);
       if (puzzle.round) {
         svg.innerHTML = puzzle.marks || "";
         buildPad();
@@ -2666,7 +3244,7 @@ colours:
         el2.style.fontSize = `calc(var(--cell) * ${(size * scale).toFixed(4)})`;
         if (el2.scrollWidth > room + 1.5 || el2.scrollHeight > tall + 1.5) clipped.push(place);
       };
-      for (const el2 of cellsEl.querySelectorAll(".label")) fit(el2, cell * 0.92, 0.2, Number(el2.parentElement.dataset.cell));
+      for (const el2 of cellsEl.querySelectorAll(".label")) fit(el2, cell * 0.92, puzzle.labelSize ?? 0.2, Number(el2.parentElement.dataset.cell));
       for (const el2 of outsideEl.querySelectorAll(".clue:not(.probe)")) {
         const slot = el2.parentElement;
         const across2 = slot.matches(".top, .bottom");
@@ -2792,8 +3370,8 @@ colours:
       if (c >= 0 && r >= 0 && c < w && r < h) return { cell: r * w + c, x: x - c, y: y - r };
       let cell = -1;
       if (slotEls.length && editor2?.outside?.()) {
-        const inside = (v, n) => v >= 0 && v < n;
-        const [top, bottom, left, right] = [y < 0 && y >= -depths.top && inside(c, w), y >= h && y < h + depths.bottom && inside(c, w), x < 0 && x >= -depths.left && inside(r, h), x >= w && x < w + depths.right && inside(r, h)];
+        const inside2 = (v, n) => v >= 0 && v < n;
+        const [top, bottom, left, right] = [y < 0 && y >= -depths.top && inside2(c, w), y >= h && y < h + depths.bottom && inside2(c, w), x < 0 && x >= -depths.left && inside2(r, h), x >= w && x < w + depths.right && inside2(r, h)];
         const k = top ? c : bottom ? w + c : left ? 2 * w + r : right ? 2 * w + h + r : -1;
         if (k >= 0) cell = w * h + k;
       }
@@ -3069,7 +3647,7 @@ colours:
   var single = (x) => x !== 0 && (x & x - 1) === 0;
   var digitOf2 = (bit) => 31 - Math.clz32(bit) + 1;
   var count = (x) => bits(31).filter((b) => x & b).length;
-  function findHint({ n, groups, cages = [], less = [], solution }, grid) {
+  function findHint({ n, groups, cages = [], less = [], rules = [], solution }, grid) {
     const cells = n * n;
     const all = (1 << n) - 1;
     const groupsOf2 = Array.from({ length: cells }, () => []);
@@ -3130,11 +3708,19 @@ colours:
       }
       if (area.length && single(cands)) return { rule: "dots", cell: cell2, value: digitOf2(cands), area };
     }
-    const deep = solver(n, groups, cages, less).candidates(grid);
+    for (const rule of rules) {
+      const cands = basic.slice();
+      if (rule.prune(cands) < 0) continue;
+      const cell2 = rule.cells.find((c) => empty(c) && single(cands[c]));
+      if (cell2 !== void 0) return { rule: rule.kind, cell: cell2, value: digitOf2(cands[cell2]), area: rule.cells };
+    }
+    const settledAt = new Array(cells);
+    const deep = solver(n, groups, cages, less, rules).candidates(grid, settledAt);
     if (deep) {
       const settled = [...deep.keys()].filter((c) => empty(c) && single(deep[c]));
       if (settled.length) {
-        const cell2 = settled.reduce((best, c) => count(basic[c]) < count(basic[best]) ? c : best);
+        const easier = (c, best) => settledAt[c] < settledAt[best] || settledAt[c] === settledAt[best] && count(basic[c]) < count(basic[best]);
+        const cell2 = settled.reduce((best, c) => easier(c, best) ? c : best);
         return { rule: "steps", cell: cell2, value: digitOf2(deep[cell2]), area: [] };
       }
     }
@@ -3269,9 +3855,9 @@ colours:
     grid("given", puzzle.given.map((g, c) => g ? puzzle.solution[c] || "x" : "."));
     const region = regionsOf(puzzle);
     if (puzzle.lines.length) grid("regions", letterGrid(width, height, region));
-    const inside = puzzle.lines.filter(([a, b]) => region[a] === region[b]);
+    const inside2 = puzzle.lines.filter(([a, b]) => region[a] === region[b]);
     const list = (name, items) => items.length && out.push("", `${name}:`, ...items);
-    list("lines", inside.map(([a, b]) => `${cellName(width, a)} ${cellName(width, b)}`));
+    list("lines", inside2.map(([a, b]) => `${cellName(width, a)} ${cellName(width, b)}`));
     list("edges", puzzle.edges.map(({ a, b, text }) => `${cellName(width, a)} ${cellName(width, b)} ${text}`));
     list("labels", Object.entries(puzzle.labels).filter(([, text]) => text).sort(([a], [b]) => a - b).map(([cell, text]) => `${cellName(width, Number(cell))} ${text}`));
     const outside = outsideOf(puzzle);
@@ -4324,7 +4910,10 @@ ${puzzle.author.trim()}`;
     const settings = {
       difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium"
     };
-    for (const { key: key2 } of variant.options || []) settings[key2] = saved?.settings?.[key2] === true;
+    for (const { key: key2, choices } of variant.options || []) {
+      const value = saved?.settings?.[key2];
+      settings[key2] = choices ? choices.some(([v]) => v === value) ? value : choices[0][0] : value === true;
+    }
     settings.n = sizesFor(variant, settings).includes(saved?.settings?.n) ? saved.settings.n : variant.size;
     return [kind, { variant, settings, board: null }];
   }));
@@ -4358,7 +4947,7 @@ ${puzzle.author.trim()}`;
   });
   var customState = null;
   var stored = (puzzle) => {
-    const { groups, groupNames: groupNames2, regions, labels, broken, marks, under, round, shaded, outside, ...rest } = puzzle;
+    const { groups, groupNames: groupNames2, regions, labels, labelSize, broken, marks, under, round, shaded, outside, ...rest } = puzzle;
     return rest;
   };
   function update() {
@@ -4430,19 +5019,25 @@ ${puzzle.author.trim()}`;
     sizeEl.replaceChildren(...sizesFor(tab.variant, tab.settings).map((n) => new Option(`${n} \xD7 ${n}`, n)));
     sizeEl.value = String(tab.settings.n);
     difficultyEl.value = tab.settings.difficulty;
-    optionsEl.replaceChildren(...(tab.variant.options || []).map(({ key: key2, label, title }) => {
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.checked = tab.settings[key2];
+    optionsEl.replaceChildren(...(tab.variant.options || []).map(({ key: key2, label, title, choices }) => {
+      const input = document.createElement(choices ? "select" : "input");
+      if (choices) {
+        for (const [value, text] of choices) input.add(new Option(text, value));
+        input.value = tab.settings[key2];
+      } else {
+        input.type = "checkbox";
+        input.checked = tab.settings[key2];
+      }
       input.addEventListener("change", () => {
-        tab.settings[key2] = input.checked;
+        tab.settings[key2] = choices ? input.value : input.checked;
         if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
         showSettings(tab);
         save();
       });
       const el2 = document.createElement("label");
       el2.title = title;
-      el2.append(input, ` ${label}`);
+      if (choices) el2.append(`${label} `, input);
+      else el2.append(input, ` ${label}`);
       return el2;
     }));
   }
@@ -4531,8 +5126,8 @@ ${puzzle.author.trim()}`;
     const n = puzzle.n;
     const line = area.length > 1 && Math.floor(area[0] / n) === Math.floor(area[1] / n) ? "row" : "column";
     const name = group === void 0 ? "" : puzzle.groupNames[group];
-    const kinds = [...new Set(puzzle.groupNames)];
-    const groups = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0];
+    const kinds = [...new Set(puzzle.groupNames)].filter((k) => k !== "piece");
+    const groups = (kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0]) + (puzzle.groupNames.includes("piece") ? ", or ruled out by a piece" : "");
     return {
       place: [`Look at this ${name}: one of the numbers it still needs can only go in the selected cell.`, `${value} can only go here in this ${name}.`],
       single: [`Look at the selected cell: only one number isn't already in its ${groups}.`, `${value} is the only number not already in its ${groups}.`],
@@ -4540,6 +5135,7 @@ ${puzzle.author.trim()}`;
       clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
       signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
       dots: ["Look at the dots by the selected cell, and where there are none: with what the cells next to it can hold, they leave only one number.", `The dots, and the missing dots, leave only ${value} here.`],
+      capture: ["Look at this piece: with what the cells it attacks can hold, only one number in the selected cell gives it the right count.", `Only ${value} here gives the piece the right count.`],
       steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
       none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`]
     }[rule];

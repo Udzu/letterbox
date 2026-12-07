@@ -47,8 +47,10 @@ const digitOf = (bit) => 31 - Math.clz32(bit) + 1; // the number a single candid
 
 // A solver for one kind of puzzle (a size and its groups, and any cages and inequalities). Candidates are bit masks:
 // bit d − 1 for the number d. Each cage is { cells, tuples }: the numbers its cells may hold, as arrays in the order
-// of its cells. Each of less is a pair of cells [a, b], with a's number less than b's.
-export function solver(n, groups, cages = [], less = []) {
+// of its cells. Each of less is a pair of cells [a, b], with a's number less than b's. Each of rules is { cells,
+// prune }, a rule of its own (such as ChesuDoku's Capture pieces): prune(cands) narrows the candidates of its cells
+// to those the rule allows, giving -1 if none fit, 1 if it changed any and 0 if not.
+export function solver(n, groups, cages = [], less = [], rules = []) {
   const cells = n * n;
   const all = (1 << n) - 1;
   const peers = peersOf(n, groups);
@@ -59,14 +61,24 @@ export function solver(n, groups, cages = [], less = []) {
     bits: Int32Array.from(tuples.flat(), (d) => 1 << (d - 1)),
   }));
   const masks = new Int32Array(Math.max(0, ...cages.map((cage) => cage.cells.length)));
+  const ruleCells = rules.map((rule) => Int32Array.from(rule.cells));
 
   // Narrow the candidates down with the simplest rules until none applies: a cell with one candidate left rules it
   // out of its peers (a naked single), a number with one place left in a group goes there (a hidden single), and
   // a cage's cells keep only the numbers in its tuples that fit their candidates, and in a < b, a must be less than
   // b's largest candidate and b more than a's smallest. False if it finds a cell, a number or a cage with nothing
-  // that fits. done marks the cells already ruled out of their peers.
-  function propagate(cands, done) {
+  // that fits. done marks the cells already ruled out of their peers. With order (an array of a number for each
+  // cell, Infinity at first), each cell settled gets the step after which it had one candidate left (counting a
+  // step for each use of a rule that changed something).
+  function propagate(cands, done, order = null) {
+    let step = 0;
+    const note = () => {
+      for (let cell = 0; cell < cells; cell++) if (order[cell] === Infinity && isSingle(cands[cell])) order[cell] = step;
+      step++;
+    };
+    if (order) note();
     const checked = new Int32Array(cells).fill(-1); // each cell's candidates when its cage was last checked
+    const seen = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1)); // each rule's, when last used
     for (let changed = true; changed; ) {
       changed = false;
       for (let cell = 0; cell < cells; cell++) {
@@ -79,6 +91,7 @@ export function solver(n, groups, cages = [], less = []) {
           cands[p] &= ~bit;
           if (!cands[p]) return false;
         }
+        if (order) note();
       }
       for (const group of full) {
         for (let bit = 1; bit <= all; bit <<= 1) {
@@ -94,6 +107,7 @@ export function solver(n, groups, cages = [], less = []) {
           if (count === 1 && cands[place] !== bit) {
             cands[place] = bit;
             changed = true;
+            if (order) note();
           }
         }
       }
@@ -121,6 +135,7 @@ export function solver(n, groups, cages = [], less = []) {
           }
           checked[cell] = cands[cell];
         }
+        if (order) note();
       }
       for (const [a, b] of less) {
         const below = (1 << (31 - Math.clz32(cands[b]))) - 1; // the numbers below b's largest
@@ -134,6 +149,19 @@ export function solver(n, groups, cages = [], less = []) {
           changed = true;
         }
         if (!cands[a] || !cands[b]) return false;
+        if (order) note();
+      }
+      // (a rule is used again only when its cells' candidates have changed since it was last used)
+      for (let r = 0; r < rules.length; r++) {
+        const inRule = ruleCells[r];
+        let dirty = false;
+        for (let i = 0; i < inRule.length; i++) if (cands[inRule[i]] !== seen[r][i]) dirty = true;
+        if (!dirty) continue;
+        const result = rules[r].prune(cands);
+        if (result < 0) return false;
+        if (result > 0) changed = true;
+        if (order && result > 0) note();
+        for (let i = 0; i < inRule.length; i++) seen[r][i] = cands[inRule[i]];
       }
     }
     return true;
@@ -194,10 +222,12 @@ export function solver(n, groups, cages = [], less = []) {
   }
 
   // Each cell's candidates (as bit masks) once the simplest rules have narrowed them down, or null if they show
-  // the grid can't be finished.
-  function candidates(grid) {
+  // the grid can't be finished. With order (an array of a number for each cell), it gets the step after which each
+  // cell was settled (see propagate), and Infinity for those that aren't.
+  function candidates(grid, order = null) {
     const cands = start(grid);
-    return propagate(cands, new Uint8Array(cells)) ? cands : null;
+    order?.fill(Infinity);
+    return propagate(cands, new Uint8Array(cells), order) ? cands : null;
   }
 
   return { solve, singlesSolve, candidates, unique: (grid) => solve(grid).count === 1 };

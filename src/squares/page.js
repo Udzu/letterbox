@@ -50,7 +50,10 @@ const tabs = Object.fromEntries(Object.entries(VARIANTS).map(([kind, variant]) =
   const settings = {
     difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "medium",
   };
-  for (const { key } of variant.options || []) settings[key] = saved?.settings?.[key] === true;
+  for (const { key, choices } of variant.options || []) {
+    const value = saved?.settings?.[key];
+    settings[key] = choices ? (choices.some(([v]) => v === value) ? value : choices[0][0]) : value === true;
+  }
   settings.n = sizesFor(variant, settings).includes(saved?.settings?.n) ? saved.settings.n : variant.size;
   return [kind, { variant, settings, board: null }];
 }));
@@ -88,7 +91,7 @@ let customState = null; // the Custom tab's board while another tab is shown
 
 // the stored form of a puzzle the board shows (without what the layout added)
 const stored = (puzzle) => {
-  const { groups, groupNames, regions, labels, broken, marks, under, round, shaded, outside, ...rest } = puzzle;
+  const { groups, groupNames, regions, labels, labelSize, broken, marks, under, round, shaded, outside, ...rest } = puzzle;
   return rest;
 };
 
@@ -175,13 +178,18 @@ function showSettings(tab) {
   sizeEl.replaceChildren(...sizesFor(tab.variant, tab.settings).map((n) => new Option(`${n} × ${n}`, n)));
   sizeEl.value = String(tab.settings.n);
   difficultyEl.value = tab.settings.difficulty;
-  // a checkbox for each of the kind of puzzle's options
-  optionsEl.replaceChildren(...(tab.variant.options || []).map(({ key, label, title }) => {
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = tab.settings[key];
+  // a checkbox (or a menu, for one with choices) for each of the kind of puzzle's options
+  optionsEl.replaceChildren(...(tab.variant.options || []).map(({ key, label, title, choices }) => {
+    const input = document.createElement(choices ? "select" : "input");
+    if (choices) {
+      for (const [value, text] of choices) input.add(new Option(text, value));
+      input.value = tab.settings[key];
+    } else {
+      input.type = "checkbox";
+      input.checked = tab.settings[key];
+    }
     input.addEventListener("change", () => {
-      tab.settings[key] = input.checked;
+      tab.settings[key] = choices ? input.value : input.checked;
       // (the sizes offered may change: a size no longer offered goes back to the default)
       if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
       showSettings(tab);
@@ -189,7 +197,8 @@ function showSettings(tab) {
     });
     const el = document.createElement("label");
     el.title = title;
-    el.append(input, ` ${label}`);
+    if (choices) el.append(`${label} `, input);
+    else el.append(input, ` ${label}`);
     return el;
   }));
 }
@@ -294,8 +303,10 @@ function hintText({ rule, value, group, area }, puzzle) {
   const n = puzzle.n;
   const line = area.length > 1 && Math.floor(area[0] / n) === Math.floor(area[1] / n) ? "row" : "column";
   const name = group === undefined ? "" : puzzle.groupNames[group];
-  const kinds = [...new Set(puzzle.groupNames)];
-  const groups = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0];
+  // (ChesuDoku's pieces other than bishops are groups of two, a piece and a cell it attacks, named "piece")
+  const kinds = [...new Set(puzzle.groupNames)].filter((k) => k !== "piece");
+  const groups = (kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0])
+    + (puzzle.groupNames.includes("piece") ? ", or ruled out by a piece" : "");
   return {
     place: [`Look at this ${name}: one of the numbers it still needs can only go in the selected cell.`, `${value} can only go here in this ${name}.`],
     single: [`Look at the selected cell: only one number isn't already in its ${groups}.`, `${value} is the only number not already in its ${groups}.`],
@@ -303,6 +314,7 @@ function hintText({ rule, value, group, area }, puzzle) {
     clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
     signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
     dots: ["Look at the dots by the selected cell, and where there are none: with what the cells next to it can hold, they leave only one number.", `The dots, and the missing dots, leave only ${value} here.`],
+    capture: ["Look at this piece: with what the cells it attacks can hold, only one number in the selected cell gives it the right count.", `Only ${value} here gives the piece the right count.`],
     steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
     none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`],
   }[rule];

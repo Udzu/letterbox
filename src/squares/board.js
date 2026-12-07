@@ -2,7 +2,8 @@
 // numbers, pencil marks and colours, with undo. It doesn't know the rules of any one puzzle: the puzzle gives its
 // size, givens, solution, groups (cells that can't repeat a number, for showing clashes) and regions (a region
 // number for each cell; thick lines are drawn between regions). It may also give labels (text to show small in the
-// top left of some cells, such as cage clues: an object from cell to text), marks (SVG drawn over the grid lines,
+// top left of some cells, such as cage clues: an object from cell to text; labelSize, their size as a share of a
+// cell, if not 0.2), marks (SVG drawn over the grid lines,
 // in units of a cell, such as Futoshiki's signs), under (SVG drawn under the cells, the same way), round (true to
 // show each cell as a circle, with no grid lines, as in Chain Sudoku), shaded (cells to shade lightly, as X Sudoku's
 // diagonals; colours entered show in their place), and broken(values), which gives the cells breaking any rules of its
@@ -200,6 +201,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     underSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     underSvg.innerHTML = puzzle.under || "";
+    cellsEl.style.setProperty("--label", puzzle.labelSize ?? 0.2);
     if (puzzle.round) {
       svg.innerHTML = puzzle.marks || "";
       buildPad();
@@ -299,7 +301,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       el.style.fontSize = `calc(var(--cell) * ${(size * scale).toFixed(4)})`;
       if (el.scrollWidth > room + 1.5 || el.scrollHeight > tall + 1.5) clipped.push(place);
     };
-    for (const el of cellsEl.querySelectorAll(".label")) fit(el, cell * 0.92, 0.2, Number(el.parentElement.dataset.cell));
+    for (const el of cellsEl.querySelectorAll(".label")) fit(el, cell * 0.92, puzzle.labelSize ?? 0.2, Number(el.parentElement.dataset.cell));
     // (clues outside the grid wrap at spaces, within their place)
     for (const el of outsideEl.querySelectorAll(".clue:not(.probe)")) {
       const slot = el.parentElement;
