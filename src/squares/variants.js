@@ -264,7 +264,7 @@ const skyscrapers = {
     && p.clues[side].every(isNumber(p.n))),
 };
 
-// ChesuDoku, stored with rules ("truce", "capture" or "mixed") and pieces ({ cell, kind, count }, count only for
+// Chesudoku, stored with rules ("truce", "capture" or "mixed") and pieces ({ cell, kind, count }, count only for
 // Capture pieces), shown in the cells' corners.
 const RULE_NAMES = { truce: "Truce", capture: "Capture", mixed: "Mixed" };
 const PAWNS = "A white pawn ♙\uFE0E attacks the two cells diagonally above it, and a black pawn ♟\uFE0E the two below.";
@@ -274,7 +274,7 @@ const CHESUDOKU_RULES = {
   mixed: `The number by a piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS} Pieces without a number hold a number different from every cell they attack. An unnumbered bishop's diagonals also hold no number twice.`,
 };
 const chesudoku = {
-  name: "ChesuDoku",
+  name: "Chesudoku",
   sizes: CHESUDOKU_SIZES,
   size: 7,
   options: [{

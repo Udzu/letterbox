@@ -348,7 +348,7 @@ function hintText({ rule, value, group, area }, puzzle) {
   const n = puzzle.n;
   const line = area.length > 1 && Math.floor(area[0] / n) === Math.floor(area[1] / n) ? "row" : "column";
   const name = group === undefined ? "" : puzzle.groupNames[group];
-  // (ChesuDoku's pieces other than bishops are groups of two, a piece and a cell it attacks, named "piece")
+  // (Chesudoku's pieces other than bishops are groups of two, a piece and a cell it attacks, named "piece")
   const kinds = [...new Set(puzzle.groupNames)].filter((k) => k !== "piece");
   const groups = (kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0])
     + (puzzle.groupNames.includes("piece") ? ", or ruled out by a piece" : "");

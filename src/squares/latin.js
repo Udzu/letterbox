@@ -48,7 +48,7 @@ const digitOf = (bit) => 31 - Math.clz32(bit) + 1; // the number a single candid
 // A solver for one kind of puzzle (a size and its groups, and any cages and inequalities). Candidates are bit masks:
 // bit d − 1 for the number d. Each cage is { cells, tuples }: the numbers its cells may hold, as arrays in the order
 // of its cells. Each of less is a pair of cells [a, b], with a's number less than b's. Each of rules is { cells,
-// prune }, a rule of its own (such as ChesuDoku's Capture pieces): prune(cands) narrows the candidates of its cells
+// prune }, a rule of its own (such as Chesudoku's Capture pieces): prune(cands) narrows the candidates of its cells
 // to those the rule allows, giving -1 if none fit, 1 if it changed any and 0 if not.
 export function solver(n, groups, cages = [], less = [], rules = []) {
   const cells = n * n;
