@@ -2,7 +2,9 @@
 // - generate(settings): a new puzzle as stored ({ n, difficulty, givens, solution, … }), from the settings
 //   { n, difficulty } and its options;
 // - options (optional): checkboxes for the settings ({ key, label, title }), each true or false, or menus
-//   ({ key, label, title, choices: [[value, text], …] }), the first choice the default;
+//   ({ key, label, title, choices: [[value, text], …] }), the first choice the default; each may have of(stored),
+//   the setting a stored puzzle was made with (stored[key] if not given, false if missing), and summary (for a
+//   menu, an object from value to a few words saying what it means), for saying what the next puzzle will be;
 // - sizesFor(settings) (optional): the sizes offered with those settings, if not all of sizes;
 // - layout(stored): the puzzle as the board shows it (see board.js);
 // - rules(stored): how to solve the puzzle;
@@ -48,9 +50,9 @@ const sudoku = {
   sizesFor: ({ jigsaw }) => (jigsaw ? JIGSAW_SIZES : REGULAR_SIZES),
   size: 9,
   options: [
-    { key: "jigsaw", label: "Jigsaw", title: "Irregular regions in place of the boxes (for the next new puzzle)" },
-    { key: "x", label: "X", title: "The two long diagonals also hold each number once (for the next new puzzle)" },
-    { key: "killer", label: "Killer", title: "Cages whose numbers add up to the totals shown, with few or no numbers given (for the next new puzzle)" },
+    { key: "jigsaw", label: "Jigsaw", title: "Irregular regions in place of the boxes (for the next new puzzle)", of: (p) => Boolean(p.boxes) },
+    { key: "x", label: "X", title: "The two long diagonals also hold each number once (for the next new puzzle)", of: (p) => Boolean(p.x) },
+    { key: "killer", label: "Killer", title: "Cages whose numbers add up to the totals shown, with few or no numbers given (for the next new puzzle)", of: (p) => Boolean(p.cages) },
   ],
   generate({ n, difficulty, jigsaw = false, x = false, killer = false }) {
     const diagonal = x ? diagonals(n) : [];
@@ -195,7 +197,7 @@ const renzoku = {
   name: "Renzoku",
   sizes: RENZOKU_SIZES,
   size: 6,
-  options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)" }],
+  options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)", of: (p) => p.black != null }],
   generate({ n, difficulty, kropki = false }) {
     return { n, difficulty, ...generateRenzoku(n, difficulty, { kropki }) };
   },
@@ -275,7 +277,17 @@ const chesudoku = {
   name: "ChesuDoku",
   sizes: CHESUDOKU_SIZES,
   size: 7,
-  options: [{ key: "rules", label: "Rules", title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)", choices: RULES.map((r) => [r, RULE_NAMES[r]]) }],
+  options: [{
+    key: "rules",
+    label: "Rules",
+    title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)",
+    choices: RULES.map((r) => [r, RULE_NAMES[r]]),
+    summary: {
+      truce: "pieces can't attack their own number",
+      capture: "each piece's number is how many smaller numbers it attacks",
+      mixed: "pieces with a number count the smaller numbers they attack, and those without can't attack their own",
+    },
+  }],
   generate({ n, difficulty, rules = "truce" }) {
     return { n, difficulty, rules, ...generateChesudoku(n, difficulty, { rules }) };
   },

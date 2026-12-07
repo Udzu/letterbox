@@ -153,7 +153,9 @@
   #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
   .save-row { margin-top: 10px; }
   .save-row button, .box-header button, #box-panel button, .file-button { padding: 4px 10px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; color: #000; font-size: 0.95rem; }
-  .save-row button.unsaved { background: #1757c2; border-color: #1757c2; color: #fff; }
+  .save-row button.unsaved, #new.unsaved { background: #1757c2; border-color: #1757c2; color: #fff; }
+  .next-puzzle { margin: 6px 0 0; font-size: 0.9rem; color: #1757c2; }
+  .next-puzzle:empty { display: none; }
   .save-row button:disabled, .box-header button:disabled, #box-panel button:disabled { color: #aaa; border-color: #ddd; cursor: default; }
   .link-button { border: none !important; background: none !important; padding: 0 !important; color: #06c !important; text-decoration: underline; font-size: inherit !important; cursor: pointer; }
   .box-section { margin-top: 18px; max-width: 420px; }
@@ -239,6 +241,7 @@
       <span id="options" style="display: contents"></span>
       <button type="button" id="new">New puzzle</button>
     </div>
+    <p id="next-puzzle" class="next-puzzle" aria-live="polite"></p>
   </section>
   <section id="play-setup" hidden>
     <p class="intro">Play puzzles from your puzzle box: design them in the editor (✎), or import them.</p>

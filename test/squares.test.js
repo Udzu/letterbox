@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DIFFICULTIES, SUDOKU_BOXES, clashes, generate, rowsAndColumns, solver, sudokuBoxes, sudokuGroups } from "../src/squares/latin.js";
+import { VARIANTS } from "../src/squares/variants.js";
 
 // a seeded random number generator, so the tests are repeatable
 const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -72,4 +73,16 @@ test("clashes find numbers repeated in a group", () => {
   values[5] = 1; // the same box as cell 0
   values[10] = 2;
   assert.deepEqual([...clashes(values, sudokuGroups(4))].sort((a, b) => a - b), [0, 3, 5]);
+});
+
+test("each option can be read back from the puzzles it makes (for saying what the next puzzle will be)", () => {
+  for (const [kind, variant] of Object.entries(VARIANTS)) {
+    for (const { key, choices, of } of variant.options || []) {
+      for (const value of choices ? choices.map(([v]) => v) : [false, true]) {
+        const settings = { n: (variant.sizesFor?.({ [key]: value }) ?? variant.sizes)[0], difficulty: "easy", [key]: value };
+        const stored = variant.generate(settings);
+        assert.equal(of ? of(stored) : (stored[key] ?? (choices ? choices[0][0] : false)), value, `${kind} ${key}`);
+      }
+    }
+  }
 });
