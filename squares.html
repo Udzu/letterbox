@@ -154,7 +154,9 @@
   #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
   .save-row { margin-top: 10px; }
   .save-row button, .box-header button, #box-panel button, .file-button { padding: 4px 10px; border: 1px solid #bbb; border-radius: 5px; background: #f4f4f4; color: #000; font-size: 0.95rem; }
-  .save-row button.unsaved { background: #1757c2; border-color: #1757c2; color: #fff; }
+  .save-row button.unsaved, #new.unsaved { background: #1757c2; border-color: #1757c2; color: #fff; }
+  .next-puzzle { margin: 6px 0 0; font-size: 0.9rem; color: #1757c2; }
+  .next-puzzle:empty { display: none; }
   .save-row button:disabled, .box-header button:disabled, #box-panel button:disabled { color: #aaa; border-color: #ddd; cursor: default; }
   .link-button { border: none !important; background: none !important; padding: 0 !important; color: #06c !important; text-decoration: underline; font-size: inherit !important; cursor: pointer; }
   .box-section { margin-top: 18px; max-width: 420px; }
@@ -240,6 +242,7 @@
       <span id="options" style="display: contents"></span>
       <button type="button" id="new">New puzzle</button>
     </div>
+    <p id="next-puzzle" class="next-puzzle" aria-live="polite"></p>
   </section>
   <section id="play-setup" hidden>
     <p class="intro">Play puzzles from your puzzle box: design them in the editor (✎), or import them.</p>
@@ -1520,9 +1523,9 @@ colours:
     sizesFor: ({ jigsaw }) => jigsaw ? JIGSAW_SIZES : REGULAR_SIZES,
     size: 9,
     options: [
-      { key: "jigsaw", label: "Jigsaw", title: "Irregular regions in place of the boxes (for the next new puzzle)" },
-      { key: "x", label: "X", title: "The two long diagonals also hold each number once (for the next new puzzle)" },
-      { key: "killer", label: "Killer", title: "Cages whose numbers add up to the totals shown, with few or no numbers given (for the next new puzzle)" }
+      { key: "jigsaw", label: "Jigsaw", title: "Irregular regions in place of the boxes (for the next new puzzle)", of: (p) => Boolean(p.boxes) },
+      { key: "x", label: "X", title: "The two long diagonals also hold each number once (for the next new puzzle)", of: (p) => Boolean(p.x) },
+      { key: "killer", label: "Killer", title: "Cages whose numbers add up to the totals shown, with few or no numbers given (for the next new puzzle)", of: (p) => Boolean(p.cages) }
     ],
     generate({ n, difficulty, jigsaw = false, x = false, killer = false }) {
       const diagonal = x ? diagonals(n) : [];
@@ -1632,7 +1635,7 @@ colours:
     name: "Renzoku",
     sizes: RENZOKU_SIZES,
     size: 6,
-    options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)" }],
+    options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)", of: (p) => p.black != null }],
     generate({ n, difficulty, kropki = false }) {
       return { n, difficulty, ...generateRenzoku(n, difficulty, { kropki }) };
     },
@@ -1698,7 +1701,17 @@ colours:
     name: "ChesuDoku",
     sizes: CHESUDOKU_SIZES,
     size: 7,
-    options: [{ key: "rules", label: "Rules", title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)", choices: RULES.map((r) => [r, RULE_NAMES[r]]) }],
+    options: [{
+      key: "rules",
+      label: "Rules",
+      title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)",
+      choices: RULES.map((r) => [r, RULE_NAMES[r]]),
+      summary: {
+        truce: "pieces can't attack their own number",
+        capture: "each piece's number is how many smaller numbers it attacks",
+        mixed: "pieces with a number count the smaller numbers they attack, and those without can't attack their own"
+      }
+    }],
     generate({ n, difficulty, rules = "truce" }) {
       return { n, difficulty, rules, ...generateChesudoku(n, difficulty, { rules }) };
     },
@@ -2872,9 +2885,9 @@ colours:
     sizesFor: ({ jigsaw }) => jigsaw ? JIGSAW_SIZES : REGULAR_SIZES,
     size: 9,
     options: [
-      { key: "jigsaw", label: "Jigsaw", title: "Irregular regions in place of the boxes (for the next new puzzle)" },
-      { key: "x", label: "X", title: "The two long diagonals also hold each number once (for the next new puzzle)" },
-      { key: "killer", label: "Killer", title: "Cages whose numbers add up to the totals shown, with few or no numbers given (for the next new puzzle)" }
+      { key: "jigsaw", label: "Jigsaw", title: "Irregular regions in place of the boxes (for the next new puzzle)", of: (p) => Boolean(p.boxes) },
+      { key: "x", label: "X", title: "The two long diagonals also hold each number once (for the next new puzzle)", of: (p) => Boolean(p.x) },
+      { key: "killer", label: "Killer", title: "Cages whose numbers add up to the totals shown, with few or no numbers given (for the next new puzzle)", of: (p) => Boolean(p.cages) }
     ],
     generate({ n, difficulty, jigsaw = false, x = false, killer = false }) {
       const diagonal = x ? diagonals(n) : [];
@@ -2984,7 +2997,7 @@ colours:
     name: "Renzoku",
     sizes: RENZOKU_SIZES,
     size: 6,
-    options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)" }],
+    options: [{ key: "kropki", label: "Kropki", title: "Add black dots between numbers where one is twice the other, with white dots for those that differ by 1 (for the next new puzzle)", of: (p) => p.black != null }],
     generate({ n, difficulty, kropki = false }) {
       return { n, difficulty, ...generateRenzoku(n, difficulty, { kropki }) };
     },
@@ -3050,7 +3063,17 @@ colours:
     name: "ChesuDoku",
     sizes: CHESUDOKU_SIZES,
     size: 7,
-    options: [{ key: "rules", label: "Rules", title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)", choices: RULES.map((r) => [r, RULE_NAMES[r]]) }],
+    options: [{
+      key: "rules",
+      label: "Rules",
+      title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)",
+      choices: RULES.map((r) => [r, RULE_NAMES[r]]),
+      summary: {
+        truce: "pieces can't attack their own number",
+        capture: "each piece's number is how many smaller numbers it attacks",
+        mixed: "pieces with a number count the smaller numbers they attack, and those without can't attack their own"
+      }
+    }],
     generate({ n, difficulty, rules = "truce" }) {
       return { n, difficulty, rules, ...generateChesudoku(n, difficulty, { rules }) };
     },
@@ -5107,6 +5130,7 @@ ${puzzle.author.trim()}`;
   var highlightEl = $3("highlight");
   var multiEl = $3("multi");
   var newEl = $3("new");
+  var nextEl = $3("next-puzzle");
   var tabEls = [...document.querySelectorAll("#tabs .tab")];
   var options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
   for (const d of DIFFICULTIES) difficultyEl.add(new Option(d[0].toUpperCase() + d.slice(1), d));
@@ -5173,6 +5197,9 @@ ${puzzle.author.trim()}`;
     if (active === "editor") return;
     const tab = tabs[active];
     newEl.disabled = making !== null;
+    const next = tab && board.puzzle && !making ? waiting(tab, board.puzzle) : [];
+    newEl.classList.toggle("unsaved", next.length > 0);
+    nextEl.textContent = next.length ? `Next puzzle: ${next.join(", ")}. Click New puzzle to start it.` : "";
     if (!board.puzzle) {
       rulesEl.textContent = detailsEl.textContent = "";
       messageEl.className = "message";
@@ -5195,6 +5222,32 @@ ${puzzle.author.trim()}`;
     const tab = tabs[active];
     if (!board.puzzle) return;
     store2(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
+  }
+  function waiting(tab, puzzle) {
+    const { settings, variant } = tab;
+    const parts = [];
+    if (puzzle.n !== settings.n) parts.push(`${settings.n} \xD7 ${settings.n}`);
+    if (puzzle.difficulty !== settings.difficulty) parts.push(settings.difficulty);
+    for (const { key: key2, label, choices, summary, of } of variant.options || []) {
+      const made = of ? of(puzzle) : puzzle[key2] ?? (choices ? choices[0][0] : false);
+      if (made === settings[key2]) continue;
+      if (!choices) parts.push(`${settings[key2] ? "with" : "without"} ${label}`);
+      else {
+        const text = choices.find(([v]) => v === settings[key2])[1];
+        parts.push(summary?.[settings[key2]] ? `${text} (${summary[settings[key2]]})` : text);
+      }
+    }
+    return parts;
+  }
+  function untouched() {
+    const e = board.entries;
+    return e.values.every((v) => !v) && [e.corner, e.centre, e.colours].every((marks) => marks.every((m) => !m.length)) && !e.hints;
+  }
+  function settingsChanged() {
+    save();
+    const tab = tabs[active];
+    if (tab && board.puzzle && !making && untouched() && waiting(tab, board.puzzle).length) newPuzzle();
+    else update();
   }
   var worker = null;
   var nextId = 0;
@@ -5225,10 +5278,13 @@ ${puzzle.author.trim()}`;
     const tab = tabs[kind];
     making = { kind };
     update();
-    const puzzle = await make(kind, { ...tab.settings });
+    const asked = { ...tab.settings };
+    const puzzle = await make(kind, asked);
     making = null;
-    if (active === kind) board.load(tab.variant.layout(puzzle), null, { record });
-    else {
+    if (active === kind) {
+      board.load(tab.variant.layout(puzzle), null, { record });
+      if (JSON.stringify(asked) !== JSON.stringify(tab.settings)) newPuzzle();
+    } else {
       tab.board = null;
       store2(`squares-${kind}`, { puzzle, entries: null, settings: tab.settings });
       update();
@@ -5251,7 +5307,7 @@ ${puzzle.author.trim()}`;
         tab.settings[key2] = choices ? input.value : input.checked;
         if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
         showSettings(tab);
-        save();
+        settingsChanged();
       });
       const el2 = document.createElement("label");
       el2.title = title;
@@ -5315,11 +5371,11 @@ ${puzzle.author.trim()}`;
   window.addEventListener("hashchange", () => show2(fromAddress()));
   sizeEl.addEventListener("change", () => {
     tabs[active].settings.n = Number(sizeEl.value);
-    save();
+    settingsChanged();
   });
   difficultyEl.addEventListener("change", () => {
     tabs[active].settings.difficulty = difficultyEl.value;
-    save();
+    settingsChanged();
   });
   newEl.addEventListener("click", () => newPuzzle());
   $3("give-up").addEventListener("click", () => {

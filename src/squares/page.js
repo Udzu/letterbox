@@ -25,6 +25,7 @@ const clashesEl = $("show-clashes");
 const highlightEl = $("highlight");
 const multiEl = $("multi");
 const newEl = $("new");
+const nextEl = $("next-puzzle");
 const tabEls = [...document.querySelectorAll("#tabs .tab")];
 const options = () => ({ errors: errorsEl.checked, clashes: clashesEl.checked, highlight: highlightEl.checked });
 
@@ -100,6 +101,10 @@ function update() {
   if (active === "editor") return; // (a puzzle made for another tab may finish while the editor is open)
   const tab = tabs[active];
   newEl.disabled = making !== null;
+  // (settings changed since this puzzle was made: New puzzle in blue, and a line saying what the next one will be)
+  const next = tab && board.puzzle && !making ? waiting(tab, board.puzzle) : [];
+  newEl.classList.toggle("unsaved", next.length > 0);
+  nextEl.textContent = next.length ? `Next puzzle: ${next.join(", ")}. Click New puzzle to start it.` : "";
   if (!board.puzzle) {
     rulesEl.textContent = detailsEl.textContent = "";
     messageEl.className = "message";
@@ -128,6 +133,41 @@ function save() {
   const tab = tabs[active];
   if (!board.puzzle) return;
   store(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
+}
+
+// ---- settings that apply to the next puzzle
+
+// How a tab's settings differ from those its puzzle was made with, as words for the next puzzle (none if the same).
+function waiting(tab, puzzle) {
+  const { settings, variant } = tab;
+  const parts = [];
+  if (puzzle.n !== settings.n) parts.push(`${settings.n} × ${settings.n}`);
+  if (puzzle.difficulty !== settings.difficulty) parts.push(settings.difficulty);
+  for (const { key, label, choices, summary, of } of variant.options || []) {
+    const made = of ? of(puzzle) : (puzzle[key] ?? (choices ? choices[0][0] : false));
+    if (made === settings[key]) continue;
+    if (!choices) parts.push(`${settings[key] ? "with" : "without"} ${label}`);
+    else {
+      const text = choices.find(([v]) => v === settings[key])[1];
+      parts.push(summary?.[settings[key]] ? `${text} (${summary[settings[key]]})` : text);
+    }
+  }
+  return parts;
+}
+
+// Whether nothing has been entered on the board (no numbers, marks or colours, and no hints).
+function untouched() {
+  const e = board.entries;
+  return e.values.every((v) => !v) && [e.corner, e.centre, e.colours].every((marks) => marks.every((m) => !m.length)) && !e.hints;
+}
+
+// After a setting changes: a new puzzle with it straight away if nothing's been entered on this one (so nothing is
+// lost), or else New puzzle and a line saying what the next puzzle will be (see update).
+function settingsChanged() {
+  save();
+  const tab = tabs[active];
+  if (tab && board.puzzle && !making && untouched() && waiting(tab, board.puzzle).length) newPuzzle();
+  else update();
 }
 
 // ---- making puzzles (in a worker if possible)
@@ -162,10 +202,14 @@ async function newPuzzle({ record = true } = {}) {
   const tab = tabs[kind];
   making = { kind };
   update();
-  const puzzle = await make(kind, { ...tab.settings });
+  const asked = { ...tab.settings };
+  const puzzle = await make(kind, asked);
   making = null;
-  if (active === kind) board.load(tab.variant.layout(puzzle), null, { record });
-  else {
+  if (active === kind) {
+    board.load(tab.variant.layout(puzzle), null, { record });
+    // (settings changed while it was being made: another, as the board is still empty)
+    if (JSON.stringify(asked) !== JSON.stringify(tab.settings)) newPuzzle();
+  } else {
     // (the tab was left while the puzzle was made: it shows the new puzzle when it's next opened)
     tab.board = null;
     store(`squares-${kind}`, { puzzle, entries: null, settings: tab.settings });
@@ -194,7 +238,7 @@ function showSettings(tab) {
       // (the sizes offered may change: a size no longer offered goes back to the default)
       if (!sizesFor(tab.variant, tab.settings).includes(tab.settings.n)) tab.settings.n = tab.variant.size;
       showSettings(tab);
-      save();
+      settingsChanged();
     });
     const el = document.createElement("label");
     el.title = title;
@@ -264,11 +308,11 @@ window.addEventListener("hashchange", () => show(fromAddress()));
 
 sizeEl.addEventListener("change", () => {
   tabs[active].settings.n = Number(sizeEl.value);
-  save();
+  settingsChanged();
 });
 difficultyEl.addEventListener("change", () => {
   tabs[active].settings.difficulty = difficultyEl.value;
-  save();
+  settingsChanged();
 });
 newEl.addEventListener("click", () => newPuzzle());
 $("give-up").addEventListener("click", () => {
