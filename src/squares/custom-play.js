@@ -1,4 +1,4 @@
-// The Custom tab of the Squares page, for playing the puzzles in the puzzle box (see custom-box.js) on the page's
+// The Homemade tab of the Squares page, for playing the puzzles in the puzzle box (see custom-box.js) on the page's
 // board, even before their solutions are complete. The puzzle being played is kept in localStorage
 // "squares-custom" ({ puzzle, anySymbols, id (in the box, if it's there as it is), from (the id of the puzzle in
 // the box it's a version of) }), and what's been entered in each puzzle played in "squares-custom-progress", by

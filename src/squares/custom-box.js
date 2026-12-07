@@ -1,4 +1,4 @@
-// The puzzle box of the Squares page's Custom and Editor tabs: the custom puzzles saved in this browser
+// The puzzle box of the Squares page's Homemade and Editor tabs: the custom puzzles saved in this browser
 // (localStorage "squares-custom-box", a list of { id, puzzle, anySymbols, saved (when, in ms) }), shown as a list,
 // with import and export as text (see custom.js). Each tab shows the list in its own way (see show).
 
@@ -107,7 +107,7 @@ function showPanelFor(kind) {
   $("box-text").value = kind === "export" ? formatPuzzle(view.exported()) : "";
   $("box-text").placeholder = kind === "import" ? "Paste a puzzle here in the text format (see below), or choose a file" : "";
   for (const item of panel.querySelectorAll("[data-for]")) item.hidden = item.dataset.for !== kind;
-  // (exported text is to copy, not change: the Custom tab says where to change the puzzle)
+  // (exported text is to copy, not change: the Homemade tab says where to change the puzzle)
   $("box-message").textContent = kind === "export" && view.tab === "custom" ? "To change the puzzle, open it in the editor (✎)." : "";
   if (kind === "import") $("box-text").focus();
 }

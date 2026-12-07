@@ -114,6 +114,7 @@
   .cell.revealed .value { color: #d26a00; }
   .cell.hinted .value { color: #7b3fbf; }
   .cell.hint::before { content: ""; position: absolute; inset: 0; background: rgba(123, 63, 191, 0.14); }
+  .cell.hint-mark { outline: 2px solid rgba(123, 63, 191, 0.75); outline-offset: -3px; }
   .cell.wrong .value { color: #d00; text-decoration: line-through; text-decoration-thickness: 2px; }
   .cell .label { position: absolute; left: 4%; top: 2%; font-size: calc(var(--cell) * var(--label, 0.2)); line-height: 1.1; color: #000; white-space: nowrap; z-index: 1; }
   .cell .corner { position: absolute; width: 33.3%; height: 33.3%; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.24); line-height: 1; color: #1757c2; }
@@ -148,7 +149,7 @@
   #pad[data-mode="corner"] .label { position: absolute; top: 3px; left: 6px; font-size: 1rem; }
   #pad[data-mode="centre"] .label { font-size: 1rem; }
 
-  /* the Custom tab's editor */
+  /* the Homemade tab's editor */
   #custom-setup { grid-area: setup; }
   #custom-setup input[type="text"], #custom-setup input[type="number"], #editor input[type="text"] { font: inherit; font-size: 1rem; }
   .save-row { margin-top: 10px; }
@@ -229,7 +230,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="chesudoku">ChesuDoku</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="chesudoku">ChesuDoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Homemade</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -244,7 +245,7 @@
     <p class="intro">Play puzzles from your puzzle box: design them in the editor (✎), or import them.</p>
   </section>
   <section id="custom-setup" hidden>
-    <p class="intro">Design a puzzle of your own: type its solution, choose the cells given at the start, and add any clues. The page doesn't know your rules, but it can check entries against the solution. Play it in the Custom tab.</p>
+    <p class="intro">Design a puzzle of your own: type its solution, choose the cells given at the start, and add any clues. The page doesn't know your rules, but it can check entries against the solution. Play it in the Homemade tab.</p>
     <div class="row">
       <label>Title <input type="text" id="custom-title" size="18"></label>
       <label>Author <input type="text" id="custom-author" size="12"></label>
@@ -256,7 +257,7 @@
       <button type="button" id="box-new" title="Start a new puzzle (you can undo this)">New</button>
       <button type="button" id="custom-save" title="Add this puzzle to the puzzle box as a new puzzle">Add</button>
       <button type="button" id="custom-update" title="Save over the puzzle in the box this one was opened from or added as, picked out there (a new title renames it)">Update</button>
-      <button type="button" id="custom-play" title="Play this puzzle in the Custom tab (where its solution is incomplete, entries can't be checked)">▶ Play</button>
+      <button type="button" id="custom-play" title="Play this puzzle in the Homemade tab (where its solution is incomplete, entries can't be checked)">▶ Play</button>
       <span id="save-cue" class="editor-note"></span>
       <span id="save-status" class="editor-note" aria-live="polite"></span>
     </div>
@@ -1385,7 +1386,39 @@ colours:
       }
       return changed;
     }
-    return { cells: [cell, ...targets], prune, kind: "capture" };
+    function range(cands) {
+      let [least, most] = [Infinity, -1];
+      for (let v = 1; v <= n; v++) {
+        const bit = 1 << v - 1;
+        if (!(cands[cell] & bit)) continue;
+        const lo = bit - 1;
+        const hi = all & ~lo;
+        let [low, high] = [0, 0];
+        if (lines) {
+          let ok = true;
+          for (const ray of lines) {
+            const ks = [];
+            for (let k = 0; k <= ray.length; k++) {
+              if (k > 0 && !(cands[ray[k - 1]] & lo)) break;
+              if (k === ray.length || cands[ray[k]] & hi) ks.push(k);
+            }
+            if (!ks.length) ok = false;
+            low += Math.min(...ks);
+            high += Math.max(...ks);
+          }
+          if (!ok) continue;
+        } else {
+          for (const t of targets) {
+            if (!(cands[t] & ~lo)) low++;
+            if (cands[t] & lo) high++;
+          }
+        }
+        least = Math.min(least, low);
+        most = Math.max(most, high);
+      }
+      return most < 0 ? null : [least, most];
+    }
+    return { cells: [cell, ...targets], prune, range, kind: "capture" };
   }
   var captureRules = (n, pieces) => pieces.filter((p) => p.count !== void 0).map((p) => captureRule(n, p));
   function truceHolds(n, piece, values) {
@@ -1688,7 +1721,7 @@ colours:
     details: ({ n, difficulty, givens, rules, pieces }) => `${n} \xD7 ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
     valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces) && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n && (piece.count === void 0 ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind) : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0) && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0)) && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };
+  var VARIANTS = { sudoku, chain, chesudoku, calcudoku, futoshiki, renzoku, skyscrapers };
 
   // src/squares/worker.js
   self.onmessage = ({ data: { id, variant, settings } }) => {
@@ -1720,7 +1753,7 @@ colours:
   }
   function peersOf(n, groups) {
     const peers = Array.from({ length: n * n }, () => /* @__PURE__ */ new Set());
-    for (const group of groups) for (const a of group) for (const b of group) if (a !== b) peers[a].add(b);
+    for (const group of groups) for (const a2 of group) for (const b of group) if (a2 !== b) peers[a2].add(b);
     return peers.map((set) => [...set]);
   }
   var bitCount = (x) => {
@@ -1807,18 +1840,18 @@ colours:
           }
           if (order) note2();
         }
-        for (const [a, b] of less) {
+        for (const [a2, b] of less) {
           const below = (1 << 31 - Math.clz32(cands[b])) - 1;
-          const above = ~((cands[a] & -cands[a]) * 2 - 1);
-          if ((cands[a] & below) !== cands[a]) {
-            cands[a] &= below;
+          const above = ~((cands[a2] & -cands[a2]) * 2 - 1);
+          if ((cands[a2] & below) !== cands[a2]) {
+            cands[a2] &= below;
             changed = true;
           }
           if ((cands[b] & above) !== cands[b]) {
             cands[b] &= above;
             changed = true;
           }
-          if (!cands[a] || !cands[b]) return false;
+          if (!cands[a2] || !cands[b]) return false;
           if (order) note2();
         }
         for (let r = 0; r < rules.length; r++) {
@@ -1940,18 +1973,18 @@ colours:
   var CALCUDOKU_SIZES = [3, 4, 5, 6, 7, 8, 9];
   var OPS = ["+", "\u2212", "\xD7", "\xF7"];
   function makes(op, numbers, target) {
-    const [a, b] = numbers;
+    const [a2, b] = numbers;
     switch (op) {
       case "=":
-        return numbers.length === 1 && a === target;
+        return numbers.length === 1 && a2 === target;
       case "+":
         return numbers.reduce((x, y) => x + y, 0) === target;
       case "\xD7":
         return numbers.reduce((x, y) => x * y, 1) === target;
       case "\u2212":
-        return numbers.length === 2 && Math.abs(a - b) === target;
+        return numbers.length === 2 && Math.abs(a2 - b) === target;
       case "\xF7":
-        return numbers.length === 2 && Math.max(a, b) === target * Math.min(a, b);
+        return numbers.length === 2 && Math.max(a2, b) === target * Math.min(a2, b);
     }
     return false;
   }
@@ -1988,7 +2021,7 @@ colours:
     hard: [0, 0.45, 0.38, 0.17, 0]
   };
   function pick(weights, random) {
-    let r = random() * weights.reduce((a, b) => a + b, 0);
+    let r = random() * weights.reduce((a2, b) => a2 + b, 0);
     for (let i = 0; i < weights.length; i++) if ((r -= weights[i]) < 0) return i;
     return weights.length - 1;
   }
@@ -2013,22 +2046,22 @@ colours:
     if (sizes[0] === 0) {
       for (let i = 0; i < cages.length; i++) {
         if (cages[i].length !== 1) continue;
-        const near = shuffle(neighbours3(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
+        const near = shuffle(neighbours3(cages[i][0]).map((c) => owner[c]), random).sort((a2, b) => cages[a2].length - cages[b].length)[0];
         cages[near].push(cages[i][0]);
         owner[cages[i][0]] = near;
         cages[i] = [];
       }
     }
-    return cages.filter((c) => c.length).map((c) => c.sort((a, b) => a - b));
+    return cages.filter((c) => c.length).map((c) => c.sort((a2, b) => a2 - b));
   }
   function clueFor(cells, solution, random) {
     const numbers = cells.map((c) => solution[c]);
     if (cells.length === 1) return { op: "=", target: numbers[0] };
     if (cells.length === 2) {
-      const [a, b] = [Math.max(...numbers), Math.min(...numbers)];
+      const [a2, b] = [Math.max(...numbers), Math.min(...numbers)];
       const r = random();
-      if (a % b === 0 && r < 0.4) return { op: "\xF7", target: a / b };
-      if (r < 0.7) return { op: "\u2212", target: a - b };
+      if (a2 % b === 0 && r < 0.4) return { op: "\xF7", target: a2 / b };
+      if (r < 0.7) return { op: "\u2212", target: a2 - b };
     }
     const product = numbers.reduce((x, y) => x * y, 1);
     if (random() < 0.5 && product <= 5e3) return { op: "\xD7", target: product };
@@ -2039,9 +2072,9 @@ colours:
     if (cells.length === 1) return [{ op: "=", target: numbers[0] }];
     const clues = [{ op: "+", target: numbers.reduce((x, y) => x + y, 0) }, { op: "\xD7", target: numbers.reduce((x, y) => x * y, 1) }];
     if (cells.length === 2) {
-      const [a, b] = [Math.max(...numbers), Math.min(...numbers)];
-      clues.push({ op: "\u2212", target: a - b });
-      if (a % b === 0) clues.push({ op: "\xF7", target: a / b });
+      const [a2, b] = [Math.max(...numbers), Math.min(...numbers)];
+      clues.push({ op: "\u2212", target: a2 - b });
+      if (a2 % b === 0) clues.push({ op: "\xF7", target: a2 / b });
     }
     return clues;
   }
@@ -2068,7 +2101,7 @@ colours:
       if (!best || Math.min(first.length, rest.length) > Math.min(best[0].length, best[1].length)) best = [first, rest];
       if (Math.min(first.length, rest.length) === want) break;
     }
-    return best && best.map((part) => part.sort((a, b) => a - b));
+    return best && best.map((part) => part.sort((a2, b) => a2 - b));
   }
   function makeUnique(n, cages, solution, { hidden, singles, random, until = Infinity }) {
     const groups = rowsAndColumns(n);
@@ -2085,7 +2118,7 @@ colours:
       let changed = false;
       for (const i of hidden ? [] : touched) {
         const { cells } = cages[i];
-        const better = cluesFor(cells, solution).map((clue2) => ({ clue: clue2, tuples: cageTuples(n, { cells, ...clue2 }) })).filter((option) => option.tuples.length < tuples[i].length).sort((a, b) => a.tuples.length - b.tuples.length)[0];
+        const better = cluesFor(cells, solution).map((clue2) => ({ clue: clue2, tuples: cageTuples(n, { cells, ...clue2 }) })).filter((option) => option.tuples.length < tuples[i].length).sort((a2, b) => a2.tuples.length - b.tuples.length)[0];
         if (!better) continue;
         cages[i] = { cells, ...better.clue };
         tuples[i] = better.tuples;
@@ -2093,7 +2126,7 @@ colours:
         break;
       }
       if (changed) continue;
-      for (const i of touched.sort((a, b) => cages[b].cells.length - cages[a].cells.length)) {
+      for (const i of touched.sort((a2, b) => cages[b].cells.length - cages[a2].cells.length)) {
         const parts = cages[i].cells.length > 1 && split(n, cages[i].cells, random);
         if (!parts || !singles && parts.some((part) => part.length === 1)) continue;
         const made = parts.map((cells) => ({ cells, ...clueFor(cells, solution, random) }));
@@ -2118,7 +2151,7 @@ colours:
       const cages = cagesFor(n, sizes, random).map((cells) => ({ cells, ...clueFor(cells, solution, random) }));
       const check = makeUnique(n, cages, solution, { hidden, singles: sizes[0] > 0, random, until: Math.min(Date.now() + 400, fallback ? until : Infinity) });
       if (!check) continue;
-      cages.sort((a, b) => a.cells[0] - b.cells[0]);
+      cages.sort((a2, b) => a2.cells[0] - b.cells[0]);
       const easy = check.singlesSolve(empty);
       if (difficulty !== "hard" ? easy : !easy) return { cages, solution };
       fallback ??= { cages, solution };
@@ -2160,7 +2193,7 @@ colours:
         else if (kind === "given") givens[which] = solution[which];
         else kept.add(which);
       }
-      const less = [...kept].sort((a, b) => a - b).map((i) => signs[i]);
+      const less = [...kept].sort((a2, b) => a2 - b).map((i) => signs[i]);
       const result = { givens, less, solution };
       if (difficulty !== "hard" || !check().singlesSolve(givens)) return result;
       fallback ??= result;
@@ -2179,7 +2212,7 @@ colours:
     }
     return pairs;
   }
-  var key = ([a, b]) => `${a},${b}`;
+  var key = ([a2, b]) => `${a2},${b}`;
   var consecutive = (x, y) => Math.abs(x - y) === 1;
   var double = (x, y) => x === 2 * y || y === 2 * x;
   function fits(x, y, between, kropki) {
@@ -2212,7 +2245,7 @@ colours:
   }
   function brokenDots(n, dots, values, black = null) {
     const between = betweens(dots, black);
-    return neighbours(n).filter(([a, b]) => values[a] && values[b] && !fits(values[a], values[b], between.get(key([a, b])), !!black)).flat();
+    return neighbours(n).filter(([a2, b]) => values[a2] && values[b] && !fits(values[a2], values[b], between.get(key([a2, b])), !!black)).flat();
   }
   function generateRenzoku(n, difficulty = "medium", { kropki = false, random = Math.random, time = 1e3 } = {}) {
     const groups = rowsAndColumns(n);
@@ -2308,9 +2341,9 @@ colours:
 
   // src/squares/chains.js
   var CHAIN_SIZES = [4, 5, 6, 7, 8, 9];
-  var touching = (n, a, b) => a !== b && Math.abs(Math.floor(a / n) - Math.floor(b / n)) <= 1 && Math.abs(a % n - b % n) <= 1;
+  var touching = (n, a2, b) => a2 !== b && Math.abs(Math.floor(a2 / n) - Math.floor(b / n)) <= 1 && Math.abs(a2 % n - b % n) <= 1;
   function makeChains(n, random = Math.random) {
-    const near = Array.from({ length: n * n }, (_, a) => [...Array(n * n).keys()].filter((b) => touching(n, a, b)));
+    const near = Array.from({ length: n * n }, (_, a2) => [...Array(n * n).keys()].filter((b) => touching(n, a2, b)));
     return splitGrid(n, near, (chain2, free) => near[chain2.at(-1)].filter((b) => free[b]), random);
   }
   function generateChains(n, difficulty = "medium", random = Math.random) {
@@ -2320,20 +2353,20 @@ colours:
 
   // src/squares/jigsaw.js
   var JIGSAW_SIZES = [4, 5, 6, 7, 8, 9];
-  var adjacent = (n, a, b) => Math.abs(a - b) === n || Math.abs(a - b) === 1 && Math.floor(a / n) === Math.floor(b / n);
+  var adjacent = (n, a2, b) => Math.abs(a2 - b) === n || Math.abs(a2 - b) === 1 && Math.floor(a2 / n) === Math.floor(b / n);
   function makeJigsaw(n, random = Math.random) {
-    const near = Array.from({ length: n * n }, (_, a) => [a - n, a + n, a - 1, a + 1].filter((b) => b >= 0 && b < n * n && adjacent(n, a, b)));
+    const near = Array.from({ length: n * n }, (_, a2) => [a2 - n, a2 + n, a2 - 1, a2 + 1].filter((b) => b >= 0 && b < n * n && adjacent(n, a2, b)));
     const regions = splitGrid(n, near, (region, free) => [...new Set(region.flatMap((c) => near[c]))].filter((b) => free[b]), random);
-    return regions && regions.map((r) => r.sort((a, b) => a - b));
+    return regions && regions.map((r) => r.sort((a2, b) => a2 - b));
   }
   function joined(n, region) {
     const cells = new Set(region);
     const seen = /* @__PURE__ */ new Set([region[0]]);
     const stack = [region[0]];
     while (stack.length) {
-      const a = stack.pop();
+      const a2 = stack.pop();
       for (const b of cells) {
-        if (!seen.has(b) && adjacent(n, a, b)) {
+        if (!seen.has(b) && adjacent(n, a2, b)) {
           seen.add(b);
           stack.push(b);
         }
@@ -2405,7 +2438,7 @@ colours:
       cage.pop();
     }
     return cages.filter((c) => c.length).map((cells) => {
-      cells.sort((a, b) => a - b);
+      cells.sort((a2, b) => a2 - b);
       return { cells, total: cells.reduce((sum, c) => sum + solution[c], 0) };
     });
   }
@@ -2503,9 +2536,9 @@ colours:
     const cages = [];
     for (const [front, back] of [["top", "bottom"], ["left", "right"]]) {
       for (let i = 0; i < n; i++) {
-        const [a, b] = [clues[front][i], clues[back][i]];
-        if (!a && !b) continue;
-        const tuples = permutations(n).filter((p) => (!a || visible(p) === a) && (!b || visible(p.slice().reverse()) === b));
+        const [a2, b] = [clues[front][i], clues[back][i]];
+        if (!a2 && !b) continue;
+        const tuples = permutations(n).filter((p) => (!a2 || visible(p) === a2) && (!b || visible(p.slice().reverse()) === b));
         cages.push({ cells: lineCells(n, front, i), tuples, kind: "clue" });
       }
     }
@@ -2565,6 +2598,7 @@ colours:
   var RULES = ["truce", "capture", "mixed"];
   var TRUCE_KINDS = ["B", "N", "K", "P", "p"];
   var CAPTURE_KINDS = ["R", "B", "Q", "N", "K", "P", "p"];
+  var PIECE_NAMES = { R: "rook", B: "bishop", Q: "queen", N: "knight", K: "king", P: "white pawn", p: "black pawn" };
   var GLYPHS = { R: "\u265C", B: "\u265D", Q: "\u265B", N: "\u265E", K: "\u265A", P: "\u2659", p: "\u265F" };
   var glyph = (kind) => `${GLYPHS[kind]}\uFE0E`;
   var ROOK = [[0, 1], [0, -1], [1, 0], [-1, 0]];
@@ -2704,7 +2738,39 @@ colours:
       }
       return changed;
     }
-    return { cells: [cell, ...targets], prune, kind: "capture" };
+    function range(cands) {
+      let [least, most] = [Infinity, -1];
+      for (let v = 1; v <= n; v++) {
+        const bit = 1 << v - 1;
+        if (!(cands[cell] & bit)) continue;
+        const lo = bit - 1;
+        const hi = all & ~lo;
+        let [low, high] = [0, 0];
+        if (lines) {
+          let ok = true;
+          for (const ray of lines) {
+            const ks = [];
+            for (let k = 0; k <= ray.length; k++) {
+              if (k > 0 && !(cands[ray[k - 1]] & lo)) break;
+              if (k === ray.length || cands[ray[k]] & hi) ks.push(k);
+            }
+            if (!ks.length) ok = false;
+            low += Math.min(...ks);
+            high += Math.max(...ks);
+          }
+          if (!ok) continue;
+        } else {
+          for (const t of targets) {
+            if (!(cands[t] & ~lo)) low++;
+            if (cands[t] & lo) high++;
+          }
+        }
+        least = Math.min(least, low);
+        most = Math.max(most, high);
+      }
+      return most < 0 ? null : [least, most];
+    }
+    return { cells: [cell, ...targets], prune, range, kind: "capture" };
   }
   var captureRules = (n, pieces) => pieces.filter((p) => p.count !== void 0).map((p) => captureRule(n, p));
   function truceHolds(n, piece, values) {
@@ -2779,7 +2845,7 @@ colours:
           clues--;
         }
       }
-      pieces.sort((a, b) => a.cell - b.cell);
+      pieces.sort((a2, b) => a2.cell - b.cell);
       const result = { pieces, givens, solution };
       const both = pieces.filter((p) => givens[p.cell]).length;
       const short = 2 * both + (difficulty === "hard" && pieceSolver(n, pieces).singlesSolve(givens) ? 1 : 0);
@@ -2802,7 +2868,7 @@ colours:
   var diagonals = (n) => [[...Array(n).keys()].map((i) => i * (n + 1)), [...Array(n).keys()].map((i) => (i + 1) * (n - 1))];
   var sudoku = {
     name: "Sudoku",
-    sizes: [.../* @__PURE__ */ new Set([...REGULAR_SIZES, ...JIGSAW_SIZES])].sort((a, b) => a - b),
+    sizes: [.../* @__PURE__ */ new Set([...REGULAR_SIZES, ...JIGSAW_SIZES])].sort((a2, b) => a2 - b),
     sizesFor: ({ jigsaw }) => jigsaw ? JIGSAW_SIZES : REGULAR_SIZES,
     size: 9,
     options: [
@@ -2879,10 +2945,10 @@ colours:
     },
     details: ({ n, difficulty, hidden }) => `${n} \xD7 ${n}, ${difficulty}${hidden ? ", operations hidden" : ""}.`,
     logic: ({ n, cages, hidden }) => ({ cages: cages.map((cage) => ({ cells: cage.cells, tuples: cageTuples(n, cage, hidden) })) }),
-    valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages) && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string") && p.cages.flatMap((cage) => cage.cells).sort((a, b) => a - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n
+    valid: (p) => validBasics(p, calcudoku.sizes) && Array.isArray(p.cages) && p.cages.every((cage) => Array.isArray(cage.cells) && cage.cells.length && Number.isInteger(cage.target) && typeof cage.op === "string") && p.cages.flatMap((cage) => cage.cells).sort((a2, b) => a2 - b).every((c, i) => c === i) && p.cages.flatMap((c) => c.cells).length === p.n * p.n
   };
-  function signPath(n, [a, b]) {
-    const [ar, ac, br, bc] = [Math.floor(a / n), a % n, Math.floor(b / n), b % n];
+  function signPath(n, [a2, b]) {
+    const [ar, ac, br, bc] = [Math.floor(a2 / n), a2 % n, Math.floor(b / n), b % n];
     const x = (ac + bc + 1) / 2;
     const y = (ar + br + 1) / 2;
     const w = 0.1;
@@ -2900,7 +2966,7 @@ colours:
     },
     layout(stored2) {
       const { n, less } = stored2;
-      const broken = (values) => less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat();
+      const broken = (values) => less.filter(([a2, b]) => values[a2] && values[b] && values[a2] >= values[b]).flat();
       return { ...stored2, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), marks: less.map((pair) => signPath(n, pair)).join(""), broken };
     },
     logic: ({ less }) => ({ less }),
@@ -2908,9 +2974,9 @@ colours:
     details: ({ n, difficulty, givens, less }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${less.length} ${less.length === 1 ? "sign" : "signs"} given.`,
     valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
   };
-  function dotPath(n, [a, b], hollow = false) {
-    const x = (a % n + b % n + 1) / 2;
-    const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
+  function dotPath(n, [a2, b], hollow = false) {
+    const x = (a2 % n + b % n + 1) / 2;
+    const y = (Math.floor(a2 / n) + Math.floor(b / n) + 1) / 2;
     return hollow ? `<circle class="dot-halo" cx="${x}" cy="${y}" r="0.09"/><circle class="dot hollow" cx="${x}" cy="${y}" r="0.09"/>` : `<circle class="dot" cx="${x}" cy="${y}" r="0.09"/>`;
   }
   var isPairs = (pairs, n) => Array.isArray(pairs) && pairs.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < n * n) && [1, n].includes(pair[1] - pair[0]));
@@ -3007,7 +3073,7 @@ colours:
     details: ({ n, difficulty, givens, rules, pieces }) => `${n} \xD7 ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
     valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces) && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n && (piece.count === void 0 ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind) : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0) && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0)) && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };
+  var VARIANTS = { sudoku, chain, chesudoku, calcudoku, futoshiki, renzoku, skyscrapers };
 
   // src/squares/board.js
   var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
@@ -3032,7 +3098,7 @@ colours:
     hints: 0
   });
   var copyEntries = (e) => ({ values: e.values.slice(), corner: e.corner.map((m) => m.slice()), centre: e.centre.map((m) => m.slice()), colours: e.colours.map((m) => m.slice()), revealed: (e.revealed || []).slice(), hinted: (e.hinted || []).slice(), hints: e.hints || 0 });
-  var sameEntries = (a, b) => KINDS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+  var sameEntries = (a2, b) => KINDS.every((k) => JSON.stringify(a2[k]) === JSON.stringify(b[k]));
   var escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   var widthOf = (p) => p.width ?? p.n;
   var heightOf = (p) => p.height ?? p.n;
@@ -3140,7 +3206,7 @@ colours:
       cellsEl.replaceChildren();
       cellEls = [];
       peers = Array.from({ length: w * h }, () => /* @__PURE__ */ new Set());
-      for (const group of puzzle.groups) for (const a of group) for (const b of group) if (a !== b) peers[a].add(b);
+      for (const group of puzzle.groups) for (const a2 of group) for (const b of group) if (a2 !== b) peers[a2].add(b);
       peers = peers.map((set) => [...set]);
       for (let cell = 0; cell < w * h; cell++) {
         const el2 = document.createElement("div");
@@ -3162,8 +3228,8 @@ colours:
       }
       const thin = [];
       const thick = [];
-      const lines = new Set((puzzle.lines || []).map(([a, b]) => `${Math.min(a, b)}-${Math.max(a, b)}`));
-      const heavy = (a, b) => puzzle.regions[a] !== puzzle.regions[b] || lines.has(`${a}-${b}`);
+      const lines = new Set((puzzle.lines || []).map(([a2, b]) => `${Math.min(a2, b)}-${Math.max(a2, b)}`));
+      const heavy = (a2, b) => puzzle.regions[a2] !== puzzle.regions[b] || lines.has(`${a2}-${b}`);
       for (let r = 0; r < h; r++) {
         for (let c = 0; c < w; c++) {
           const cell = r * w + c;
@@ -3199,6 +3265,7 @@ colours:
         el2.classList.toggle("revealed", revealed.has(cell));
         el2.classList.toggle("hinted", hinted.has(cell));
         el2.classList.toggle("hint", hinting && hint.area.includes(cell));
+        el2.classList.toggle("hint-mark", hinting && (hint.marked || []).includes(cell));
         el2.classList.toggle("wrong", options2.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
         el2.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
         const label = puzzle.labels?.[cell];
@@ -3320,7 +3387,7 @@ colours:
         const list = e[kind === "colour" ? "colours" : kind];
         const off = cells.every((c) => list[c].includes(d));
         for (const c of cells) {
-          list[c] = off ? list[c].filter((x) => x !== d) : [.../* @__PURE__ */ new Set([...list[c], d])].sort((a, b) => a - b);
+          list[c] = off ? list[c].filter((x) => x !== d) : [.../* @__PURE__ */ new Set([...list[c], d])].sort((a2, b) => a2 - b);
         }
       });
     }
@@ -3541,14 +3608,20 @@ colours:
         cursor = cell;
         render();
       },
-      // Fill in a hint's number (which can be undone), counting the hint.
-      fillHint: (cell, value) => change((e) => {
-        e.values[cell] = value;
-        e.corner[cell] = [];
-        e.centre[cell] = [];
-        e.hinted.push(cell);
-        e.hints++;
-      }),
+      // Fill in a hint's number (which can be undone), counting the hint. With shown ({ area, marked }), it goes on
+      // shading the area and picks out the marked cells (those whose numbers ruled the rest out), as showHint does.
+      fillHint(cell, value, shown = null) {
+        change((e) => {
+          e.values[cell] = value;
+          e.corner[cell] = [];
+          e.centre[cell] = [];
+          e.hinted.push(cell);
+          e.hints++;
+        });
+        if (!shown) return;
+        hint = { cell, area: shown.area, marked: shown.marked };
+        render();
+      },
       // Take away everything entered (which can be undone).
       restart: () => change((e) => Object.assign(e, emptyEntries(cellCount(puzzle)))),
       // Show a puzzle again as it changes while being designed, with the entries given, keeping the selection (and
@@ -3666,53 +3739,85 @@ colours:
       for (const bit of bits(n)) {
         if (group.some((c) => grid[c] && basic[c] === bit)) continue;
         const places = group.filter((c) => empty(c) && basic[c] & bit);
-        if (places.length === 1) return { rule: "place", cell: places[0], value: digitOf2(bit), area: group, group: g };
+        if (places.length !== 1) continue;
+        const others = group.filter((c) => empty(c) && c !== places[0]).map((c) => {
+          const own = groupsOf2[c].find((h) => h !== g && groups[h].some((d) => grid[d] === digitOf2(bit)));
+          return { cell: c, group: own, at: groups[own].find((d) => grid[d] === digitOf2(bit)) };
+        });
+        return { rule: "place", cell: places[0], value: digitOf2(bit), area: group, group: g, why: { others }, marked: others.map((o) => o.at) };
       }
     }
     for (let cell2 = 0; cell2 < cells; cell2++) {
-      if (empty(cell2) && single(basic[cell2])) return { rule: "single", cell: cell2, value: digitOf2(basic[cell2]), area: [] };
+      if (!empty(cell2) || !single(basic[cell2])) continue;
+      const out = [];
+      for (let v = 1; v <= n; v++) {
+        if (basic[cell2] === 1 << v - 1) continue;
+        const group = groupsOf2[cell2].find((h) => groups[h].some((d) => grid[d] === v));
+        out.push({ value: v, group, at: groups[group].find((d) => grid[d] === v) });
+      }
+      return { rule: "single", cell: cell2, value: digitOf2(basic[cell2]), area: [], why: { out }, marked: [...new Set(out.map((o) => o.at))] };
     }
     for (const { cells: inCage, tuples, kind } of cages) {
       if (kind === "dot" || !inCage.some(empty)) continue;
       const masks = inCage.map(() => 0);
-      for (const t of tuples) {
-        if (t.every((d, i2) => basic[inCage[i2]] & 1 << d - 1)) t.forEach((d, i2) => masks[i2] |= 1 << d - 1);
-      }
+      const fits2 = tuples.filter((t) => t.every((d, i2) => basic[inCage[i2]] & 1 << d - 1));
+      for (const t of fits2) t.forEach((d, i2) => masks[i2] |= 1 << d - 1);
       const i = inCage.findIndex((c, i2) => empty(c) && single(masks[i2]));
-      if (i >= 0) return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf2(masks[i]), area: inCage };
+      if (i >= 0) {
+        return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf2(masks[i]), area: inCage, why: { fits: fits2, candidates: basic[inCage[i]] } };
+      }
     }
     for (let cell2 = 0; cell2 < cells; cell2++) {
       if (!empty(cell2)) continue;
       let cands = basic[cell2];
       const area = [];
-      for (const [a, b] of less) {
-        if (a === cell2) cands &= (1 << 31 - Math.clz32(basic[b])) - 1;
-        else if (b === cell2) cands &= ~((basic[a] & -basic[a]) * 2 - 1);
-        else continue;
-        area.push(a === cell2 ? b : a);
+      let [above, below] = [0, n + 1];
+      for (const [a2, b] of less) {
+        if (a2 === cell2) {
+          below = Math.min(below, digitOf2(basic[b]));
+          cands &= (1 << 31 - Math.clz32(basic[b])) - 1;
+        } else if (b === cell2) {
+          above = Math.max(above, digitOf2(basic[a2] & -basic[a2]));
+          cands &= ~((basic[a2] & -basic[a2]) * 2 - 1);
+        } else continue;
+        area.push(a2 === cell2 ? b : a2);
       }
-      if (area.length && single(cands)) return { rule: "signs", cell: cell2, value: digitOf2(cands), area };
+      if (area.length && single(cands)) return { rule: "signs", cell: cell2, value: digitOf2(cands), area, why: { above, below, candidates: basic[cell2] } };
     }
     const dots = cages.filter((cage) => cage.kind === "dot");
     for (let cell2 = 0; cell2 < cells; cell2++) {
       if (!empty(cell2) || !dots.length) continue;
       let cands = basic[cell2];
       const area = [];
-      for (const { cells: [a, b], tuples } of dots) {
-        if (a !== cell2 && b !== cell2) continue;
-        const [other, mine] = a === cell2 ? [b, 0] : [a, 1];
+      const next = [];
+      for (const { cells: [a2, b], tuples } of dots) {
+        if (a2 !== cell2 && b !== cell2) continue;
+        const [other, mine] = a2 === cell2 ? [b, 0] : [a2, 1];
         let allowed = 0;
         for (const t of tuples) if (basic[other] & 1 << t[1 - mine] - 1) allowed |= 1 << t[mine] - 1;
-        if ((cands & allowed) !== cands) area.push(other);
+        if ((cands & allowed) !== cands) {
+          area.push(other);
+          next.push({ cell: other, allowed });
+        }
         cands &= allowed;
       }
-      if (area.length && single(cands)) return { rule: "dots", cell: cell2, value: digitOf2(cands), area };
+      if (area.length && single(cands)) return { rule: "dots", cell: cell2, value: digitOf2(cands), area, why: { next, candidates: basic[cell2] } };
     }
     for (const rule of rules) {
       const cands = basic.slice();
       if (rule.prune(cands) < 0) continue;
       const cell2 = rule.cells.find((c) => empty(c) && single(cands[c]));
-      if (cell2 !== void 0) return { rule: rule.kind, cell: cell2, value: digitOf2(cands[cell2]), area: rule.cells };
+      if (cell2 === void 0) continue;
+      const value = digitOf2(cands[cell2]);
+      const counts = [];
+      for (let v = 1; v <= n; v++) {
+        if (v === value || !(basic[cell2] & 1 << v - 1)) continue;
+        const trial = basic.slice();
+        trial[cell2] = 1 << v - 1;
+        const [least, most] = rule.range?.(trial) ?? [null, null];
+        counts.push({ value: v, least, most });
+      }
+      return { rule: rule.kind, cell: cell2, value, area: rule.cells, why: { piece: rule.cells[0], counts, candidates: basic[cell2] } };
     }
     const settledAt = new Array(cells);
     const deep = solver(n, groups, cages, less, rules).candidates(grid, settledAt);
@@ -3728,6 +3833,120 @@ colours:
     const open = [...left.keys()].filter(empty);
     const cell = open.reduce((best, c) => count(left[c]) < count(left[best]) ? c : best);
     return { rule: "none", cell, value: solution[cell], area: [] };
+  }
+
+  // src/squares/hint-text.js
+  var join = (items, word = "and") => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}`;
+  var numbersIn = (mask) => Array.from({ length: 31 }, (_, i) => i + 1).filter((d) => mask & 1 << d - 1);
+  var capital = (text) => text[0].toUpperCase() + text.slice(1);
+  var a = (v) => v === 8 || v === 11 || v === 18 ? `an ${v}` : `a ${v}`;
+  function explainHint(hint, puzzle) {
+    const { rule, cell, value, why } = hint;
+    if (!why) return null;
+    const n = puzzle.n;
+    const row = (c) => Math.floor(c / n) + 1;
+    const col = (c) => c % n + 1;
+    const by = (cells) => cells.every((c) => row(c) === row(cell)) ? "column" : cells.every((c) => col(c) === col(cell)) ? "row" : "";
+    const named = (cells) => {
+      const kind = by(cells);
+      if (kind === "column") return `column${cells.length > 1 ? "s" : ""} ${join(cells.map(col))}`;
+      if (kind === "row") return `row${cells.length > 1 ? "s" : ""} ${join(cells.map(row))}`;
+      return join(cells.map((c) => `row ${row(c)}, column ${col(c)}`));
+    };
+    const piece = (c) => {
+      const found = puzzle.pieces?.find((p) => p.cell === c);
+      return found ? PIECE_NAMES[found.kind] : "piece";
+    };
+    const name = (group) => puzzle.groupNames[group];
+    const left = numbersIn(why.candidates ?? 0);
+    if (rule === "place") {
+      const kinds = /* @__PURE__ */ new Map();
+      const pieces = [];
+      for (const { cell: c, group, at } of why.others) {
+        const kind = name(group);
+        if (kind === "piece") {
+          pieces.push(puzzle.groups[group][0] === c ? `the ${piece(c)} in ${named([c])} attacks ${a(value)}` : `${named([c])} is attacked by a ${piece(at)} holding ${value}`);
+          continue;
+        }
+        if (!kinds.has(kind)) kinds.set(kind, []);
+        kinds.get(kind).push(c);
+      }
+      const lines = ["row", "column"].filter((kind) => kinds.has(kind)).map((kind) => {
+        const numbers = [...new Set(kinds.get(kind).map(kind === "row" ? row : col))];
+        return { text: `${kind}${numbers.length > 1 ? "s" : ""} ${join(numbers)}`, many: numbers.length > 1 };
+      });
+      const clauses = lines.length ? [`${lines.map((l) => l.text).join(" and ")} already ${lines.length > 1 || lines[0].many ? "have" : "has"} ${a(value)}`] : [];
+      for (const [kind, cs] of kinds) {
+        const some = cs.length > 1;
+        if (kind === "row" || kind === "column") continue;
+        if (kind === "bishop's diagonal") clauses.push(`${named(cs)} ${some ? "are" : "is"} on a bishop's diagonal with ${a(value)}`);
+        else clauses.push(`${named(cs)} already ${some ? "have" : "has"} ${a(value)} ${kind === "diagonal" ? "on" : "in"} ${some ? "their" : "its"} ${kind}`);
+      }
+      const reasons = [...clauses, ...pieces];
+      if (!reasons.length) return `${value} goes here: it's the last empty cell in this ${name(hint.group)}.`;
+      return `${value} can only go here in this ${name(hint.group)}: ${join(reasons)}.`;
+    }
+    if (rule === "single") {
+      const kinds = /* @__PURE__ */ new Map();
+      const pieces = [];
+      for (const { value: v, group } of why.out) {
+        if (name(group) === "piece") {
+          const p = puzzle.groups[group][0];
+          pieces.push(p === cell ? `the ${piece(cell)} here attacks ${a(v)}` : `a ${piece(p)} holding ${v} attacks it`);
+          continue;
+        }
+        if (!kinds.has(name(group))) kinds.set(name(group), { groups: /* @__PURE__ */ new Set(), values: [] });
+        kinds.get(name(group)).groups.add(group);
+        kinds.get(name(group)).values.push(v);
+      }
+      const clauses = [...kinds].map(([kind, { groups, values }]) => groups.size > 1 ? `its ${kind}s have ${join(values)}` : `its ${kind} has ${join(values)}`).concat(pieces);
+      return `${value} is the only number left here: ${join(clauses)}.`;
+    }
+    if (rule === "cage") {
+      const sets = [...new Set(why.fits.map((t) => t.slice().sort((x, y) => x - y).join(" ")))].map((set) => join(set.split(" ")));
+      if (sets.length > 3) return `With what its cells can hold, ${sets.length} sets of numbers fit this cage, and every way of fitting them in puts ${value} here.`;
+      return `With what its cells can hold, the only numbers that fit this cage are ${sets.join(", or ")}, and every way of fitting them in puts ${value} here.`;
+    }
+    if (rule === "clue") {
+      const across = row(hint.area[0]) === row(hint.area[1]);
+      const orders = why.fits.map((t) => t.join(" "));
+      const from = across ? "from the left" : "from the top";
+      const line = across ? "row" : "column";
+      return orders.length <= 3 ? `Only ${join(orders, "or")} (${from}) ${orders.length > 1 ? "fit" : "fits"} this ${line}'s clues with what its cells can hold, which puts ${value} here.` : `${orders.length} orders fit this ${line}'s clues with what its cells can hold, all with ${value} here, such as ${orders[0]} (${from}).`;
+    }
+    if (rule === "signs") {
+      const { above, below } = why;
+      const need = [above > 0 && `more than ${above}`, below <= n && `less than ${below}`].filter(Boolean);
+      const between = Array.from({ length: Math.max(0, below - above - 1) }, (_, i) => above + 1 + i);
+      return `The signs, with what the cells next to it can hold, need it ${join(need)}` + (between.length > 1 ? `, and of those only ${value} isn't already in its row or column.` : ".");
+    }
+    if (rule === "dots") {
+      const side = (other) => other === cell - n ? "above" : other === cell + n ? "below" : other === cell - 1 ? "to its left" : "to its right";
+      const key2 = (a2, b) => `${Math.min(a2, b)},${Math.max(a2, b)}`;
+      const black = new Set((puzzle.black || []).map(([a2, b]) => key2(a2, b)));
+      const white = new Set((puzzle.dots || []).map(([a2, b]) => key2(a2, b)));
+      const clauses = why.next.map(({ cell: other, allowed }) => {
+        const k = key2(cell, other);
+        const dot = black.has(k) ? "black dot" : white.has(k) ? puzzle.black ? "white dot" : "dot" : null;
+        const kept = left.filter((d) => allowed & 1 << d - 1);
+        return dot ? `the ${dot} ${side(other)} allows only ${join(kept, "or")}` : `with no dot ${side(other)} it can't be ${join(left.filter((d) => !kept.includes(d)), "or")}`;
+      });
+      return `${capital(`with what the cells next to it can hold, ${join(clauses)}`)}, leaving only ${value}.`;
+    }
+    if (rule === "capture") {
+      const p = puzzle.pieces?.find((q) => q.cell === why.piece);
+      const label = `${why.piece === cell ? "this" : "the"} ${puzzle.labels?.[why.piece] ?? "piece"}`;
+      const target = p?.count;
+      const [few, many, other] = [[], [], []];
+      for (const c of why.counts) (c.most === null ? other : c.most < target ? few : c.least > target ? many : other).push(c);
+      const clauses = [];
+      if (few.length) clauses.push(`with ${join(few.map((c) => c.value), "or")} here ${label} would capture at most ${Math.max(...few.map((c) => c.most))}`);
+      const fewest = Math.min(...many.map((c) => c.least));
+      if (many.length) clauses.push(`with ${join(many.map((c) => c.value), "or")}${clauses.length ? "" : ` here ${label} would capture`} at least ${fewest}`);
+      if (other.length) clauses.push(`with ${join(other.map((c) => c.value), "or")} ${clauses.length ? "it" : `here ${label}`} couldn't capture exactly ${target}`);
+      return clauses.length ? `${capital(join(clauses))}, leaving only ${value}.` : `Only ${value} here gives the piece the right count.`;
+    }
+    return null;
   }
 
   // src/squares/custom.js
@@ -3769,12 +3988,12 @@ colours:
     const [r, c] = [Number(match[1]) - 1, Number(match[2]) - 1];
     return r >= 0 && r < height && c >= 0 && c < width ? r * width + c : null;
   }
-  var neighbours2 = (width, a, b) => Math.abs(a - b) === width || Math.abs(a - b) === 1 && Math.floor(a / width) === Math.floor(b / width);
+  var neighbours2 = (width, a2, b) => Math.abs(a2 - b) === width || Math.abs(a2 - b) === 1 && Math.floor(a2 / width) === Math.floor(b / width);
   var sides = (width, height, cell) => [cell - width, cell + width, cell % width ? cell - 1 : -1, cell % width < width - 1 ? cell + 1 : -1].filter((b) => b >= 0 && b < width * height);
-  var edgeKey = (a, b) => a < b ? `${a}-${b}` : `${b}-${a}`;
+  var edgeKey = (a2, b) => a2 < b ? `${a2}-${b}` : `${b}-${a2}`;
   function regionsOf(puzzle) {
     const { width, height } = puzzle;
-    const thick = new Set(puzzle.lines.map(([a, b]) => edgeKey(a, b)));
+    const thick = new Set(puzzle.lines.map(([a2, b]) => edgeKey(a2, b)));
     const region = new Array(width * height).fill(-1);
     let count2 = 0;
     for (let start = 0; start < width * height; start++) {
@@ -3834,7 +4053,7 @@ colours:
           }
         }
       }
-      groups.push(group.sort((a, b) => a - b));
+      groups.push(group.sort((a2, b) => a2 - b));
     }
     return groups;
   }
@@ -3855,11 +4074,11 @@ colours:
     grid("given", puzzle.given.map((g, c) => g ? puzzle.solution[c] || "x" : "."));
     const region = regionsOf(puzzle);
     if (puzzle.lines.length) grid("regions", letterGrid(width, height, region));
-    const inside2 = puzzle.lines.filter(([a, b]) => region[a] === region[b]);
+    const inside2 = puzzle.lines.filter(([a2, b]) => region[a2] === region[b]);
     const list = (name, items) => items.length && out.push("", `${name}:`, ...items);
-    list("lines", inside2.map(([a, b]) => `${cellName(width, a)} ${cellName(width, b)}`));
-    list("edges", puzzle.edges.map(({ a, b, text }) => `${cellName(width, a)} ${cellName(width, b)} ${text}`));
-    list("labels", Object.entries(puzzle.labels).filter(([, text]) => text).sort(([a], [b]) => a - b).map(([cell, text]) => `${cellName(width, Number(cell))} ${text}`));
+    list("lines", inside2.map(([a2, b]) => `${cellName(width, a2)} ${cellName(width, b)}`));
+    list("edges", puzzle.edges.map(({ a: a2, b, text }) => `${cellName(width, a2)} ${cellName(width, b)} ${text}`));
+    list("labels", Object.entries(puzzle.labels).filter(([, text]) => text).sort(([a2], [b]) => a2 - b).map(([cell, text]) => `${cellName(width, Number(cell))} ${text}`));
     const outside = outsideOf(puzzle);
     list("outside", OUTSIDE_SIDES.flatMap((side) => outside[side].map((text, i) => text ? `${outsideName(side, i)} ${text}` : "").filter(Boolean)));
     grid("colours", puzzle.colours.map((c) => c.length ? c.join("") : "."));
@@ -3908,17 +4127,17 @@ colours:
     }
     function pairOf(section, at, row) {
       const [first, second, ...rest] = row.trim().split(/\s+/);
-      const [a, b] = [cellAt(width, height, first ?? ""), cellAt(width, height, second ?? "")];
-      if (a === null || b === null || !neighbours2(width, a, b)) {
+      const [a2, b] = [cellAt(width, height, first ?? ""), cellAt(width, height, second ?? "")];
+      if (a2 === null || b === null || !neighbours2(width, a2, b)) {
         errors.push(`Line ${at}: expected two neighbouring cells, like \u201Cr1c1 r1c2\u201D`);
         return null;
       }
-      return [Math.min(a, b), Math.max(a, b), rest.join(" ")];
+      return [Math.min(a2, b), Math.max(a2, b), rest.join(" ")];
     }
     const thick = /* @__PURE__ */ new Set();
-    const addLine = (a, b) => {
-      if (!thick.has(edgeKey(a, b))) puzzle.lines.push([Math.min(a, b), Math.max(a, b)]);
-      thick.add(edgeKey(a, b));
+    const addLine = (a2, b) => {
+      if (!thick.has(edgeKey(a2, b))) puzzle.lines.push([Math.min(a2, b), Math.max(a2, b)]);
+      thick.add(edgeKey(a2, b));
     };
     for (const section of sections) {
       const { key: key2 } = section;
@@ -3984,7 +4203,7 @@ colours:
         puzzle.colours = gridOf(section).map((t, c) => {
           if (t === ".") return [];
           if (!/^[1-9]+$/.test(t)) errors.push(`Colours ${cellName(width, c)}: \u201C${t}\u201D should be colours 1 to ${COLOUR_COUNT}, like 2 or 26`);
-          return [...new Set([...t].filter((d) => /[1-9]/.test(d)).map(Number))].sort((a, b) => a - b);
+          return [...new Set([...t].filter((d) => /[1-9]/.test(d)).map(Number))].sort((a2, b) => a2 - b);
         });
       } else if (key2 === "cages") {
         const letters = gridOf(section).map((t) => t === "." ? null : t);
@@ -4044,9 +4263,9 @@ colours:
     for (const [cell, text] of Object.entries(puzzle.labels)) if (at(Number(cell)) >= 0) resized.labels[at(Number(cell))] = text;
     const outside = outsideOf(puzzle);
     for (const side of OUTSIDE_SIDES) resized.outside[side] = resized.outside[side].map((_, i) => outside[side][i] ?? "");
-    const pair = (a, b) => at(a) >= 0 && at(b) >= 0 ? [Math.min(at(a), at(b)), Math.max(at(a), at(b))] : null;
-    resized.lines = puzzle.lines.map(([a, b]) => pair(a, b)).filter(Boolean);
-    resized.edges = puzzle.edges.map(({ a, b, text }) => pair(a, b) && { a: pair(a, b)[0], b: pair(a, b)[1], text }).filter(Boolean);
+    const pair = (a2, b) => at(a2) >= 0 && at(b) >= 0 ? [Math.min(at(a2), at(b)), Math.max(at(a2), at(b))] : null;
+    resized.lines = puzzle.lines.map(([a2, b]) => pair(a2, b)).filter(Boolean);
+    resized.edges = puzzle.edges.map(({ a: a2, b, text }) => pair(a2, b) && { a: pair(a2, b)[0], b: pair(a2, b)[1], text }).filter(Boolean);
     resized.cages = puzzle.cages.map((cells) => cells.map(at).filter((c) => c >= 0)).filter((cells) => cells.length);
     return resized;
   }
@@ -4061,9 +4280,9 @@ colours:
     ] : groupsOf(puzzle).map(([, cells]) => cells);
     const marks = [];
     if (puzzle.cages.length) marks.push(cageOutlines(width, puzzle.cages.map((cells) => ({ cells })), { height, label: ({ cells }) => puzzle.labels[cells[0]] ?? "" }));
-    for (const { a, b, text } of puzzle.edges) {
-      const [r, c] = [Math.floor(a / width), a % width];
-      const [x, y] = b === a + 1 ? [c + 1, r + 0.5] : [c + 0.5, r + 1];
+    for (const { a: a2, b, text } of puzzle.edges) {
+      const [r, c] = [Math.floor(a2 / width), a2 % width];
+      const [x, y] = b === a2 + 1 ? [c + 1, r + 0.5] : [c + 0.5, r + 1];
       marks.push(`<text class="edge-text" x="${x}" y="${y}">${escapeText(text)}</text>`);
     }
     return {
@@ -4131,7 +4350,7 @@ colours:
     if (!view) return;
     const box = loadBox();
     const name = (e) => nameOf(e.id === view.openId && view.open ? view.open : e.puzzle);
-    const entries = box.slice().sort((a, b) => name(a).localeCompare(name(b)) || b.saved - a.saved);
+    const entries = box.slice().sort((a2, b) => name(a2).localeCompare(name(b)) || b.saved - a2.saved);
     $("box-list").replaceChildren(...entries.map((e) => {
       const open = e.id === view.openId;
       const puzzle = open && view.open ? view.open : e.puzzle;
@@ -4344,9 +4563,9 @@ colours:
         changed();
         return true;
       },
-      edge(a, b) {
+      edge(a2, b) {
         if (tool !== "lines") return false;
-        edit((p) => toggleLine(p, a, b));
+        edit((p) => toggleLine(p, a2, b));
         return true;
       },
       // (the places outside the grid can be selected with the label tool)
@@ -4374,15 +4593,15 @@ colours:
       edit((p) => {
         const on = !cells().every((c) => p.colours[c].includes(colour));
         for (const c of cells()) {
-          p.colours[c] = on ? [.../* @__PURE__ */ new Set([...p.colours[c], colour])].sort((a, b) => a - b) : p.colours[c].filter((x) => x !== colour);
+          p.colours[c] = on ? [.../* @__PURE__ */ new Set([...p.colours[c], colour])].sort((a2, b) => a2 - b) : p.colours[c].filter((x) => x !== colour);
         }
       });
     }
-    const key2 = (a, b) => `${Math.min(a, b)}-${Math.max(a, b)}`;
-    function toggleLine(p, a, b) {
-      const i = p.lines.findIndex(([x, y]) => key2(x, y) === key2(a, b));
+    const key2 = (a2, b) => `${Math.min(a2, b)}-${Math.max(a2, b)}`;
+    function toggleLine(p, a2, b) {
+      const i = p.lines.findIndex(([x, y]) => key2(x, y) === key2(a2, b));
       if (i >= 0) p.lines.splice(i, 1);
-      else p.lines.push([Math.min(a, b), Math.max(a, b)]);
+      else p.lines.push([Math.min(a2, b), Math.max(a2, b)]);
     }
     function beside(p, cell, dx, dy) {
       const [r, c] = [Math.floor(cell / p.width) + dy, cell % p.width + dx];
@@ -4392,9 +4611,9 @@ colours:
       edit((p) => {
         const chosen = new Set(cells());
         const pairs = [...chosen].flatMap((c) => SIDES3.map(([, , dx, dy]) => [c, beside(p, c, dx, dy)])).filter(([, b]) => b >= 0 && !chosen.has(b));
-        const have = new Set(p.lines.map(([a, b]) => key2(a, b)));
-        const on = !pairs.every(([a, b]) => have.has(key2(a, b)));
-        for (const [a, b] of pairs) if (have.has(key2(a, b)) !== on) toggleLine(p, a, b);
+        const have = new Set(p.lines.map(([a2, b]) => key2(a2, b)));
+        const on = !pairs.every(([a2, b]) => have.has(key2(a2, b)));
+        for (const [a2, b] of pairs) if (have.has(key2(a2, b)) !== on) toggleLine(p, a2, b);
       });
     }
     function side(dx, dy) {
@@ -4402,16 +4621,16 @@ colours:
       edit((p) => {
         const pairs = cells().map((c) => [c, beside(p, c, dx, dy)]).filter(([, b]) => b >= 0);
         if (tool === "lines") {
-          const have = new Set(p.lines.map(([a, b]) => key2(a, b)));
-          const on2 = !pairs.every(([a, b]) => have.has(key2(a, b)));
-          for (const [a, b] of pairs) if (have.has(key2(a, b)) !== on2) toggleLine(p, a, b);
+          const have = new Set(p.lines.map(([a2, b]) => key2(a2, b)));
+          const on2 = !pairs.every(([a2, b]) => have.has(key2(a2, b)));
+          for (const [a2, b] of pairs) if (have.has(key2(a2, b)) !== on2) toggleLine(p, a2, b);
           return;
         }
-        const has = (a, b) => p.edges.some((e) => key2(e.a, e.b) === key2(a, b) && e.text === text);
-        const on = text && !pairs.every(([a, b]) => has(a, b));
-        for (const [a, b] of pairs) {
-          p.edges = p.edges.filter((e) => key2(e.a, e.b) !== key2(a, b));
-          if (on) p.edges.push({ a: Math.min(a, b), b: Math.max(a, b), text });
+        const has = (a2, b) => p.edges.some((e) => key2(e.a, e.b) === key2(a2, b) && e.text === text);
+        const on = text && !pairs.every(([a2, b]) => has(a2, b));
+        for (const [a2, b] of pairs) {
+          p.edges = p.edges.filter((e) => key2(e.a, e.b) !== key2(a2, b));
+          if (on) p.edges.push({ a: Math.min(a2, b), b: Math.max(a2, b), text });
         }
       });
     }
@@ -4422,7 +4641,7 @@ colours:
         const same = (cage) => cage.length === chosen.length && cage.every((c) => chosen.includes(c));
         const existing = p.cages.some(same);
         p.cages = p.cages.map((cage) => cage.filter((c) => !chosen.includes(c))).filter((cage) => cage.length);
-        if (!existing) p.cages.push(chosen.slice().sort((a, b) => a - b));
+        if (!existing) p.cages.push(chosen.slice().sort((a2, b) => a2 - b));
       });
     }
     const labelsShown = () => [...cells().map((c) => draft.puzzle.labels[c] ?? ""), ...slots().map(([side2, i]) => outsideOf(draft.puzzle)[side2][i])];
@@ -4447,7 +4666,7 @@ colours:
     function clear(all = false) {
       edit((p) => {
         const chosen = new Set(all ? p.solution.keys() : cells());
-        const touches = (a, b) => chosen.has(a) || chosen.has(b);
+        const touches = (a2, b) => chosen.has(a2) || chosen.has(b);
         if (tool === "solution") for (const c of chosen) [p.solution[c], p.given[c]] = ["", false];
         else if (tool === "given") for (const c of chosen) p.given[c] = false;
         else if (tool === "label") {
@@ -4455,8 +4674,8 @@ colours:
           p.outside = outsideOf(p);
           for (const [side2, i] of all ? outsideSlots(p.width, p.height) : slots()) p.outside[side2][i] = "";
         } else if (tool === "colour") for (const c of chosen) p.colours[c] = [];
-        else if (tool === "lines") p.lines = p.lines.filter(([a, b]) => !touches(a, b));
-        else if (tool === "edges") p.edges = p.edges.filter(({ a, b }) => !touches(a, b));
+        else if (tool === "lines") p.lines = p.lines.filter(([a2, b]) => !touches(a2, b));
+        else if (tool === "edges") p.edges = p.edges.filter(({ a: a2, b }) => !touches(a2, b));
         else if (tool === "cages") p.cages = p.cages.map((cage) => cage.filter((c) => !chosen.has(c))).filter((cage) => cage.length);
       });
     }
@@ -4645,7 +4864,7 @@ colours:
         choice: () => "Open this puzzle to change it (you can undo this)",
         action: {
           label: "\u25B6",
-          title: (e) => `Play "${nameOf(e.id === draft.id ? draft.puzzle : e.puzzle)}" in the Custom tab`,
+          title: (e) => `Play "${nameOf(e.id === draft.id ? draft.puzzle : e.puzzle)}" in the Homemade tab`,
           enabled: () => true,
           run: (e) => onPlay(e.id === draft.id ? current() : { puzzle: e.puzzle, anySymbols: e.anySymbols, id: e.id })
         },
@@ -4705,7 +4924,7 @@ ${puzzle.author.trim()}`;
       get draft() {
         return draft;
       },
-      // Open a puzzle from the box (from the Custom tab).
+      // Open a puzzle from the box (from the Homemade tab).
       // (with answers, the symbols a player entered in each cell, put in the solution)
       edit(entry, answers = null) {
         if (!answers) {
@@ -4755,7 +4974,7 @@ ${puzzle.author.trim()}`;
   function carried(entries, from, to) {
     if (!entries || from.width !== to.width || from.height !== to.height) return null;
     const map = (d) => to.symbols.indexOf(from.symbols[d - 1]) + 1;
-    const marks = (list) => list.map(map).filter(Boolean).sort((a, b) => a - b);
+    const marks = (list) => list.map(map).filter(Boolean).sort((a2, b) => a2 - b);
     return {
       ...emptyEntries(to.width * to.height),
       values: entries.values.map((v, c) => to.givens[c] || !v ? 0 : map(v)),
@@ -4864,7 +5083,7 @@ ${puzzle.author.trim()}`;
         if (!playing || !board2.puzzle) return;
         const progress = load(PROGRESS_KEY) ?? {};
         progress[board2.puzzle.key] = { entries: board2.entries, at: Date.now() };
-        const keys = Object.keys(progress).sort((a, b) => progress[b].at - progress[a].at);
+        const keys = Object.keys(progress).sort((a2, b) => progress[b].at - progress[a2].at);
         for (const key2 of keys.slice(KEEP)) delete progress[key2];
         store(PROGRESS_KEY, progress);
         showBox();
@@ -5069,7 +5288,7 @@ ${puzzle.author.trim()}`;
       return editor.show();
     }
     if (kind === "custom") {
-      document.title = "Custom \xB7 Squares";
+      document.title = "Homemade \xB7 Squares";
       custom.show(customState);
       return update();
     }
@@ -5144,8 +5363,8 @@ ${puzzle.author.trim()}`;
     const puzzle = board.puzzle;
     if (!puzzle || board.progress().solved) return;
     if (pending) {
-      const { cell, value, text } = pending;
-      board.fillHint(cell, value);
+      const { cell, value, text, area, marked } = pending;
+      board.fillHint(cell, value, { area, marked });
       checked = text;
       update();
       return;
@@ -5174,7 +5393,7 @@ ${puzzle.author.trim()}`;
     const hint = findHint({ ...puzzle, ...tabs[active].variant.logic?.(puzzle) }, grid);
     const [before, after] = hintText(hint, puzzle);
     board.showHint(hint.cell, hint.area);
-    pending = { cell: hint.cell, value: hint.value, text: after };
+    pending = { cell: hint.cell, value: hint.value, text: explainHint(hint, puzzle) ?? after, area: hint.area, marked: hint.marked ?? [] };
     checked = messageEl.textContent = `${before} Click Hint again to fill it in.`;
   });
   multiEl.addEventListener("click", () => {

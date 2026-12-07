@@ -2,13 +2,14 @@
 // settings, puzzle, entries and undo history; its puzzle, entries and settings are kept between visits in
 // localStorage "squares-<kind>" (e.g. "squares-sudoku"), and the display options for all tabs in "squares-options".
 // #calcudoku in the address opens that tab (and Sudoku is the tab with none). Puzzles are made in a Web Worker
-// where there is one. The Custom tab, for playing puzzles people design, is in custom-play.js, and the Editor tab,
+// where there is one. The Homemade tab, for playing puzzles people design, is in custom-play.js, and the Editor tab,
 // for designing them, in editor.js; they share the puzzle box (custom-box.js).
 
 import { DIFFICULTIES } from "./latin.js";
 import { VARIANTS } from "./variants.js";
 import { createBoard } from "./board.js";
 import { findHint } from "./hints.js";
+import { explainHint } from "./hint-text.js";
 import { createEditor } from "./editor.js";
 import { createPlay } from "./custom-play.js";
 
@@ -87,7 +88,7 @@ const custom = createPlay(board, {
     editor.edit(entry, answers);
   },
 });
-let customState = null; // the Custom tab's board while another tab is shown
+let customState = null; // the Homemade tab's board while another tab is shown
 
 // the stored form of a puzzle the board shows (without what the layout added)
 const stored = (puzzle) => {
@@ -231,7 +232,7 @@ function show(kind) {
     return editor.show();
   }
   if (kind === "custom") {
-    document.title = "Custom · Squares";
+    document.title = "Homemade · Squares";
     custom.show(customState);
     return update();
   }
@@ -324,8 +325,9 @@ $("hint").addEventListener("click", () => {
   const puzzle = board.puzzle;
   if (!puzzle || board.progress().solved) return;
   if (pending) {
-    const { cell, value, text } = pending;
-    board.fillHint(cell, value);
+    const { cell, value, text, area, marked } = pending;
+    // (still shading what the hint was about, and picking out the cells that rule the rest out)
+    board.fillHint(cell, value, { area, marked });
     checked = text;
     update();
     return;
@@ -356,7 +358,8 @@ $("hint").addEventListener("click", () => {
   const hint = findHint({ ...puzzle, ...tabs[active].variant.logic?.(puzzle) }, grid);
   const [before, after] = hintText(hint, puzzle);
   board.showHint(hint.cell, hint.area);
-  pending = { cell: hint.cell, value: hint.value, text: after };
+  // (once it's filled in, why the rest is ruled out, where the hint can say)
+  pending = { cell: hint.cell, value: hint.value, text: explainHint(hint, puzzle) ?? after, area: hint.area, marked: hint.marked ?? [] };
   checked = messageEl.textContent = `${before} Click Hint again to fill it in.`;
 });
 multiEl.addEventListener("click", () => {
