@@ -1,7 +1,8 @@
 // The kinds of puzzle on the Squares page. Each has a name, its sizes and default size, and:
 // - generate(settings): a new puzzle as stored ({ n, difficulty, givens, solution, … }), from the settings
 //   { n, difficulty } and its options;
-// - options (optional): checkboxes for the settings ({ key, label, title }), each true or false;
+// - options (optional): checkboxes for the settings ({ key, label, title }), each true or false, or menus
+//   ({ key, label, title, choices: [[value, text], …] }), the first choice the default;
 // - sizesFor(settings) (optional): the sizes offered with those settings, if not all of sizes;
 // - layout(stored): the puzzle as the board shows it (see board.js);
 // - rules(stored): how to solve the puzzle;
@@ -19,6 +20,7 @@ import { JIGSAW_SIZES, joined, makeJigsaw } from "./jigsaw.js";
 import { cageOutlines, generateKiller, killerCages } from "./killer.js";
 import { fitGroups } from "./regions.js";
 import { SIDES, SKYSCRAPERS_SIZES, brokenClues, clueCages, generateSkyscrapers } from "./skyscrapers.js";
+import { CAPTURE_KINDS, CHESUDOKU_SIZES, RULES, TRUCE_KINDS, brokenCounts, captureRules, generateChesudoku, glyph, leaps, slides, truceGroups } from "./chesudoku.js";
 
 const givenCount = (givens) => {
   const count = givens.filter(Boolean).length;
@@ -260,4 +262,47 @@ const skyscrapers = {
     && p.clues[side].every(isNumber(p.n))),
 };
 
-export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers };
+// ChesuDoku, stored with rules ("truce", "capture" or "mixed") and pieces ({ cell, kind, count }, count only for
+// Capture pieces), shown in the cells' corners.
+const RULE_NAMES = { truce: "Truce", capture: "Capture", mixed: "Mixed" };
+const PAWNS = "A white pawn ♙\uFE0E attacks the two cells diagonally above it, and a black pawn ♟\uFE0E the two below.";
+const CHESUDOKU_RULES = {
+  truce: `Cells with pieces hold a number different from every cell they attack. A bishop's diagonals also hold no number twice. ${PAWNS}`,
+  capture: `The number by each piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS}`,
+  mixed: `The number by a piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS} Pieces without a number hold a number different from every cell they attack. An unnumbered bishop's diagonals also hold no number twice.`,
+};
+const chesudoku = {
+  name: "ChesuDoku",
+  sizes: CHESUDOKU_SIZES,
+  size: 7,
+  options: [{ key: "rules", label: "Rules", title: "Truce: pieces can't attack their own number. Capture: each piece's number counts the smaller numbers it attacks. Mixed: both (for the next new puzzle)", choices: RULES.map((r) => [r, RULE_NAMES[r]]) }],
+  generate({ n, difficulty, rules = "truce" }) {
+    return { n, difficulty, rules, ...generateChesudoku(n, difficulty, { rules }) };
+  },
+  layout(stored) {
+    const { n, pieces } = stored;
+    const { groups, names } = truceGroups(n, pieces);
+    const labels = Object.fromEntries(pieces.map((p) => [p.cell, glyph(p.kind) + (p.count ?? "")]));
+    return {
+      ...stored,
+      groups: [...rowsAndColumns(n), ...groups],
+      groupNames: groupNames(n, names),
+      regions: new Array(n * n).fill(0),
+      labels,
+      labelSize: 0.36,
+      broken: (values) => brokenCounts(n, pieces, values),
+    };
+  },
+  logic: ({ n, pieces }) => ({ rules: captureRules(n, pieces) }),
+  rules: ({ n, rules }) => `Fill each row and column with 1 to ${n}. ${CHESUDOKU_RULES[rules]}`,
+  details: ({ n, difficulty, givens, rules, pieces }) => `${n} × ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
+  valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces)
+    && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n
+      && (piece.count === undefined
+        ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind)
+        : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0)
+      && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0))
+    && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length,
+};
+
+export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };

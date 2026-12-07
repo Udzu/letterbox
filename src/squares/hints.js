@@ -7,7 +7,9 @@
 //   or column where only one number fits the clues at its ends (Skyscrapers: cages of kind "clue");
 // - "signs": a cell where the signs next to it leave only one number (Futoshiki), or "dots", where the dots (and
 //   missing dots) between it and its neighbours do (Renzoku: cages of kind "dot");
-// - "steps": a cell with only one number left once all those rules have been used over and over;
+// - "capture": a cell where a ChesuDoku Capture piece's count leaves only one number (rules of kind "capture");
+// - "steps": a cell with only one number left once all those rules have been used over and over (the one
+//   settled soonest);
 // - "none": no step those rules find, so just a cell with as few numbers left as any, to fill in.
 // A hint is { rule, cell, value, area }, with area the cells the reasoning is about (a group, cage or signs) and,
 // for "place", group the index of the group.
@@ -20,8 +22,9 @@ const digitOf = (bit) => 31 - Math.clz32(bit) + 1;
 const count = (x) => bits(31).filter((b) => x & b).length;
 
 // The next hint for a grid (an array of n² numbers, 0 for empty, with no wrong numbers) of a puzzle { n, groups }
-// with any cages ({ cells, tuples }, see solver in latin.js), signs (less) and its solution (for "none").
-export function findHint({ n, groups, cages = [], less = [], solution }, grid) {
+// with any cages ({ cells, tuples }, see solver in latin.js), signs (less), rules (see solver) and its solution
+// (for "none").
+export function findHint({ n, groups, cages = [], less = [], rules = [], solution }, grid) {
   const cells = n * n;
   const all = (1 << n) - 1;
   const groupsOf = Array.from({ length: cells }, () => []);
@@ -87,12 +90,22 @@ export function findHint({ n, groups, cages = [], less = [], solution }, grid) {
     }
     if (area.length && single(cands)) return { rule: "dots", cell, value: digitOf(cands), area };
   }
-  const deep = solver(n, groups, cages, less).candidates(grid);
+  // (a rule, such as a Capture piece, narrowing the numbers its cells can hold to one in an empty cell)
+  for (const rule of rules) {
+    const cands = basic.slice();
+    if (rule.prune(cands) < 0) continue;
+    const cell = rule.cells.find((c) => empty(c) && single(cands[c]));
+    if (cell !== undefined) return { rule: rule.kind, cell, value: digitOf(cands[cell]), area: rule.cells };
+  }
+  const settledAt = new Array(cells);
+  const deep = solver(n, groups, cages, less, rules).candidates(grid, settledAt);
   if (deep) {
-    // (of the cells settled, the one with fewest numbers left before, as likely the easiest to see)
+    // (of the cells settled, one settled soonest, as it takes the fewest steps to see, and of those the one with
+    // fewest numbers left before)
     const settled = [...deep.keys()].filter((c) => empty(c) && single(deep[c]));
     if (settled.length) {
-      const cell = settled.reduce((best, c) => (count(basic[c]) < count(basic[best]) ? c : best));
+      const easier = (c, best) => settledAt[c] < settledAt[best] || (settledAt[c] === settledAt[best] && count(basic[c]) < count(basic[best]));
+      const cell = settled.reduce((best, c) => (easier(c, best) ? c : best));
       return { rule: "steps", cell, value: digitOf(deep[cell]), area: [] };
     }
   }
