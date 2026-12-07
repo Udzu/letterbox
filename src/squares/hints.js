@@ -7,7 +7,7 @@
 //   or column where only one number fits the clues at its ends (Skyscrapers: cages of kind "clue");
 // - "signs": a cell where the signs next to it leave only one number (Futoshiki), or "dots", where the dots (and
 //   missing dots) between it and its neighbours do (Renzoku: cages of kind "dot");
-// - "capture": a cell where a ChesuDoku Capture piece's count leaves only one number (rules of kind "capture");
+// - "capture": a cell where a Chesudoku Capture piece's count leaves only one number (rules of kind "capture");
 // - "steps": a cell with only one number left once all those rules have been used over and over (the one
 //   settled soonest);
 // - "none": no step those rules find, so just a cell with as few numbers left as any, to fill in.

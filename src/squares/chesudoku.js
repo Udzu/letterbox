@@ -1,4 +1,4 @@
-// ChesuDoku: an n × n Latin square with chess pieces on some cells (each cell also holding a number), with two kinds
+// Chesudoku: an n × n Latin square with chess pieces on some cells (each cell also holding a number), with two kinds
 // of piece clue:
 // - Truce (a piece with no count): a bishop's diagonals hold no number twice, counting the bishop's own; a knight,
 //   king or pawn differs from every cell it attacks.
@@ -11,7 +11,7 @@
 
 import { rowsAndColumns, shuffle, solver } from "./latin.js";
 
-export const CHESUDOKU_SIZES = [6, 7, 8, 9];
+export const CHESUDOKU_SIZES = [4, 5, 6, 7, 8, 9];
 export const RULES = ["truce", "capture", "mixed"];
 export const TRUCE_KINDS = ["B", "N", "K", "P", "p"];
 export const CAPTURE_KINDS = ["R", "B", "Q", "N", "K", "P", "p"];

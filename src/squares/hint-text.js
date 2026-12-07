@@ -1,6 +1,6 @@
 // What a hint says once its number is filled in: the number, and why the rest is ruled out, from the hint's why
 // (see hints.js). puzzle is the puzzle as the board shows it (see variants.js), with its groupNames, labels and, for
-// some kinds, what the reasons refer to (ChesuDoku's pieces, Renzoku's dots). Gives null for hints with no why.
+// some kinds, what the reasons refer to (Chesudoku's pieces, Renzoku's dots). Gives null for hints with no why.
 
 import { PIECE_NAMES } from "./chesudoku.js";
 

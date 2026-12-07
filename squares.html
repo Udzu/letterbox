@@ -232,7 +232,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Squares</b></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="chesudoku">ChesuDoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Homemade</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="chesudoku">Chesudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab" role="tab" data-tab="custom">Homemade</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -1246,7 +1246,7 @@ colours:
   }
 
   // src/squares/chesudoku.js
-  var CHESUDOKU_SIZES = [6, 7, 8, 9];
+  var CHESUDOKU_SIZES = [4, 5, 6, 7, 8, 9];
   var RULES = ["truce", "capture", "mixed"];
   var TRUCE_KINDS = ["B", "N", "K", "P", "p"];
   var CAPTURE_KINDS = ["R", "B", "Q", "N", "K", "P", "p"];
@@ -1698,7 +1698,7 @@ colours:
     mixed: `The number by a piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS} Pieces without a number hold a number different from every cell they attack. An unnumbered bishop's diagonals also hold no number twice.`
   };
   var chesudoku = {
-    name: "ChesuDoku",
+    name: "Chesudoku",
     sizes: CHESUDOKU_SIZES,
     size: 7,
     options: [{
@@ -2607,7 +2607,7 @@ colours:
   }
 
   // src/squares/chesudoku.js
-  var CHESUDOKU_SIZES = [6, 7, 8, 9];
+  var CHESUDOKU_SIZES = [4, 5, 6, 7, 8, 9];
   var RULES = ["truce", "capture", "mixed"];
   var TRUCE_KINDS = ["B", "N", "K", "P", "p"];
   var CAPTURE_KINDS = ["R", "B", "Q", "N", "K", "P", "p"];
@@ -3060,7 +3060,7 @@ colours:
     mixed: `The number by a piece is how many smaller numbers it attacks. A rook, bishop or queen attacks along its lines up to the first number at least as big as its own. ${PAWNS} Pieces without a number hold a number different from every cell they attack. An unnumbered bishop's diagonals also hold no number twice.`
   };
   var chesudoku = {
-    name: "ChesuDoku",
+    name: "Chesudoku",
     sizes: CHESUDOKU_SIZES,
     size: 7,
     options: [{

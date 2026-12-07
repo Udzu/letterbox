@@ -53,7 +53,7 @@ test("a Capture piece's pruning never rules out the answer, and finds wrong coun
 test("generated puzzles have one solution, and pieces whose rules hold", () => {
   const random = seeded(5);
   for (const rules of ["truce", "capture", "mixed"]) {
-    for (const n of [6, 7]) {
+    for (const n of [4, 5, 6, 7]) {
       for (const difficulty of ["easy", "medium", "hard"]) {
         const { pieces, givens, solution } = generateChesudoku(n, difficulty, { rules, random, time: 300 });
         for (const piece of pieces) {
@@ -73,7 +73,7 @@ test("generated puzzles have one solution, and pieces whose rules hold", () => {
   }
 });
 
-test("the ChesuDoku tab shows its pieces, finds broken ones and gives hints that fit", () => {
+test("the Chesudoku tab shows its pieces, finds broken ones and gives hints that fit", () => {
   const v = VARIANTS.chesudoku;
   for (const rules of ["truce", "capture", "mixed"]) {
     const stored = v.generate({ n: 6, difficulty: "medium", rules });
