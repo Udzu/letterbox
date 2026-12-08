@@ -1,0 +1,723 @@
+<!doctype html>
+<!-- Generated from src/toggles/toggles.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Toggles</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1000px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "setup" "play" "pattern";
+    gap: 16px 40px;
+    align-items: start;
+  }
+  /* side by side on wide screens, and on phones held sideways */
+  @media (min-width: 800px), (min-width: 560px) and (orientation: landscape) {
+    main {
+      grid-template-columns: auto minmax(220px, 1fr);
+      grid-template-areas: "setup setup" "play pattern";
+    }
+    #play { width: max(240px, min(480px, 100svh - 120px)); }
+  }
+  #setup { grid-area: setup; }
+  #play { grid-area: play; }
+  #pattern-section { grid-area: pattern; }
+  .intro { margin: 0 0 12px; color: #666; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+  label { color: #444; }
+  select, button, input { font: inherit; font-size: 1rem; }
+  button { cursor: pointer; }
+  input[type="number"] { width: 3.4em; }
+  .note { margin: 0 0 10px; color: #666; font-size: 0.9rem; }
+  .note:empty { display: none; }
+  #next { margin: 6px 0 0; color: #1757c2; }
+  #new.changed { background: #1757c2; border-color: #1757c2; color: #fff; }
+  h2 { font-size: 1rem; margin: 0 0 8px; color: #333; }
+
+  /* the board */
+  .board {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    gap: 4px;
+    width: min(100%, calc((100svh - 80px) * var(--cols) / var(--rows)));
+    min-width: 200px;
+    padding: 6px;
+    box-sizing: border-box;
+    border-radius: 8px;
+    background: #222;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .light {
+    position: relative;
+    aspect-ratio: 1;
+    border: none;
+    border-radius: 12%;
+    padding: 0;
+    background: var(--colour);
+    touch-action: manipulation;
+    transition: background-color 0.12s;
+    font-size: calc(var(--size) * 0.4);
+    color: rgba(0, 0, 0, 0.55);
+    font-weight: 600;
+  }
+  .light.on { box-shadow: 0 0 calc(var(--size) * 0.25) var(--glow); }
+  .board.solved .light { cursor: default; }
+  /* the cells the pointer's press would change */
+  .light.affected::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px rgba(80, 170, 255, 0.95); }
+  .light.hint { outline: 3px solid #c58cff; outline-offset: 1px; }
+  .light .mark { position: absolute; right: 6%; bottom: 4%; font-size: calc(var(--size) * 0.28); line-height: 1; color: #b07cff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+  #status { margin: 10px 0 4px; color: #444; }
+  #message { min-height: 1.4em; margin: 4px 0 10px; }
+  #message.solved { color: #070; font-weight: 600; }
+  #actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+
+  /* the press pattern editor */
+  .pattern { display: grid; grid-template-columns: repeat(5, 2.4rem); grid-template-rows: repeat(5, 2.4rem); gap: 3px; margin-bottom: 10px; }
+  .pattern button { border: 1px solid #bbb; border-radius: 4px; background: #f4f4f4; padding: 0; touch-action: manipulation; font-weight: 600; color: #333; }
+  .pattern button.on { background: #ffd23f; border-color: #c9a000; }
+  .pattern button.centre { box-shadow: inset 0 0 0 2px #1757c2; }
+  .keys { margin: 14px 0 0; padding: 0; list-style: none; color: #666; font-size: 0.85rem; }
+  .keys li { margin: 3px 0; }
+  .keys kbd { font-family: inherit; font-size: 0.8rem; padding: 0 4px; border: 1px solid #ccc; border-radius: 3px; background: #f7f7f7; color: #333; }
+
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <b>Toggles</b></div></nav>
+<main>
+  <section id="setup">
+    <p class="intro">Turn every light off. Pressing a light changes it and the others in the press pattern. Every puzzle can be solved.</p>
+    <div class="row">
+      <label title="Rows and columns, up to 12">Size <input type="number" id="rows" min="2" max="12"> × <input type="number" id="cols" min="2" max="12"></label>
+      <label title="How many states each light has: a press moves it one state on, and the last state back to off">States <select id="states"></select></label>
+      <label title="Let the press pattern wrap round from one edge to the opposite edge"><input type="checkbox" id="wrap"> Wrap round</label>
+      <button type="button" id="new">New puzzle</button>
+    </div>
+    <p id="next" class="note" aria-live="polite"></p>
+  </section>
+  <section id="play">
+    <div id="board" class="board"></div>
+    <p id="status"></p>
+    <div id="message" aria-live="polite"></div>
+    <div id="actions">
+      <button type="button" id="hint" title="Pick out a light to press on a shortest way to solve the puzzle from here">Hint</button>
+      <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
+      <button type="button" id="restart" title="Go back to the start of the puzzle (you can undo this)">Restart</button>
+    </div>
+    <label title="Mark the lights to press for a shortest way to solve the puzzle from here, with how many times to press each when more than once"><input type="checkbox" id="show-solution"> Show solution</label>
+  </section>
+  <section id="pattern-section">
+    <h2>Press pattern</h2>
+    <div class="row">
+      <label>Shape <select id="preset"></select></label>
+    </div>
+    <div id="pattern" class="pattern" role="group" aria-label="The lights a press changes, round the pressed light in the middle"></div>
+    <p class="note">Click squares to change the pattern. The pressed light is the one in the middle, outlined in blue. With more than 2 states, click again to move a light more steps.</p>
+    <ul class="keys">
+      <li>Hover over a light to see what pressing it changes.</li>
+      <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes a press, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redoes it.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(() => {
+  // src/shared/steppers.js
+  var STYLE = `
+  .stepper { display: inline-flex; align-items: stretch; gap: 4px; vertical-align: middle; }
+  .stepper > button { display: none; }
+  @media (pointer: coarse) {
+    .stepper > button {
+      display: block; min-width: 1.8em; padding: 0 4px; font: inherit; font-size: 1.1em; line-height: 1;
+      border: 1px solid #bbb; border-radius: 4px; background: #f4f4f4; color: #222;
+      touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    .stepper > button:active { background: #ddd; }
+    /* the buttons make typing rarer, so the inputs only need room for about four digits */
+    input[type="number"] { width: 3.2em !important; }
+    .stepper:has(input:disabled) > button { color: #bbb; background: #f8f8f8; }
+  }
+`;
+  var DELAY = 400;
+  var REPEAT = 100;
+  function stepped(input, direction) {
+    const before = input.value;
+    try {
+      if (direction > 0) input.stepUp();
+      else input.stepDown();
+    } catch {
+      const value = (Number(input.value) || 0) + direction;
+      const min = input.min === "" ? -Infinity : Number(input.min);
+      const max = input.max === "" ? Infinity : Number(input.max);
+      input.value = String(Math.min(max, Math.max(min, value)));
+    }
+    const after = input.value;
+    input.value = before;
+    return after === before ? null : after;
+  }
+  function addStepper(input) {
+    const wrapper = document.createElement("span");
+    wrapper.className = "stepper";
+    input.replaceWith(wrapper);
+    const minus = button("\u2212", "Decrease", -1);
+    const plus = button("+", "Increase", 1);
+    wrapper.append(input, minus, plus);
+    if (!input.hasAttribute("inputmode") && input.min !== "" && Number(input.min) >= 0) {
+      input.inputMode = input.step === "any" ? "decimal" : "numeric";
+    }
+    function button(text, label, direction) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.setAttribute("aria-label", label);
+      b.tabIndex = -1;
+      let timer = null;
+      let changed = false;
+      const step = () => {
+        const value = stepped(input, direction);
+        if (value === null) return stop();
+        input.value = value;
+        changed = true;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      const stop = () => {
+        clearTimeout(timer);
+        clearInterval(timer);
+        timer = null;
+      };
+      const release = () => {
+        stop();
+        if (changed) input.dispatchEvent(new Event("change", { bubbles: true }));
+        changed = false;
+      };
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (input.disabled) return;
+        b.setPointerCapture(e.pointerId);
+        step();
+        timer = setTimeout(() => timer = setInterval(step, REPEAT), DELAY);
+      });
+      b.addEventListener("pointerup", release);
+      b.addEventListener("pointercancel", release);
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+      return b;
+    }
+  }
+  var style = document.createElement("style");
+  style.textContent = STYLE;
+  document.head.append(style);
+  for (const input of document.querySelectorAll('input[type="number"]:not([data-no-stepper])')) addStepper(input);
+})();
+</script>
+<script>
+(() => {
+  // src/toggles/toggles.js
+  var PRESETS = {
+    plus: { name: "Plus", offsets: [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]] },
+    ring: { name: "Plus, not itself", offsets: [[-1, 0], [1, 0], [0, -1], [0, 1]] },
+    x: { name: "X", offsets: [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]] },
+    square: { name: "Square", offsets: [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]] },
+    knight: { name: "Knight", offsets: [[0, 0], [-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]] }
+  };
+  var mod = (a, k) => (a % k + k) % k;
+  function egcd(a, b) {
+    if (b === 0) return [a, 1, 0];
+    const [g, s, t] = egcd(b, a % b);
+    return [g, t, s - Math.floor(a / b) * t];
+  }
+  var gcd = (a, b) => egcd(a, b)[0];
+  function effects({ rows, cols, offsets, wrap, states }) {
+    const out = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cells = [];
+        for (const [dr, dc, steps = 1] of offsets) {
+          let rr = r + dr;
+          let cc = c + dc;
+          if (wrap) {
+            rr = mod(rr, rows);
+            cc = mod(cc, cols);
+          } else if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+          for (let s = mod(steps, states); s > 0; s--) cells.push(rr * cols + cc);
+        }
+        out.push(cells);
+      }
+    }
+    return out;
+  }
+  function press(cells, effect, index, states, times = 1) {
+    const next = cells.slice();
+    for (const i of effect[index]) next[i] = mod(next[i] + times, states);
+    return next;
+  }
+  function applyPresses(cells, effect, presses, states) {
+    const next = cells.slice();
+    presses.forEach((x, j) => {
+      if (x) for (const i of effect[j]) next[i] = mod(next[i] + x, states);
+    });
+    return next;
+  }
+  function normaliser(a, k) {
+    const g = gcd(a, k);
+    for (let u = 1; u < k; u++) if (gcd(u, k) === 1 && a * u % k === g) return u;
+    throw new Error(`no unit for ${a} mod ${k}`);
+  }
+  function prepare(board) {
+    const { states: k } = board;
+    const effect = effects(board);
+    const n = effect.length;
+    const A = Array.from({ length: n }, () => new Int32Array(n));
+    effect.forEach((cells, j) => {
+      for (const i of cells) A[i][j] = (A[i][j] + 1) % k;
+    });
+    const P = Array.from({ length: n }, (_, i) => {
+      const row = new Int32Array(n);
+      row[i] = 1;
+      return row;
+    });
+    const Q = Array.from({ length: n }, (_, i) => {
+      const row = new Int32Array(n);
+      row[i] = 1;
+      return row;
+    });
+    const rowsCombine = (r1, r2, a, b, c, d2) => {
+      for (const M of [A, P]) {
+        const x = M[r1], y = M[r2];
+        for (let j = 0; j < n; j++) {
+          const u = x[j], v = y[j];
+          x[j] = mod(a * u + b * v, k);
+          y[j] = mod(c * u + d2 * v, k);
+        }
+      }
+    };
+    const colsCombine = (c1, c2, a, b, c, d2) => {
+      for (const M of [A, Q]) {
+        for (let i = 0; i < n; i++) {
+          const u = M[i][c1], v = M[i][c2];
+          M[i][c1] = mod(a * u + b * v, k);
+          M[i][c2] = mod(c * u + d2 * v, k);
+        }
+      }
+    };
+    const swapRows = (r1, r2) => {
+      for (const M of [A, P]) [M[r1], M[r2]] = [M[r2], M[r1]];
+    };
+    const swapCols = (c1, c2) => {
+      for (const M of [A, Q]) for (const row of M) [row[c1], row[c2]] = [row[c2], row[c1]];
+    };
+    let rank = 0;
+    for (let t = 0; t < n; t++) {
+      let found = null;
+      for (let i = t; i < n && !found; i++) for (let j = t; j < n; j++) if (A[i][j]) {
+        found = [i, j];
+        break;
+      }
+      if (!found) break;
+      swapRows(t, found[0]);
+      swapCols(t, found[1]);
+      let dirty = true;
+      while (dirty) {
+        dirty = false;
+        const u = normaliser(A[t][t], k);
+        if (u !== 1) for (const M of [A, P]) M[t] = M[t].map((v) => v * u % k);
+        for (let i = t + 1; i < n; i++) {
+          const g = A[t][t], b = A[i][t];
+          if (!b) continue;
+          if (b % g === 0) rowsCombine(i, t, 1, -(b / g), 0, 1);
+          else {
+            const [h, s, s2] = egcd(g, b);
+            rowsCombine(t, i, s, s2, -(b / h), g / h);
+            dirty = true;
+          }
+        }
+        for (let j = t + 1; j < n; j++) {
+          const g = A[t][t], b = A[t][j];
+          if (!b) continue;
+          if (b % g === 0) colsCombine(j, t, 1, -(b / g), 0, 1);
+          else {
+            const [h, s, s2] = egcd(g, b);
+            colsCombine(t, j, s, s2, -(b / h), g / h);
+            dirty = true;
+          }
+        }
+      }
+      rank++;
+    }
+    const d = Array.from({ length: n }, (_, i) => i < rank ? A[i][i] : 0);
+    const generators = [];
+    for (let i = 0; i < n; i++) {
+      const order = d[i] ? d[i] : k;
+      if (order === 1) continue;
+      const step2 = k / order;
+      const vector = new Int32Array(n);
+      for (let j = 0; j < n; j++) vector[j] = Q[j][i] * step2 % k;
+      if (vector.some(Boolean)) generators.push({ vector, order });
+    }
+    return { ...board, effect, n, P, Q, d, generators, free: generators.length };
+  }
+  var EXHAUSTIVE = 4e7;
+  function solve(system, cells, time = 150, random = Math.random) {
+    const { n, states: k, P, Q, d, generators } = system;
+    const y = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      let c = 0;
+      const row = P[i];
+      for (let j = 0; j < n; j++) if (row[j] && cells[j]) c -= row[j] * cells[j];
+      c = mod(c, k);
+      if (!d[i]) {
+        if (c) return null;
+        continue;
+      }
+      if (c % d[i]) return null;
+      y[i] = c / d[i];
+    }
+    const x = new Int32Array(n);
+    for (let j = 0; j < n; j++) {
+      let v = 0;
+      for (let i = 0; i < n; i++) if (y[i]) v += Q[j][i] * y[i];
+      x[j] = mod(v, k);
+    }
+    const cost = (v) => v.reduce((a, b) => a + b, 0);
+    let best = Int32Array.from(x);
+    let bestMoves = cost(x);
+    const count = generators.reduce((a, g) => a * g.order, 1);
+    if (count * n <= EXHAUSTIVE) {
+      const digits = generators.map(() => 0);
+      const direction = generators.map(() => 1);
+      let moves = bestMoves;
+      for (let s = 1; s < count; s++) {
+        let i = 0;
+        while (digits[i] + direction[i] < 0 || digits[i] + direction[i] >= generators[i].order) {
+          direction[i] = -direction[i];
+          i++;
+        }
+        digits[i] += direction[i];
+        const { vector } = generators[i];
+        const sign = direction[i] > 0 ? 1 : k - 1;
+        for (let j = 0; j < n; j++) {
+          if (!vector[j]) continue;
+          const v = (x[j] + sign * vector[j]) % k;
+          moves += v - x[j];
+          x[j] = v;
+        }
+        if (moves < bestMoves) {
+          bestMoves = moves;
+          best = Int32Array.from(x);
+        }
+      }
+      return { presses: Array.from(best), moves: bestMoves, exact: true };
+    }
+    const end = Date.now() + time;
+    const start = Int32Array.from(x);
+    for (let round = 0; round === 0 || Date.now() < end; round++) {
+      const z = Int32Array.from(start);
+      if (round) for (const { vector, order } of generators) {
+        const m = Math.floor(random() * order);
+        if (m) for (let j = 0; j < n; j++) z[j] = (z[j] + m * vector[j]) % k;
+      }
+      let moves = cost(z);
+      for (let improved = true; improved; ) {
+        improved = false;
+        for (const { vector, order } of generators) {
+          for (let m = 1; m < order; m++) {
+            let delta = 0;
+            for (let j = 0; j < n; j++) if (vector[j]) delta += (z[j] + m * vector[j]) % k - z[j];
+            if (delta < 0) {
+              for (let j = 0; j < n; j++) if (vector[j]) z[j] = (z[j] + m * vector[j]) % k;
+              moves += delta;
+              improved = true;
+            }
+          }
+        }
+      }
+      if (moves < bestMoves) {
+        bestMoves = moves;
+        best = z;
+      }
+    }
+    return { presses: Array.from(best), moves: bestMoves, exact: false };
+  }
+  function randomBoard(system, random = Math.random) {
+    const { n, states, effect } = system;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const presses = Array.from({ length: n }, () => Math.floor(random() * states));
+      const cells = applyPresses(new Array(n).fill(0), effect, presses, states);
+      if (cells.some(Boolean)) return cells;
+    }
+    return null;
+  }
+
+  // src/toggles/page.js
+  var $ = (id) => document.getElementById(id);
+  var OFF = "#3a3f4b";
+  var COLOURS = ["#ffd23f", "#ff8a3d", "#ff5277", "#b77bff", "#4fc3ff"];
+  var MAX_STATES = COLOURS.length + 1;
+  var SETTINGS = "toggles-settings";
+  var DEFAULTS = { rows: 5, cols: 5, states: 2, wrap: false, offsets: PRESETS.plus.offsets };
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS));
+      const s = { ...DEFAULTS, ...saved };
+      const int = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
+      s.rows = int(s.rows, 2, 12, 5);
+      s.cols = int(s.cols, 2, 12, 5);
+      s.states = int(s.states, 2, MAX_STATES, 2);
+      s.wrap = s.wrap === true;
+      const offsets = Array.isArray(s.offsets) ? s.offsets.filter((o) => Array.isArray(o) && (o.length === 2 || o.length === 3) && o.every((v) => Number.isInteger(v)) && Math.abs(o[0]) <= 2 && Math.abs(o[1]) <= 2 && (o[2] ?? 1) >= 1 && (o[2] ?? 1) < MAX_STATES) : [];
+      s.offsets = offsets.length ? offsets : DEFAULTS.offsets;
+      return s;
+    } catch {
+      return { ...DEFAULTS };
+    }
+  }
+  var settings = loadSettings();
+  var saveSettings = () => {
+    try {
+      localStorage.setItem(SETTINGS, JSON.stringify(settings));
+    } catch {
+    }
+  };
+  var key = ([dr, dc]) => `${dr},${dc}`;
+  var stepsOf = (offsets, k) => offsets.find((o) => key(o) === k)?.[2] ?? (offsets.some((o) => key(o) === k) ? 1 : 0);
+  var counted = (steps) => steps % settings.states;
+  var fullKey = ([dr, dc, steps = 1]) => `${dr},${dc},${steps}`;
+  var samePattern = (a, b) => a.length === b.length && a.every((o) => b.some((p) => fullKey(p) === fullKey(o)));
+  var presetOf = (offsets) => Object.keys(PRESETS).find((name) => samePattern(PRESETS[name].offsets, offsets)) ?? "custom";
+  var game;
+  function newGame() {
+    const system = prepare({ rows: settings.rows, cols: settings.cols, states: settings.states, wrap: settings.wrap, offsets: settings.offsets });
+    const start = randomBoard(system) ?? new Array(system.n).fill(0);
+    game = { settings: { ...settings }, system, start, cells: start, moves: 0, fewest: solve(system, start), history: [], future: [], hint: null };
+    showNext();
+    if (!start.some(Boolean)) $("next").textContent = "With these settings no press changes anything (the pattern cancels itself out), so there's no puzzle.";
+    buildBoard();
+    render();
+  }
+  var solved = () => game.cells.every((v) => v === 0);
+  function update(cells, moves) {
+    game.history.push({ cells: game.cells, moves: game.moves });
+    game.future = [];
+    game.cells = cells;
+    game.moves = moves;
+    game.hint = null;
+    render();
+  }
+  function pressLight(index) {
+    if (solved()) return;
+    update(press(game.cells, game.system.effect, index, game.system.states), game.moves + 1);
+  }
+  function step(from, to) {
+    if (!from.length) return;
+    to.push({ cells: game.cells, moves: game.moves });
+    ({ cells: game.cells, moves: game.moves } = from.pop());
+    game.hint = null;
+    render();
+  }
+  var lights = [];
+  function buildBoard() {
+    const { rows, cols } = game.system;
+    const board = $("board");
+    board.style.setProperty("--rows", rows);
+    board.style.setProperty("--cols", cols);
+    board.replaceChildren();
+    lights = game.cells.map((_, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "light";
+      b.addEventListener("click", () => pressLight(i));
+      b.addEventListener("pointerenter", (e) => {
+        if (e.pointerType === "mouse") showAffected(i);
+      });
+      b.addEventListener("pointerleave", () => showAffected(null));
+      board.append(b);
+      return b;
+    });
+    sizeLights();
+  }
+  function sizeLights() {
+    const light = lights[0];
+    if (light) $("board").style.setProperty("--size", `${light.getBoundingClientRect().width}px`);
+  }
+  new ResizeObserver(sizeLights).observe($("board"));
+  function showAffected(index) {
+    const affected = new Set(index === null || solved() ? [] : game.system.effect[index]);
+    lights.forEach((b, i) => b.classList.toggle("affected", affected.has(i)));
+  }
+  function render() {
+    const { states, rows, cols } = game.system;
+    const solution = $("show-solution").checked && !solved() ? solve(game.system, game.cells) : null;
+    game.cells.forEach((v, i) => {
+      const b = lights[i];
+      const colour = v ? COLOURS[v - 1] : OFF;
+      b.style.setProperty("--colour", colour);
+      b.style.setProperty("--glow", `${colour}99`);
+      b.classList.toggle("on", v > 0);
+      b.classList.toggle("hint", game.hint === i);
+      const times = solution?.presses[i] ?? 0;
+      b.replaceChildren(states > 2 && v ? String(v) : "");
+      if (times) {
+        const mark = document.createElement("span");
+        mark.className = "mark";
+        mark.textContent = times > 1 ? `\u25CF${times}` : "\u25CF";
+        b.append(mark);
+      }
+      const r = Math.floor(i / cols) + 1, c = i % cols + 1;
+      b.setAttribute("aria-label", `Row ${r}, column ${c}: ${v ? states > 2 ? `state ${v}` : "on" : "off"}${times ? `, press ${times > 1 ? `${times} times` : "once"}` : ""}`);
+    });
+    const done = solved();
+    $("board").classList.toggle("solved", done);
+    if (done) showAffected(null);
+    const { fewest } = game;
+    $("status").textContent = `Moves: ${game.moves}` + (!fewest ? "" : fewest.exact ? ` \xB7 Fewest possible: ${fewest.moves}` : ` \xB7 Fewest found: ${fewest.moves}`);
+    const message = $("message");
+    message.className = done ? "solved" : "";
+    if (done) {
+      const best = !fewest ? "." : fewest.exact ? game.moves <= fewest.moves ? ", the fewest possible!" : "." : game.moves < fewest.moves ? ", fewer than the page found!" : ".";
+      message.textContent = game.moves ? `Solved in ${game.moves} move${game.moves === 1 ? "" : "s"}${best}` : "";
+    } else if (game.hint !== null || solution) {
+      const left = solution ?? game.hintSolution;
+      const more = `${left.moves} more press${left.moves === 1 ? "" : "es"}${left.exact ? " at fewest" : " (maybe fewer)"}`;
+      message.textContent = game.hint !== null ? `Press the light outlined in purple (${more}).` : `${more[0].toUpperCase()}${more.slice(1)}.`;
+    } else {
+      message.textContent = "";
+    }
+    $("undo").disabled = !game.history.length;
+    $("redo").disabled = !game.future.length;
+    $("restart").disabled = game.cells === game.start;
+    $("hint").disabled = done;
+    $("board").setAttribute("aria-label", `${rows} by ${cols} board`);
+  }
+  for (let k = 2; k <= MAX_STATES; k++) $("states").append(new Option(k === 2 ? "2 (on, off)" : String(k), k));
+  for (const [name, { name: label }] of Object.entries(PRESETS)) $("preset").append(new Option(label, name));
+  $("preset").append(new Option("Custom", "custom"));
+  function showSettings() {
+    $("rows").value = settings.rows;
+    $("cols").value = settings.cols;
+    $("states").value = settings.states;
+    $("wrap").checked = settings.wrap;
+    $("preset").value = presetOf(settings.offsets);
+    [...$("pattern").children].forEach((b) => {
+      const steps = counted(stepsOf(settings.offsets, b.dataset.offset));
+      b.classList.toggle("on", steps > 0);
+      b.setAttribute("aria-pressed", steps > 0);
+      b.textContent = settings.states > 2 && steps ? steps : "";
+      b.style.background = steps ? COLOURS[steps - 1] : "";
+      b.title = settings.states > 2 ? `${steps ? `Moves a light ${steps} step${steps === 1 ? "" : "s"} on` : "Changes nothing"} (click for ${steps + 1 < settings.states ? steps + 1 : "none"})` : "";
+    });
+  }
+  function showNext() {
+    const was = game.settings;
+    const next = [];
+    if (settings.rows !== was.rows || settings.cols !== was.cols) next.push(`${settings.rows}\xD7${settings.cols}`);
+    if (settings.states !== was.states) next.push(`${settings.states} states`);
+    if (settings.wrap !== was.wrap) next.push(settings.wrap ? "wrapping round" : "not wrapping round");
+    if (!samePattern(settings.offsets, was.offsets)) {
+      const preset = presetOf(settings.offsets);
+      next.push(preset === "custom" ? "your own press pattern" : `the ${PRESETS[preset].name} pattern`);
+    }
+    $("new").classList.toggle("changed", next.length > 0);
+    $("next").textContent = next.length ? `Next puzzle: ${next.join(", ")}. Click New puzzle to start it.` : "";
+  }
+  function settingsChanged() {
+    saveSettings();
+    showSettings();
+    if (!game.history.length) newGame();
+    else showNext();
+  }
+  for (const id of ["rows", "cols"]) {
+    $(id).addEventListener("change", () => {
+      const v = Math.round(Number($(id).value));
+      if (!Number.isFinite(v)) return showSettings();
+      settings[id] = Math.min(12, Math.max(2, v));
+      settingsChanged();
+    });
+  }
+  $("states").addEventListener("change", () => {
+    settings.states = Number($("states").value);
+    settingsChanged();
+  });
+  $("wrap").addEventListener("change", () => {
+    settings.wrap = $("wrap").checked;
+    settingsChanged();
+  });
+  $("preset").addEventListener("change", () => {
+    const preset = PRESETS[$("preset").value];
+    if (!preset) return showSettings();
+    settings.offsets = preset.offsets;
+    settingsChanged();
+  });
+  for (let dr = -2; dr <= 2; dr++) {
+    for (let dc = -2; dc <= 2; dc++) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.offset = key([dr, dc]);
+      if (!dr && !dc) b.classList.add("centre");
+      b.setAttribute("aria-label", !dr && !dc ? "The pressed light" : `${Math.abs(dr) ? `${Math.abs(dr)} ${dr < 0 ? "up" : "down"}` : ""} ${Math.abs(dc) ? `${Math.abs(dc)} ${dc < 0 ? "left" : "right"}` : ""}`.trim());
+      b.addEventListener("click", () => {
+        const k = key([dr, dc]);
+        const steps = (counted(stepsOf(settings.offsets, k)) + 1) % settings.states;
+        const others = settings.offsets.filter((o) => key(o) !== k);
+        if (!steps && !others.some((o) => counted(o[2] ?? 1))) {
+          $("next").textContent = "A press has to change at least one light.";
+          return;
+        }
+        settings.offsets = steps ? [...others, steps === 1 ? [dr, dc] : [dr, dc, steps]] : others;
+        settingsChanged();
+      });
+      $("pattern").append(b);
+    }
+  }
+  $("new").addEventListener("click", newGame);
+  $("undo").addEventListener("click", () => step(game.history, game.future));
+  $("redo").addEventListener("click", () => step(game.future, game.history));
+  $("restart").addEventListener("click", () => update(game.start, 0));
+  $("show-solution").addEventListener("change", render);
+  $("hint").addEventListener("click", () => {
+    const solution = solve(game.system, game.cells);
+    if (!solution) return;
+    const order = solution.presses.map((x, i) => x ? i : -1).filter((i) => i >= 0);
+    game.hint = order.find((i) => i > (game.hint ?? -1)) ?? order[0];
+    game.hintSolution = solution;
+    render();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.matches("input, select, textarea")) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) step(game.history, game.future);
+    else if (k === "y" || k === "z" && e.shiftKey) step(game.future, game.history);
+    else return;
+    e.preventDefault();
+  });
+  showSettings();
+  newGame();
+})();
+</script>
+<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
+</body>
+</html>
