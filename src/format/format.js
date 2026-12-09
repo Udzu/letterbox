@@ -1,7 +1,7 @@
 // The Format page's conversions: text in a Unicode style (superscript, small capitals and so on).
 
 import { FORMS as STYLE_FORMS, NUMBERS } from "./forms.js";
-import { TRANSFORM_FORMS } from "./transforms.js";
+import { TRANSFORM_ACCENTS, TRANSFORM_FORMS } from "./transforms.js";
 import { braille, morse } from "./codes.js";
 
 // Plain: each form in the styles (not the transformations) back to its character, and the numbers back to
@@ -216,12 +216,25 @@ export function transform(text, key) {
   const forms = FORMS[key];
   const { needs } = STYLE[key];
   const lines = text.split("\n").map((line) => [...graphemes.segment(line)].map(({ segment }) => {
-    const form = forms[segment];
+    const form = forms[segment] ?? accented(segment, key);
     return [form ?? segment, form !== undefined || !needs.test(segment)];
   }));
   if (untransformed(key) === "upsideDown") return lines.reverse().map((cells) => markRightToLeft(cells.reverse()));
   if (untransformed(key) === "mirrored") return lines.map((cells) => markRightToLeft(cells.reverse()));
   return lines;
+}
+
+// An accented letter with no form of its own, upside down or mirrored: its letter's form with each accent's
+// form (é → ǝ̗), composed where there's a character for that (ò → ó mirrored); none if either has no form.
+// An accented i or j loses its dot first (ï → ı̤ upside down, not ᴉ̤), and turns back from its dotless form.
+const DOTLESS = { upsideDown: { i: "ı", j: "ſ", ı: "i", ſ: "j" }, mirrored: { j: "ɩ", ɩ: "j" } };
+function accented(segment, key) {
+  const accents = TRANSFORM_ACCENTS[key];
+  if (!accents) return undefined;
+  const [letter, ...marks] = segment.normalize("NFD");
+  const form = DOTLESS[untransformed(key)][letter] ?? FORMS[key][letter];
+  if (marks.length === 0 || form === undefined || !marks.every((mark) => accents[mark])) return undefined;
+  return (form + marks.map((mark) => accents[mark]).join("")).normalize("NFC");
 }
 
 // A left-to-right mark after each right-to-left character (ߖ ר ح, which some forms are) that would

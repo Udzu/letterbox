@@ -8,10 +8,12 @@ const MATHS_KEY = "format-maths";
 const ENCLOSED_KEY = "format-enclosed";
 const TRANSFORM_KEY = "format-transform";
 const BRAILLE_KEY = "format-braille";
+const HIGHLIGHT_KEY = "format-highlight";
 const box = document.getElementById("text");
 const stylesBox = document.getElementById("styles");
 const output = document.getElementById("output");
 const info = document.getElementById("info");
+const highlightBox = document.getElementById("highlight");
 
 // A row of the styles: its name, then a radio button for each style (and any extra controls).
 function row(group, styles, ...extras) {
@@ -166,7 +168,7 @@ function show() {
   const lacking = gaps(key);
   const lacks = [...box.value].some((ch) => lacking.includes(ch))
     ? ` ${noun[0].toUpperCase()}${noun.slice(1)} has no ${describeGaps(lacking)}.` : "";
-  info.textContent = missing === 0 ? "" : `${plural(missing, unit)} with no ${noun} form (highlighted).${lacks}`;
+  info.textContent = missing === 0 ? "" : `${plural(missing, unit)} with no ${noun} form${highlightBox.checked ? " (highlighted)" : ""}.${lacks}`;
 }
 
 let saveTimer = null;
@@ -190,6 +192,16 @@ stylesBox.addEventListener("change", () => {
     localStorage.setItem(ENCLOSED_KEY, JSON.stringify({ negative: negativeBox.checked, wholeNumbers: wholeBox.checked }));
     localStorage.setItem(TRANSFORM_KEY, JSON.stringify({ supported: supportedBox.checked }));
     localStorage.setItem(BRAILLE_KEY, JSON.stringify({ contracted: contractedBox.checked }));
+  } catch {}
+});
+
+// Highlighting the characters with no form can be turned off.
+const updateHighlight = () => (output.dataset.highlight = highlightBox.checked ? "on" : "off");
+highlightBox.addEventListener("change", () => {
+  updateHighlight();
+  show();
+  try {
+    localStorage.setItem(HIGHLIGHT_KEY, String(highlightBox.checked));
   } catch {}
 });
 
@@ -252,7 +264,9 @@ try {
   wholeBox.checked = wholeNumbers !== false;
   supportedBox.checked = JSON.parse(localStorage.getItem(TRANSFORM_KEY) ?? "{}").supported === true;
   contractedBox.checked = JSON.parse(localStorage.getItem(BRAILLE_KEY) ?? "{}").contracted === true;
+  highlightBox.checked = localStorage.getItem(HIGHLIGHT_KEY) !== "false";
 } catch {}
+updateHighlight();
 (stylesBox.querySelector(`input[type=radio][value="${CSS.escape(saved ?? "")}"]`) ?? stylesBox.querySelector("input")).checked = true;
 updateVariants();
 show();

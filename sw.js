@@ -9,7 +9,7 @@ const FILES = {
   "countries.html": "c890a4d108c5",
   "dates.html": "fe7252370734",
   "dice.html": "232d41f8f2df",
-  "format.html": "97c849936c1d",
+  "format.html": "80129f6691d6",
   "index.html": "e058ff52ed41",
   "ladders.html": "72a11c06f52d",
   "letters.html": "6acbb4753272",
