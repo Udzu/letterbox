@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cageOutlines, generateKiller, killerCages, sumTuples } from "../src/squares/killer.js";
+import { cageOutlines, generateKiller, killerCages, makeCages, sumTuples } from "../src/squares/killer.js";
 import { solver, sudokuGroups } from "../src/squares/latin.js";
 import { VARIANTS, diagonals } from "../src/squares/variants.js";
 import { findHint } from "../src/squares/hints.js";
@@ -29,6 +29,27 @@ test("killer puzzles have one solution, and cages that cover the grid with their
       const s = solver(n, [...groups, ...cages.map((c) => c.cells)], killerCages(n, cages));
       assert.equal(s.solve(givens).count, 1, `${n} ${difficulty}`);
       if (difficulty !== "hard") assert.ok(s.singlesSolve(givens), `${n} ${difficulty}`);
+    }
+  }
+});
+
+// (cages of one cell join a neighbouring cage, including one that another cage of one cell has joined)
+test("cages cover the grid once, each in one piece", () => {
+  const random = seeded(5);
+  const groups = sudokuGroups(9);
+  const connected = (cells) => {
+    const seen = new Set([cells[0]]);
+    for (const c of seen) {
+      for (const b of [c - 9, c + 9, c % 9 ? c - 1 : -1, c % 9 < 8 ? c + 1 : -1]) if (cells.includes(b)) seen.add(b);
+    }
+    return seen.size === cells.length;
+  };
+  for (const difficulty of ["easy", "medium", "hard"]) {
+    for (let i = 0; i < 300; i++) {
+      const { solution } = solver(9, groups).solve(new Array(81).fill(0), { limit: 1, random });
+      const cages = makeCages(9, solution, difficulty, random);
+      assert.deepEqual(cages.flatMap((c) => c.cells).sort((a, b) => a - b), [...Array(81).keys()], difficulty);
+      for (const { cells } of cages) assert.ok(connected(cells), `${difficulty} ${cells}`);
     }
   }
 });

@@ -1078,7 +1078,7 @@ colours:
       cages.push(cells);
     }
     for (const cage of cages.filter((c) => c.length === 1)) {
-      if (difficulty === "easy" && random() < 0.5) continue;
+      if (cage.length !== 1 || difficulty === "easy" && random() < 0.5) continue;
       const [cell] = cage;
       const next = near(cell).find((b) => {
         const c = cages[owner[b]];
@@ -2439,7 +2439,7 @@ colours:
       cages.push(cells);
     }
     for (const cage of cages.filter((c) => c.length === 1)) {
-      if (difficulty === "easy" && random() < 0.5) continue;
+      if (cage.length !== 1 || difficulty === "easy" && random() < 0.5) continue;
       const [cell] = cage;
       const next = near(cell).find((b) => {
         const c = cages[owner[b]];

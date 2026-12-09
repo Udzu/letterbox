@@ -38,7 +38,7 @@ const CAGE_SIZES = {
 };
 
 // Split the grid at random into cages of neighbouring cells (sharing a side), with no number repeated in a cage.
-function makeCages(n, solution, difficulty, random) {
+export function makeCages(n, solution, difficulty, random) {
   const owner = new Array(n * n).fill(-1);
   const cages = [];
   const near = (c) => [c - n, c + n, c % n ? c - 1 : -1, c % n < n - 1 ? c + 1 : -1].filter((b) => b >= 0 && b < n * n);
@@ -63,9 +63,9 @@ function makeCages(n, solution, difficulty, random) {
     cages.push(cells);
   }
   // (a cage of one cell joins a neighbouring cage that doesn't have its number, if there is one: it would show as a
-  // given number; easy puzzles keep about half of them)
+  // given number; easy puzzles keep about half of them; one that another has joined since stays as it is)
   for (const cage of cages.filter((c) => c.length === 1)) {
-    if (difficulty === "easy" && random() < 0.5) continue;
+    if (cage.length !== 1 || (difficulty === "easy" && random() < 0.5)) continue;
     const [cell] = cage;
     const next = near(cell).find((b) => {
       const c = cages[owner[b]];
