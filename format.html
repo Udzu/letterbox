@@ -48,6 +48,7 @@
     background: #fafafa;
   }
   #output .missing { background: #fcd6d6; color: #900; }
+  #output[data-highlight="off"] .missing { background: none; color: inherit; }
   /* transformed text, unwrapped (wrapping would put the pieces of a line in the wrong order): upside down
      and mirrored, right-aligned; rotated, a column for each line, a character to a row, with each line
      starting at the bottom left (rotated left) or the top right (rotated right) */
@@ -82,6 +83,7 @@
   #styles label:has(input:disabled) { color: #aaa; }
   #below { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: 8px; }
   #info { color: #444; }
+  #actions { display: flex; gap: 16px; align-items: center; margin-left: auto; }
   .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
   nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #eef4fb; box-shadow: 0 0 0 100vmax #eef4fb, 0 1px 0 100vmax #cddcee; clip-path: inset(0 -100vmax -1px); }
   nav a, nav b { white-space: nowrap; }
@@ -98,7 +100,10 @@
   <div id="output" role="textbox" aria-readonly="true" aria-label="Formatted text"></div>
   <div id="below">
     <div id="info"></div>
-    <button id="copy" title="Copy the formatted text">Copy</button>
+    <div id="actions">
+      <label title="Highlight the characters with no form in the style"><input type="checkbox" id="highlight" checked> Highlight missing</label>
+      <button id="copy" title="Copy the formatted text">Copy</button>
+    </div>
   </div>
   <p class="note">Characters with no form in the style stay as they are, highlighted if they should have one. In the enclosed styles and contracted Braille, click a number or contraction to split it, or a digit or letter to join it. Some fonts lack the newer forms, which may show as boxes. Screen readers may read the styled letters one by one by their names, or skip them, so avoid them where accessibility matters.</p>
 </main>
@@ -140,15 +145,15 @@
 
   // src/format/transforms.js
   var BASE = {
-    upsideDown: { "A": "\u2C6F", "B": "\uA4ED", "C": "\u0186", "D": "\uA4F7", "E": "\u018E", "F": "\u2132", "G": "\u2141", "H": "H", "I": "I", "J": "\uA4E9", "K": "\uA4D8", "L": "\uA4F6", "M": "\uA7FD", "N": "N", "O": "O", "P": "\u0500", "Q": "\uA779", "R": "\uA4E4", "S": "S", "T": "\uA4D5", "U": "\uA4F5", "V": "\u0245", "W": "\u{10935}", "X": "X", "Y": "\u2144", "Z": "Z", "a": "\u0250", "b": "q", "c": "\u0254", "d": "p", "e": "\u01DD", "f": "\u025F", "g": "\u1D77", "h": "\u0265", "i": "\u1D09", "j": "\u017F\u0323", "k": "\u029E", "l": "\uA781", "m": "\u026F", "n": "u", "o": "o", "p": "d", "q": "b", "r": "\u0279", "s": "s", "t": "\u0287", "u": "n", "v": "\u028C", "w": "\u028D", "x": "x", "y": "\u028E", "z": "z", "\xE6": "\u1D02", "\u0153": "\u1D14", "0": "0", "1": "\u21C2", "2": "\u218A", "3": "\u218B", "4": "\u07C8", "5": "5", "6": "9", "7": "\u{1D613}", "8": "8", "9": "6", ".": "\u02D9", ",": "\u2018", "!": "\xA1", "?": "\xBF", "'": ",", '"': "\u201E", "&": "\u214B", "_": "\u203E", ";": "\u2E35", "\u2020": "\u2E38", "\xB0": "\u2080", "^": "\u02EF" },
-    mirrored: { "A": "A", "B": "\uA4ED", "C": "\u0186", "D": "\uA4F7", "E": "\u018E", "F": "\u15B7", "G": "\u1610", "H": "H", "I": "I", "J": "\u1490", "K": "\uA4D8", "L": "\u2143", "M": "M", "N": "\u0418", "O": "O", "P": "\uA7FC", "Q": "\u2315", "R": "\u042F", "S": "\u01A7", "T": "T", "U": "U", "V": "V", "W": "W", "X": "X", "Y": "Y", "Z": "S", "a": "\u0252", "b": "d", "c": "\u2184", "d": "b", "e": "\u0258", "f": "\u0287", "g": "\u03F1", "h": "\u15B9", "i": "i", "j": "\u0269\u0307", "k": "\u029E", "l": "l", "m": "m", "n": "n", "o": "o", "p": "q", "q": "p", "r": "\u05E8", "s": "\u01A8", "t": "\u025F", "u": "u", "v": "v", "w": "w", "x": "x", "y": "\u10F8", "z": "s", "0": "0", "1": "\u2A21", "2": "\u03DA\u0332", "3": "\u0190", "4": "\u{16E83}", "5": "\u091F", "6": "\u2202", "7": "\u07D6", "8": "8", "9": "\u12E8", ",": "\u2E41", ";": "\u204F", "~": "\u223D", "?": "\u2E2E", "%": "\u2092\\\u1D52" },
+    upsideDown: { "A": "\u2C6F", "B": "\uA4ED", "C": "\u0186", "D": "\uA4F7", "E": "\u018E", "F": "\u2132", "G": "\u2141", "H": "H", "I": "I", "J": "\uA4E9", "K": "\uA4D8", "L": "\uA4F6", "M": "\uA7FD", "N": "N", "O": "O", "P": "\u0500", "Q": "\uA779", "R": "\uA4E4", "S": "S", "T": "\uA4D5", "U": "\uA4F5", "V": "\u0245", "W": "\u{10935}", "X": "X", "Y": "\u2144", "Z": "Z", "a": "\u0250", "b": "q", "c": "\u0254", "d": "p", "e": "\u01DD", "f": "\u025F", "g": "\u1D77", "h": "\u0265", "i": "\u1D09", "j": "\u017F\u0323", "k": "\u029E", "l": "\uA781", "m": "\u026F", "n": "u", "o": "o", "p": "d", "q": "b", "r": "\u0279", "s": "s", "t": "\u0287", "u": "n", "v": "\u028C", "w": "\u028D", "x": "x", "y": "\u028E", "z": "z", "\xE6": "\u1D02", "\u0153": "\u1D14", "0": "0", "1": "\u21C2", "2": "\u218A", "3": "\u218B", "4": "\u07C8", "5": "5", "6": "9", "7": "\u{1D613}", "8": "8", "9": "6", ".": "\u02D9", ",": "\u2018", "!": "\xA1", "?": "\xBF", "'": ",", '"': "\u201E", "&": "\u214B", "_": "\u203E", ";": "\u2E35", "\u2020": "\u2E38", "\xB0": "\u2080", "^": "\u02EF", "@": "\uAA5C", "\xAC": "\u2319", "\xA3": "\u30F2", "\u201E": "\u201C", "\u2E42": "\u201D", "\u2213": "\xB1", "\xB5": "\u15B9" },
+    mirrored: { "A": "A", "B": "\uA4ED", "C": "\u0186", "D": "\uA4F7", "E": "\u018E", "F": "\u15B7", "G": "\u1610", "H": "H", "I": "I", "J": "\u1490", "K": "\uA4D8", "L": "\u2143", "M": "M", "N": "\u0418", "O": "O", "P": "\uA7FC", "Q": "\u2315", "R": "\u042F", "S": "\u01A7", "T": "T", "U": "U", "V": "V", "W": "W", "X": "X", "Y": "Y", "Z": "S", "a": "\u0252", "b": "d", "c": "\u2184", "d": "b", "e": "\u0258", "f": "\u0287", "g": "\u03F1", "h": "\u15B9", "i": "i", "j": "\u0269\u0307", "k": "\u029E", "l": "l", "m": "m", "n": "n", "o": "o", "p": "q", "q": "p", "r": "\u05E8", "s": "\u01A8", "t": "\u025F", "u": "u", "v": "v", "w": "w", "x": "x", "y": "\u10F8", "z": "s", "0": "0", "1": "\u2A21", "2": "\u03DA\u0332", "3": "\u0190", "4": "\u{16E83}", "5": "\u091F", "6": "\u2202", "7": "\u07D6", "8": "8", "9": "\u12E8", ",": "\u2E41", ";": "\u204F", "~": "\u223D", "?": "\u2E2E", "%": "\u2092\\\u1D52", "@": "\uAA5C", "\xAC": "\u2310", "\u201D": "\u201C", "\u2E42": "\u201E" },
     rotatedLeft: { "A": "\u15C9", "B": "\u07D8", "C": "\u{1D231}", "D": "\u15DD", "E": "\u29E2", "F": "\u{1D22F}", "G": "\u160E", "H": "\u30A7", "I": "\uA7F7", "J": "\u14D3", "K": "\u{1D20E}", "L": "\u14A7", "M": "\u14EC", "N": "Z", "O": "\u2B2D", "P": "\u{1D21F}", "Q": "\u213A", "R": "\u221D", "S": "\u0D17", "T": "\u22A2", "U": "\u2283", "V": "\u{1D237}", "W": "\u1552", "X": "\u22CA", "Y": "\u{1D220}", "Z": "N", "a": "\u03C3", "b": "\u14C4", "c": "\u07CE", "d": "\u14C0", "e": "\u03C9", "f": "\u2319\u2319", "g": "\u10D7", "h": "\u{1D226}", "i": "\xB7\u2013", "j": "\xB7\xAC", "k": "\xA0\u035F\u2335\u035F", "l": "\u14D7", "m": "\u03B5", "n": "c", "o": "\u1D11", "p": "\u060E", "q": "\u14C2", "r": "\u0B9F", "s": "\u1525", "t": "\u27DD", "u": "\u1D1D", "v": ">", "w": "\u1D1F", "x": "\xD7", "y": "\u22CB", "z": "\u0274", "\xF8": "\u1D13", "\xFC": "\u1D1E", "0": "\u2B2D", "1": "\u295E", "2": "\u0D35", "3": "\u0D28", "4": "\u21C3\u0336", "5": "\u0964\u1544", "6": "\u14C4", "7": "\u2310", "8": "\u221E", "9": "\u14C2", "-": "\u0964", "=": "\u0965", "~": "\u2240", ":": "\u2025", '"': "\uA78A", "'": "\u02D7", "]": "\uFE47", "[": "\uFE48", ")": "\uFE35", "(": "\uFE36", "}": "\uFE37", "{": "\uFE38", "^": "\u2039", "<": "\u2228", ">": "\u2227", "!": "\u2013 \xB7", "\u2013": "\u0964", ",": "\uFE11", ".": " .", "|": "\u2014", "?": "\u1546." },
-    rotatedRight: { "A": "\u15C6", "B": "\u03D6", "C": "\u0CE7", "D": "\u15DC", "E": "\u{102BF}", "F": "\u2556", "G": "\u160F", "H": "\u30A7", "I": "\uA7F7", "J": "\u14DA", "K": "\u26BB", "L": "\u2310", "M": "\u1552", "N": "Z", "O": "\u2B2D", "P": "\u14C0", "Q": "\u042E", "R": "\u30D5\u15DC", "S": "\u0D17", "T": "\u22A3", "U": "\u2282", "V": "\u{1D236}", "W": "\u14EC", "X": "\u22C9", "Y": "\u{1D204}", "Z": "N", "a": "o\u0317", "b": "\u14C2", "c": "\u1D12", "d": "\u14C7", "e": "\u0D28", "f": "\xAC\xAC", "g": "\u06A1", "h": "\u1353", "i": "\u2013\xB7", "j": "\u2319\xB7", "k": "\u2324", "l": "\u14D5", "m": "\u1D1F", "n": "\u1D1D", "o": "\u1D11", "p": "\u14C0", "q": "\u14C4", "r": "\uFB27", "s": "\u1525", "t": "\u27DE", "u": "c", "v": "<", "w": "\u025B", "x": "\xD7", "y": "\uFECB\u0640", "z": "\u0274", "0": "\u2B2D", "1": "\u295B", "2": "\u161A", "3": "\u03C9", "4": "\u{1D226}", "5": "\u10B0", "6": "\u10D7", "7": "\u2A3C", "8": "\u221E", "9": "\u0BAE", "-": "\u0964", "=": "\u0965", "~": "\u2240", ":": "\u2025", '"': "\uA78A", "'": "\u02D7", "[": "\uFE47", "]": "\uFE48", "(": "\uFE35", ")": "\uFE36", "{": "\uFE37", "}": "\uFE38", "^": "\u203A", ">": "\u2228", "<": "\u2227", "!": "\xB7 \u2013", "\u2013": "\u0964", ".": ". ", "|": "\u2014", "?": "\xB7\u1543" }
+    rotatedRight: { "A": "\u15C6", "B": "\u03D6", "C": "\u0CE7", "D": "\u15DC", "E": "\u{102BF}", "F": "\u2556", "G": "\u160F", "H": "\u30A7", "I": "\uA7F7", "J": "\u14DA", "K": "\u26BB", "L": "\u2310", "M": "\u1552", "N": "Z", "O": "\u2B2D", "P": "\u14C0", "Q": "\u042E", "R": "\u30D5\u15DC", "S": "\u0D17", "T": "\u22A3", "U": "\u2282", "V": "\u{1D236}", "W": "\u14EC", "X": "\u22C9", "Y": "\u{1D204}", "Z": "N", "a": "o\u0317", "b": "\u14C2", "c": "\u1D12", "d": "\u14C7", "e": "\u0D28", "f": "\xAC\xAC", "g": "\u06A1", "h": "\u1353", "i": "\u2013\xB7", "j": "\u2319\xB7", "k": "\u2324", "l": "\u14D5", "m": "\u1D1F", "n": "\u1D1D", "o": "\u1D11", "p": "\u14C0", "q": "\u14C4", "r": "\uFB27", "s": "\u1525", "t": "\u27DE", "u": "c", "v": "<", "w": "\u025B", "x": "\xD7", "y": "\uFECB\u0640", "z": "\u0274", "0": "\u2B2D", "1": "\u295B", "2": "\u161A", "3": "\u03C9", "4": "\u{1D226}", "5": "\u10B0", "6": "\u10D7", "7": "\u2A3C", "8": "\u221E", "9": "\u0BAE", "-": "\u0964", "=": "\u0965", "~": "\u2240", ":": "\u2025", '"': "\uA78A", "'": "\u02D7", "[": "\uFE47", "]": "\uFE48", "(": "\uFE35", ")": "\uFE36", "{": "\uFE37", "}": "\uFE38", "^": "\u203A", ">": "\u2228", "<": "\u2227", "!": "\xB7 \u2013", "\u2013": "\u0964", ".": ". ", "|": "\u2014", "?": "\xB7\u1543", "@": "\uAA5C" }
   };
   var SAME = {
-    upsideDown: " +-\u2013\u2014=\xD7\xF7#%~|/\\*:$\xB7\u2022\u2021",
-    mirrored: ` +-\u2013\u2014=\xD7\xF7*#^_|:.!'"\xB7\u2022\u2020\u2021\u2026\xB0`,
-    rotatedLeft: " +\xD7*#\xB7\u2022",
+    upsideDown: " +-\u2013\u2014=\xD7\xF7#%~|/\\*:$\xB7\u2022\u2021\xF8\xD8\xDE\xFE\xA7\u0131",
+    mirrored: ` +-\u2013\u2014=\xD7\xF7*#^_|:.!'"\xB7\u2022\u2020\u2021\u2026\xB0\xA5\xB1\u2213`,
+    rotatedLeft: " +\xD7*#\xB7\u2022@",
     rotatedRight: " +\xD7*#\xB7\u2022"
   };
   var BRACKETS = "()[]{}<>\xAB\xBB\u2039\u203A\u27E8\u27E9\u2045\u2046";
@@ -186,6 +191,17 @@
     return all;
   }
   var supported = build(Object.fromEntries(Object.entries(BASE).map(([key, forms]) => [key, { ...forms, ...SUPPORTED[key] }])));
+  var ACCENT_PAIRS = {
+    upsideDown: "\u0301\u0317\u0300\u0316\u0302\u032C\u0304\u0331\u0308\u0324\u0303\u0330\u030C\u032D\u030A\u0325\u0307\u0323\u0306\u032F\u0327\u1DE4\u0326\u0312",
+    mirrored: "\u0301\u0300\u0317\u0316"
+  };
+  var ACCENT_SAME = { upsideDown: "", mirrored: "\u0302\u0304\u0308\u030C\u030A\u0307\u0306\u032C\u0331\u0324\u032D\u0325\u0323\u032F" };
+  var ACCENTS = Object.fromEntries(Object.entries(ACCENT_PAIRS).map(([key, pairs]) => {
+    const forms = Object.fromEntries([...ACCENT_SAME[key]].map((mark) => [mark, mark]));
+    for (let i = 0; i < pairs.length; i += 2) [forms[pairs[i]], forms[pairs[i + 1]]] = [pairs[i + 1], pairs[i]];
+    return [key, forms];
+  }));
+  var TRANSFORM_ACCENTS = { ...ACCENTS, ...Object.fromEntries(Object.entries(ACCENTS).map(([key, forms]) => [`${key}Supported`, forms])) };
   var TRANSFORM_FORMS = {
     ...build(BASE),
     ...Object.fromEntries(Object.entries(supported).map(([key, forms]) => [`${key}Supported`, forms]))
@@ -885,12 +901,21 @@
     const forms = FORMS2[key];
     const { needs } = STYLE[key];
     const lines = text.split("\n").map((line) => [...graphemes2.segment(line)].map(({ segment }) => {
-      const form = forms[segment];
+      const form = forms[segment] ?? accented(segment, key);
       return [form ?? segment, form !== void 0 || !needs.test(segment)];
     }));
     if (untransformed(key) === "upsideDown") return lines.reverse().map((cells2) => markRightToLeft(cells2.reverse()));
     if (untransformed(key) === "mirrored") return lines.map((cells2) => markRightToLeft(cells2.reverse()));
     return lines;
+  }
+  var DOTLESS = { upsideDown: { i: "\u0131", j: "\u017F", \u0131: "i", \u017F: "j" }, mirrored: { j: "\u0269", \u0269: "j" } };
+  function accented(segment, key) {
+    const accents = TRANSFORM_ACCENTS[key];
+    if (!accents) return void 0;
+    const [letter, ...marks] = segment.normalize("NFD");
+    const form = DOTLESS[untransformed(key)][letter] ?? FORMS2[key][letter];
+    if (marks.length === 0 || form === void 0 || !marks.every((mark) => accents[mark])) return void 0;
+    return (form + marks.map((mark) => accents[mark]).join("")).normalize("NFC");
   }
   var RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
   var directional = (ch) => /[\p{L}\p{N}]/u.test(ch) || RIGHT_TO_LEFT.test(ch);
@@ -915,10 +940,12 @@
   var ENCLOSED_KEY = "format-enclosed";
   var TRANSFORM_KEY = "format-transform";
   var BRAILLE_KEY = "format-braille";
+  var HIGHLIGHT_KEY = "format-highlight";
   var box = document.getElementById("text");
   var stylesBox = document.getElementById("styles");
   var output = document.getElementById("output");
   var info = document.getElementById("info");
+  var highlightBox = document.getElementById("highlight");
   function row(group, styles, ...extras) {
     const name = document.createElement("span");
     name.className = "name";
@@ -1052,7 +1079,7 @@
     const { unit, noun } = STYLE[key];
     const lacking = gaps(key);
     const lacks = [...box.value].some((ch) => lacking.includes(ch)) ? ` ${noun[0].toUpperCase()}${noun.slice(1)} has no ${describeGaps(lacking)}.` : "";
-    info.textContent = missing === 0 ? "" : `${plural(missing, unit)} with no ${noun} form (highlighted).${lacks}`;
+    info.textContent = missing === 0 ? "" : `${plural(missing, unit)} with no ${noun} form${highlightBox.checked ? " (highlighted)" : ""}.${lacks}`;
   }
   var saveTimer = null;
   box.addEventListener("input", () => {
@@ -1076,6 +1103,15 @@
       localStorage.setItem(ENCLOSED_KEY, JSON.stringify({ negative: negativeBox.checked, wholeNumbers: wholeBox.checked }));
       localStorage.setItem(TRANSFORM_KEY, JSON.stringify({ supported: supportedBox.checked }));
       localStorage.setItem(BRAILLE_KEY, JSON.stringify({ contracted: contractedBox.checked }));
+    } catch {
+    }
+  });
+  var updateHighlight = () => output.dataset.highlight = highlightBox.checked ? "on" : "off";
+  highlightBox.addEventListener("change", () => {
+    updateHighlight();
+    show();
+    try {
+      localStorage.setItem(HIGHLIGHT_KEY, String(highlightBox.checked));
     } catch {
     }
   });
@@ -1132,8 +1168,10 @@
     wholeBox.checked = wholeNumbers !== false;
     supportedBox.checked = JSON.parse(localStorage.getItem(TRANSFORM_KEY) ?? "{}").supported === true;
     contractedBox.checked = JSON.parse(localStorage.getItem(BRAILLE_KEY) ?? "{}").contracted === true;
+    highlightBox.checked = localStorage.getItem(HIGHLIGHT_KEY) !== "false";
   } catch {
   }
+  updateHighlight();
   (stylesBox.querySelector(`input[type=radio][value="${CSS.escape(saved ?? "")}"]`) ?? stylesBox.querySelector("input")).checked = true;
   updateVariants();
   show();

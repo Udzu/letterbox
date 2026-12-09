@@ -47,6 +47,7 @@
     background: #fafafa;
   }
   #output .missing { background: #fcd6d6; color: #900; }
+  #output[data-highlight="off"] .missing { background: none; color: inherit; }
   /* transformed text, unwrapped (wrapping would put the pieces of a line in the wrong order): upside down
      and mirrored, right-aligned; rotated, a column for each line, a character to a row, with each line
      starting at the bottom left (rotated left) or the top right (rotated right) */
@@ -81,6 +82,7 @@
   #styles label:has(input:disabled) { color: #aaa; }
   #below { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: 8px; }
   #info { color: #444; }
+  #actions { display: flex; gap: 16px; align-items: center; margin-left: auto; }
   .note { margin: 12px 0 0; font-size: 0.9rem; color: #666; }
   nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #eef4fb; box-shadow: 0 0 0 100vmax #eef4fb, 0 1px 0 100vmax #cddcee; clip-path: inset(0 -100vmax -1px); }
   nav a, nav b { white-space: nowrap; }
@@ -97,7 +99,10 @@
   <div id="output" role="textbox" aria-readonly="true" aria-label="Formatted text"></div>
   <div id="below">
     <div id="info"></div>
-    <button id="copy" title="Copy the formatted text">Copy</button>
+    <div id="actions">
+      <label title="Highlight the characters with no form in the style"><input type="checkbox" id="highlight" checked> Highlight missing</label>
+      <button id="copy" title="Copy the formatted text">Copy</button>
+    </div>
   </div>
   <p class="note">Characters with no form in the style stay as they are, highlighted if they should have one. In the enclosed styles and contracted Braille, click a number or contraction to split it, or a digit or letter to join it. Some fonts lack the newer forms, which may show as boxes. Screen readers may read the styled letters one by one by their names, or skip them, so avoid them where accessibility matters.</p>
 </main>
