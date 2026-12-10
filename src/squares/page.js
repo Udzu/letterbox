@@ -106,6 +106,8 @@ function update() {
   newEl.classList.toggle("unsaved", next.length > 0);
   nextEl.textContent = next.length ? `Next puzzle: ${next.join(", ")}. Click New puzzle to start it.` : "";
   if (!board.puzzle) {
+    trialEl.hidden = true;
+    tryEl.disabled = true;
     rulesEl.textContent = detailsEl.textContent = "";
     messageEl.className = "message";
     messageEl.textContent = making ? "Making a puzzle…" : active === "custom" ? "Choose a puzzle from the puzzle box to play it." : "";
@@ -121,18 +123,21 @@ function update() {
     : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.`
     : solved && hints ? `Solved, with ${hints === 1 ? "1 hint" : `${hints} hints`}.`
     : solved ? "Solved!" : checked || "";
-  $("give-up").disabled = solved;
-  $("hint").disabled = solved;
-  $("check").disabled = solved;
+  const trying = board.trying;
+  for (const id of ["give-up", "hint", "check"]) $(id).disabled = solved || trying;
+  $("restart").disabled = trying;
+  tryEl.disabled = solved || trying;
+  tryEl.ariaPressed = String(trying);
   $("undo").disabled = !board.canUndo();
   $("redo").disabled = !board.canRedo();
+  showTrying();
 }
 
 function save() {
   if (active === "custom") return custom.save();
   const tab = tabs[active];
   if (!board.puzzle) return;
-  store(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
+  store(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.kept, settings: tab.settings });
 }
 
 // ---- settings that apply to the next puzzle
@@ -406,6 +411,28 @@ $("hint").addEventListener("click", () => {
   pending = { cell: hint.cell, value: hint.value, text: explainHint(hint, puzzle) ?? after, area: hint.area, marked: hint.marked ?? [] };
   checked = messageEl.textContent = `${before} Click Hint again to fill it in.`;
 });
+// ---- Try: a guess in green on top of what's entered, to see where it leads, then kept (as one change) or
+// discarded.
+
+const tryEl = $("try");
+const trialEl = $("trial");
+tryEl.addEventListener("click", () => {
+  pending = null;
+  board.startTrial();
+});
+function showTrying() {
+  trialEl.hidden = !board.trying;
+  if (trialEl.hidden) return;
+  const button = (text, title, action) => {
+    const el = Object.assign(document.createElement("button"), { type: "button", textContent: text, title });
+    el.addEventListener("click", action);
+    return el;
+  };
+  trialEl.replaceChildren("Trying: your guesses are in green. ",
+    button("Keep", "Make the guesses ordinary entries", () => board.keepTrial()),
+    button("Discard", "Take the guesses away", () => board.discardTrial()));
+}
+
 multiEl.addEventListener("click", () => {
   multiEl.ariaPressed = String(multiEl.ariaPressed !== "true");
   board.setOptions({ multi: multiEl.ariaPressed === "true" });

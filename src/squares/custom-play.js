@@ -159,7 +159,7 @@ export function createPlay(board, { onEdit }) {
     save() {
       if (!playing || !board.puzzle) return;
       const progress = load(PROGRESS_KEY) ?? {};
-      progress[board.puzzle.key] = { entries: board.entries, at: Date.now() };
+      progress[board.puzzle.key] = { entries: board.kept, at: Date.now() };
       const keys = Object.keys(progress).sort((a, b) => progress[b].at - progress[a].at);
       for (const key of keys.slice(KEEP)) delete progress[key];
       store(PROGRESS_KEY, progress);

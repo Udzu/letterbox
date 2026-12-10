@@ -24,6 +24,10 @@
 // none), and for each cell a sorted array of corner marks, of centre marks, and of colours (1 to COLOURS.length);
 // revealed, the cells whose numbers were filled in by giving up; hinted, the cells whose numbers were filled in by a
 // hint; and hints, how many hints have filled in a number.
+//
+// While trying (see startTrial), what's entered is a guess on top of the entries as they were (the trial's base):
+// shown in green, with its first cell outlined, then kept (as one change) or discarded. Numbers already entered
+// can't change meanwhile, and undo goes back no further than the start of the guess.
 
 import { clashes } from "./latin.js";
 
@@ -92,6 +96,8 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   let editor = null; // while a puzzle is being designed (see setEditor)
   let undoStack = [];
   let redoStack = [];
+  let trial = null; // while trying: { base, depth, start }, the entries before the guess, the undo stack's depth
+  // then, and the guess's first cell (-1 until there is one)
 
   root.classList.add("board");
   const cellsEl = document.createElement("div");
@@ -251,6 +257,8 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       el.classList.toggle("hinted", hinted.has(cell));
       el.classList.toggle("hint", hinting && hint.area.includes(cell));
       el.classList.toggle("hint-mark", hinting && (hint.marked || []).includes(cell));
+      el.classList.toggle("guess", trial !== null && guessed(cell));
+      el.classList.toggle("try-start", trial?.start === cell);
       el.classList.toggle("wrong", options.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
       el.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
       const label = puzzle.labels?.[cell];
@@ -360,11 +368,22 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
 
   // ---- changes, with undo
 
+  // whether a cell's entries differ from the trial's base (what's been guessed there)
+  const guessed = (c) => ["values", "corner", "centre", "colours"].some((k) => JSON.stringify(entries[k][c]) !== JSON.stringify(trial.base[k][c]));
+
   // Change the entries with f (which edits them in place); a change that makes no difference isn't recorded.
   function change(f) {
     if (!puzzle) return;
     const before = { puzzle, entries: copyEntries(entries) };
     f(entries);
+    // (while trying, numbers entered before the guess stay as they were)
+    if (trial) {
+      trial.base.values.forEach((v, c) => {
+        if (!v) return;
+        entries.values[c] = v;
+        for (const k of ["corner", "centre"]) entries[k][c] = trial.base[k][c].slice();
+      });
+    }
     // a revealed or hinted number stays marked as such only while it's there
     entries.revealed = entries.revealed.filter((c) => entries.values[c] === puzzle.solution[c]);
     entries.hinted = entries.hinted.filter((c) => entries.values[c] === puzzle.solution[c]);
@@ -372,6 +391,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     if (sameEntries(before.entries, entries)) return;
     undoStack.push(before);
     redoStack = [];
+    if (trial && trial.start < 0) trial.start = puzzle.givens.findIndex((_, c) => guessed(c));
     render();
     onChange();
   }
@@ -416,7 +436,10 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     });
   }
 
+  // (while trying, not past the start of the guess)
+  const canUndo = () => undoStack.length > (trial?.depth ?? 0);
   function undo() {
+    if (!canUndo()) return;
     const last = undoStack.pop();
     if (!last) return;
     redoStack.push({ puzzle, entries: copyEntries(entries) });
@@ -428,6 +451,29 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     if (!next) return;
     undoStack.push({ puzzle, entries: copyEntries(entries) });
     restore(next);
+  }
+
+  // Keep the guess: what's entered stays, as one change (to undo all at once).
+  function keepTrial() {
+    if (!trial) return;
+    const { base, depth } = trial;
+    trial = null;
+    undoStack.length = depth;
+    redoStack = [];
+    if (!sameEntries(base, entries)) undoStack.push({ puzzle, entries: base });
+    render();
+    onChange();
+  }
+  // Discard the guess, going back to the entries before it.
+  function discardTrial() {
+    if (!trial) return;
+    entries = trial.base;
+    undoStack.length = trial.depth;
+    redoStack = [];
+    trial = null;
+    hint = null;
+    render();
+    onChange();
   }
 
   function restore(state) {
@@ -629,6 +675,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       }
       puzzle = newPuzzle;
       hint = null;
+      trial = null;
       entries = newEntries ? copyEntries(newEntries) : emptyEntries(cellCount(puzzle));
       selected = new Set();
       cursor = -1;
@@ -675,6 +722,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       puzzle = newPuzzle;
       entries = copyEntries(newEntries);
       hint = null;
+      trial = null;
       undoStack = [];
       redoStack = [];
       build();
@@ -698,6 +746,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     // Show no puzzle (as while one is being made).
     blank() {
       puzzle = entries = null;
+      trial = null;
       undoStack = [];
       redoStack = [];
       selected = new Set();
@@ -708,9 +757,10 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       onChange();
     },
     // Everything about the board's puzzle, to resume it later (as when switching tabs).
-    state: () => ({ puzzle, entries: copyEntries(entries), undoStack, redoStack }),
+    state: () => ({ puzzle, entries: copyEntries(entries), undoStack, redoStack, trial }),
     resume(state) {
       ({ undoStack, redoStack } = state);
+      trial = state.trial ?? null;
       puzzle = state.puzzle;
       hint = null;
       entries = copyEntries(state.entries);
@@ -722,7 +772,21 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     },
     undo,
     redo,
-    canUndo: () => undoStack.length > 0,
+    // Start a guess (see trial above).
+    startTrial() {
+      if (!puzzle || trial) return;
+      trial = { base: copyEntries(entries), depth: undoStack.length, start: -1 };
+      redoStack = [];
+      hint = null;
+      render();
+      onChange();
+    },
+    keepTrial,
+    discardTrial,
+    get trying() { return trial !== null; },
+    // the entries to keep (as when saving): while trying, those before the guess
+    get kept() { return copyEntries(trial ? trial.base : entries); },
+    canUndo,
     canRedo: () => redoStack.length > 0,
     get puzzle() { return puzzle; },
     get entries() { return copyEntries(entries); },
