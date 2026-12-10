@@ -1,0 +1,82 @@
+// The kinds of puzzle on the Shading page (a tab each): how to make one, its rules for the solver, what it shows in
+// each cell, and the words for its rules and hints. A puzzle (as stored) is { n, difficulty, level, solution } and
+// the kind's clues; see islands.js and duplicates.js.
+
+import { SHADED } from "./grid.js";
+import { duplicatesPuzzle, generateDuplicates } from "./duplicates.js";
+import { generateIslands, islandsPuzzle } from "./islands.js";
+import { duplicatesClashes, islandsClashes } from "./clashes.js";
+
+export const SIZES = [6, 8, 10, 12, 14];
+export const DIFFICULTIES = ["easy", "hard"];
+
+const validGrid = (p, key) => p && SIZES.includes(p.n) && Array.isArray(p[key]) && p[key].length === p.n ** 2
+  && Array.isArray(p.solution) && p.solution.length === p.n ** 2;
+
+// why a cell is shaded or unshaded, by the rule that settles it (see the rules in islands.js and duplicates.js)
+// (a probe hint: what would follow from the other answer, as for explain in grid.js, and the rule it breaks)
+const PROBE = (shaded, { chain = [], broken } = {}, brokenText = {}) => {
+  const follow = !chain.length ? "" : chain.length === 1 ? "the cell outlined in blue would follow, and then " : `the ${chain.length} cells outlined in blue would follow (as shown), and then `;
+  const end = brokenText[broken] ?? "the rules would be broken";
+  return `If this cell were ${shaded ? "unshaded" : "shaded"}, ${follow}${end}. So it's ${shaded ? "shaded" : "unshaded"}.`;
+};
+
+export const KINDS = {
+  islands: {
+    name: "Islands",
+    rules: "Islands (similar to Nurikabe): shade and unshade cells so that each number is in a group of that many unshaded cells (an island), with one number to an island. The shaded cells must all be joined up, with no 2 × 2 block of them.",
+    generate: (n, difficulty) => ({ difficulty, ...generateIslands(n, difficulty) }),
+    puzzle: (p) => islandsPuzzle(p.n, p.clues),
+    valid: (p) => validGrid(p, "clues"),
+    // (the numbers, which are unshaded from the start)
+    label: (p, c) => p.clues[c] || "",
+    fixed: (p, c) => p.clues[c] > 0,
+    details: (p) => `${p.clues.filter(Boolean).length} islands`,
+    clashes: islandsClashes,
+    why: {
+      count: (shaded) => (shaded ? "The numbers add up to as many cells as are already unshaded, so the rest, this one included, are shaded."
+        : "The numbers leave room for only as many shaded cells as there are already, so the rest, this one included, are unshaded."),
+      block: () => "The other three cells of a 2 × 2 block here are shaded, so this one isn't.",
+      complete: () => "An island next to this cell already has as many cells as its number, so this cell is shaded.",
+      join: () => "Unshading this cell would join two islands with numbers, or make an island bigger than its number, so it's shaded.",
+      exit: () => "An island next to this cell still has to grow (or reach a number), and this cell is its only way out, so it's unshaded.",
+      reach: () => "No numbered island can reach this cell with the cells its number allows, so it's shaded.",
+      joined: () => "The shaded cells must all be joined up, and some can only join the rest through this cell, so it's shaded.",
+      probe: PROBE,
+    },
+    // (what a wrong answer leads to, for a probe hint: "and then …")
+    broken: {
+      count: "there would be more shaded or unshaded cells than the numbers allow",
+      block: "a 2 × 2 block would be shaded",
+      complete: "an island would have two numbers, or be bigger than its number",
+      exit: "an island would be walled in before it reached its number",
+      reach: "a cell marked unshaded couldn't be reached by any island",
+      joined: "the shaded cells would be cut apart",
+    },
+  },
+  duplicates: {
+    name: "Duplicates",
+    rules: "Duplicates (similar to Hitori): shade and unshade cells so that no number is unshaded twice in a row or column. Shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+    generate: (n, difficulty) => ({ difficulty, ...generateDuplicates(n, difficulty) }),
+    puzzle: (p) => duplicatesPuzzle(p.n, p.numbers),
+    valid: (p) => validGrid(p, "numbers"),
+    label: (p, c) => p.numbers[c],
+    fixed: () => false,
+    details: (p) => `${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+    clashes: duplicatesClashes,
+    why: {
+      unique: () => "This cell's number is the only one of its kind in its row and column, so it's never shaded.",
+      beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
+      twin: () => "The same number is already unshaded in this cell's row or column, so it's shaded.",
+      between: () => "This cell is between two of the same number. One of them has to be shaded, and its neighbours can't be, so this cell is unshaded.",
+      pair: () => "Two of this number are side by side in this cell's row or column, and one of them stays unshaded, so this one is shaded.",
+      joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
+      probe: PROBE,
+    },
+    broken: {
+      beside: "two shaded cells would be side by side",
+      twin: "a number would be unshaded twice in a row or column",
+      joined: "the unshaded cells would be cut apart",
+    },
+  },
+};

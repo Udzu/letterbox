@@ -1,0 +1,121 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { SHADED, UNKNOWN, UNSHADED, findOther, levelOf, nextStep, probe } from "../src/shading/grid.js";
+import { duplicatesClashes, islandsClashes } from "../src/shading/clashes.js";
+import { generateIslands, islandsPuzzle } from "../src/shading/islands.js";
+import { generateDuplicates, duplicatesPuzzle } from "../src/shading/duplicates.js";
+import { DIFFICULTIES, KINDS, SIZES } from "../src/shading/kinds.js";
+
+const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+
+const MAKERS = [
+  ["islands", (n, d, random) => generateIslands(n, d, { random }), (p) => islandsPuzzle(p.n, p.clues)],
+  ["duplicates", (n, d, random) => generateDuplicates(n, d, { random }), (p) => duplicatesPuzzle(p.n, p.numbers)],
+];
+
+test("generated puzzles have one solution, at the difficulty asked for", () => {
+  const random = seeded(1);
+  for (const [kind, make, puzzleOf] of MAKERS) {
+    for (const difficulty of DIFFICULTIES) {
+      for (const n of [6, 8]) {
+        const p = make(n, difficulty, random);
+        const puzzle = puzzleOf(p);
+        assert.ok(puzzle.valid(p.solution.slice()), `${kind} ${n} ${difficulty}`);
+        assert.equal(p.level, difficulty, `${kind} ${n} ${difficulty}`);
+        assert.equal(levelOf(puzzle), difficulty);
+        const { other, gaveUp } = findOther(puzzle, p.solution, { steps: 200000 });
+        assert.ok(!other && !gaveUp, `${kind} ${n} ${difficulty}: one solution`);
+      }
+    }
+  }
+});
+
+test("the biggest puzzles are made quickly", () => {
+  const random = seeded(2);
+  for (const [kind, make] of MAKERS) {
+    const start = Date.now();
+    const p = make(SIZES.at(-1), "hard", random);
+    assert.equal(p.solution.length, SIZES.at(-1) ** 2);
+    assert.ok(Date.now() - start < 3000, kind);
+  }
+});
+
+// (the rules and probing never decide a cell against the solution, from states that are right so far)
+test("the rules only make deductions that hold", () => {
+  const random = seeded(3);
+  for (const [kind, make, puzzleOf] of MAKERS) {
+    for (let t = 0; t < 12; t++) {
+      const p = make(6 + 2 * (t % 2), t % 3 ? "easy" : "hard", random);
+      const puzzle = puzzleOf(p);
+      for (const share of [0, 0.2, 0.5]) {
+        const state = puzzle.start();
+        for (const c of state.keys()) if (state[c] === UNKNOWN && random() < share) state[c] = p.solution[c];
+        assert.ok(puzzle.settle(state) && probe(puzzle, state), kind);
+        state.forEach((v, c) => v !== UNKNOWN && assert.equal(v, p.solution[c], `${kind} cell ${c}`));
+      }
+    }
+  }
+});
+
+test("hints step through to the solution", () => {
+  const random = seeded(4);
+  for (const [kind, make, puzzleOf] of MAKERS) {
+    const p = make(8, "hard", random);
+    const puzzle = puzzleOf(p);
+    const state = puzzle.start();
+    const whys = new Set();
+    for (let step = nextStep(puzzle, state); step; step = nextStep(puzzle, state)) {
+      assert.equal(step.value, p.solution[step.cell], kind);
+      assert.ok(KINDS[kind].why[step.why], `${kind} ${step.why}`);
+      if (step.why === "probe") {
+        // (an explained probe: the steps from the other answer, until a rule is broken)
+        assert.ok(KINDS[kind].broken[step.broken], `${kind} broken ${step.broken}`);
+        assert.ok(step.chain.every(({ cell, value }) => state[cell] === UNKNOWN && value !== undefined));
+        assert.match(KINDS[kind].why.probe(step.value === SHADED, step, KINDS[kind].broken), /^If this cell were/);
+      }
+      whys.add(step.why);
+      state[step.cell] = step.value;
+    }
+    assert.deepEqual(state, p.solution, kind);
+    assert.ok(whys.has("probe"), `${kind}: a hard puzzle needs probing`);
+  }
+});
+
+test("the kinds check stored puzzles", () => {
+  const random = seeded(5);
+  const p = generateIslands(6, "easy", { random });
+  assert.ok(KINDS.islands.valid({ ...p, difficulty: "easy" }));
+  assert.ok(!KINDS.islands.valid({ ...p, n: 9 }));
+  assert.ok(!KINDS.duplicates.valid(p));
+  assert.equal(KINDS.islands.details(p), `${p.clues.filter(Boolean).length} islands`);
+  const d = generateDuplicates(6, "easy", { random });
+  assert.equal(KINDS.duplicates.details(d), `${d.solution.filter((v) => v === SHADED).length} cells to shade`);
+});
+
+test("clashes: none in a solution, where every number's island is done", () => {
+  const random = seeded(6);
+  const p = generateIslands(8, "easy", { random });
+  const { clashes, done } = islandsClashes(p, p.solution);
+  assert.equal(clashes.size, 0);
+  assert.equal(done.size, p.clues.filter(Boolean).length);
+  const d = generateDuplicates(8, "easy", { random });
+  assert.equal(duplicatesClashes(d, d.solution).clashes.size, 0);
+});
+
+test("clashes: what breaks the rules", () => {
+  const S = SHADED;
+  const U = UNSHADED;
+  const _ = UNKNOWN;
+  // (islands, 3 × 3: a 2 × 2 shaded block, and a 2 walled in at one cell)
+  const clues = [0, 0, 0, 0, 0, 0, 0, 0, 2];
+  assert.deepEqual([...islandsClashes({ n: 3, clues }, [S, S, _, S, S, S, _, S, U]).clashes].sort(), [0, 1, 3, 4, 8]);
+  // (an island with two numbers; a done one; an unnumbered one walled in)
+  assert.deepEqual([...islandsClashes({ n: 3, clues: [1, 1, 0, 0, 0, 0, 0, 0, 0] }, [U, U, S, S, S, _, _, _, _]).clashes], [0, 1]);
+  assert.deepEqual([...islandsClashes({ n: 3, clues: [1, 0, 0, 0, 0, 0, 0, 0, 0] }, [U, S, _, S, _, _, _, _, _]).done], [0]);
+  assert.deepEqual([...islandsClashes({ n: 3, clues: [1, 0, 0, 0, 0, 0, 0, 0, 0] }, [U, S, _, S, S, S, _, S, U]).clashes], [8]);
+  // (duplicates: shaded side by side, a number marked unshaded twice, cells cut off)
+  const numbers = [1, 1, 2, 2, 3, 1, 3, 2, 1];
+  assert.deepEqual([...duplicatesClashes({ n: 3, numbers }, [S, S, _, _, _, _, _, _, _]).clashes].sort(), [0, 1]);
+  assert.deepEqual([...duplicatesClashes({ n: 3, numbers }, [U, U, _, _, _, _, _, _, _]).clashes].sort(), [0, 1]);
+  assert.deepEqual([...duplicatesClashes({ n: 3, numbers }, [_, S, _, S, _, _, _, _, _]).clashes], [0]);
+});
