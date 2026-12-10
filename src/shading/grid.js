@@ -139,10 +139,11 @@ export function probe(puzzle, state) {
 
 // How hard a puzzle is: "easy" if the rules alone solve it, "hard" if it takes probing too, or null if neither
 // does (or it contradicts itself).
-export function levelOf(puzzle) {
+export function levelOf(puzzle, { probing = true } = {}) {
   const state = puzzle.start();
   if (!puzzle.settle(state)) return null;
   if (!state.includes(UNKNOWN)) return "easy";
+  if (!probing) return null;
   return probe(puzzle, state) && !state.includes(UNKNOWN) ? "hard" : null;
 }
 

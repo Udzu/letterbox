@@ -110,7 +110,27 @@ function build() {
     if (k.fixed(tab.puzzle, c)) el.classList.add("clue");
     return el;
   });
-  boardEl.replaceChildren(...cellEls);
+  // (thick lines between rooms, for a kind with them)
+  const walls = k.walls?.(tab.puzzle);
+  const extra = [];
+  if (walls) {
+    const path = [];
+    for (let r = 0; r < n; r++) {
+      for (let x = 0; x < n; x++) {
+        const c = r * n + x;
+        if (x < n - 1 && walls[c] !== walls[c + 1]) path.push(`M${x + 1} ${r}v1`);
+        if (r < n - 1 && walls[c] !== walls[c + n]) path.push(`M${x} ${r + 1}h1`);
+      }
+    }
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("walls");
+    svg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    // (a light edge either side of each line, so it shows between shaded cells too)
+    svg.innerHTML = `<path class="casing" d="${path.join("")}"/><path d="${path.join("")}"/>`;
+    extra.push(svg);
+  }
+  boardEl.replaceChildren(...cellEls, ...extra);
   sizeCells();
 }
 // (the numbers' size follows the cells')

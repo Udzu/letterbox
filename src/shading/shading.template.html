@@ -81,6 +81,11 @@
     cursor: pointer;
   }
   .board:empty { background: #f6f6f6; border-color: #ccc; }
+  .board { position: relative; }
+  /* Rooms: thick lines between rooms, over the cells */
+  .board .walls { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .board .walls path { fill: none; stroke: #222; stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linecap: square; }
+  .board .walls path.casing { stroke: #fff; stroke-width: 7px; stroke-linecap: butt; }
   .board.solved { cursor: default; }
   .cell { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; font-size: calc(var(--cell) * 0.55); line-height: 1; }
   .cell.shaded { background: #2b2b2b; color: #8a8a8a; }
@@ -133,7 +138,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Shading</b>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve shading puzzles, generated at the size and difficulty you pick.</p>

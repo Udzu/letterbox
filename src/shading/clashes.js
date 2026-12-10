@@ -1,6 +1,7 @@
 // What breaks the rules in a player's grid, for Show clashes, and the numbers whose islands are done. Each takes
 // the puzzle and a state (SHADED, UNSHADED for a cell marked unshaded or numbered, UNKNOWN for one left blank) and
-// gives { clashes, done }: sets of cells, done being numbers to grey out.
+// gives { clashes, done }: sets of cells, done being numbers to grey out (islands that are done, or rooms with as
+// many shaded cells as their numbers).
 
 import { SHADED, UNKNOWN, UNSHADED, groupsOf, sides } from "./grid.js";
 
@@ -56,4 +57,54 @@ export function duplicatesClashes({ n, numbers }, state) {
     for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
   }
   return { clashes, done: new Set() };
+}
+
+// (a room's top left cell, where its number goes)
+export const roomCorners = (rooms) => {
+  const corners = [];
+  rooms.forEach((room, c) => corners[room] ??= c);
+  return corners;
+};
+
+export function roomsClashes({ n, rooms, clues }, state) {
+  const near = sides(n);
+  const clashes = new Set();
+  const done = new Set();
+  const corners = roomCorners(rooms);
+  // (shaded cells side by side)
+  for (let c = 0; c < n * n; c++) {
+    if (state[c] === SHADED) for (const b of near[c]) if (state[b] === SHADED) clashes.add(c), clashes.add(b);
+  }
+  // (a room with more shaded cells than its number, or with every cell decided and too few; one with every cell
+  // decided and just enough is done)
+  clues.forEach((clue, room) => {
+    if (clue < 0) return;
+    const cells = rooms.flatMap((r, c) => (r === room ? [c] : []));
+    const shaded = cells.filter((c) => state[c] === SHADED).length;
+    const decided = cells.every((c) => state[c] !== UNKNOWN);
+    if (shaded > clue || (shaded < clue && decided)) clashes.add(corners[room]);
+    else if (decided) done.add(corners[room]);
+  });
+  // (a straight line of unshaded cells crossing two room edges)
+  for (let r = 0; r < n; r++) {
+    for (const line of [Array.from({ length: n }, (_, i) => r * n + i), Array.from({ length: n }, (_, i) => i * n + r)]) {
+      for (let i = 0; i < n; i++) {
+        if (state[line[i]] !== UNSHADED || (i > 0 && state[line[i - 1]] === UNSHADED)) continue;
+        let j = i;
+        let crossed = 0;
+        while (j + 1 < n && state[line[j + 1]] === UNSHADED) {
+          if (rooms[line[j]] !== rooms[line[j + 1]]) crossed++;
+          j++;
+        }
+        if (crossed >= 2) for (let t = i; t <= j; t++) clashes.add(line[t]);
+      }
+    }
+  }
+  // (unshaded cells cut off from the rest by shaded ones: all but the biggest group)
+  const { groups } = groupsOf(state, near, (c) => state[c] !== SHADED);
+  if (groups.length > 1) {
+    const biggest = groups.reduce((a, b) => (b.length > a.length ? b : a));
+    for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
+  }
+  return { clashes, done };
 }
