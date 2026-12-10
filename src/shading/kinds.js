@@ -14,7 +14,12 @@ const validGrid = (p, key) => p && SIZES.includes(p.n) && Array.isArray(p[key]) 
   && Array.isArray(p.solution) && p.solution.length === p.n ** 2;
 
 // why a cell is shaded or unshaded, by the rule that settles it (see the rules in islands.js and duplicates.js)
-const PROBE = (shaded) => `If this cell were ${shaded ? "unshaded" : "shaded"}, the rules would lead to a contradiction a few steps on, so it's ${shaded ? "shaded" : "unshaded"}.`;
+// (a probe hint: what would follow from the other answer, as for explain in grid.js, and the rule it breaks)
+const PROBE = (shaded, { chain = [], broken } = {}, brokenText = {}) => {
+  const follow = !chain.length ? "" : chain.length === 1 ? "the cell outlined in blue would follow, and then " : `the ${chain.length} cells outlined in blue would follow (as shown), and then `;
+  const end = brokenText[broken] ?? "the rules would be broken";
+  return `If this cell were ${shaded ? "unshaded" : "shaded"}, ${follow}${end}. So it's ${shaded ? "shaded" : "unshaded"}.`;
+};
 
 export const KINDS = {
   islands: {
@@ -39,6 +44,15 @@ export const KINDS = {
       joined: () => "The shaded cells must all be joined up, and some can only join the rest through this cell, so it's shaded.",
       probe: PROBE,
     },
+    // (what a wrong answer leads to, for a probe hint: "and then …")
+    broken: {
+      count: "there would be more shaded or unshaded cells than the numbers allow",
+      block: "a 2 × 2 block would be shaded",
+      complete: "an island would have two numbers, or be bigger than its number",
+      exit: "an island would be walled in before it reached its number",
+      reach: "a cell marked unshaded couldn't be reached by any island",
+      joined: "the shaded cells would be cut apart",
+    },
   },
   duplicates: {
     name: "Duplicates",
@@ -58,6 +72,11 @@ export const KINDS = {
       pair: () => "Two of this number are side by side in this cell's row or column, and one of them stays unshaded, so this one is shaded.",
       joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
       probe: PROBE,
+    },
+    broken: {
+      beside: "two shaded cells would be side by side",
+      twin: "a number would be unshaded twice in a row or column",
+      joined: "the unshaded cells would be cut apart",
     },
   },
 };

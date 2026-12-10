@@ -42,14 +42,15 @@ const store = (key, value) => {
 };
 
 // each tab: { kind, settings, puzzle, marks, hints, revealed, undo, redo } (undo and redo: lists of changes, each
-// [cells, before, after])
+// [cells, before, after]). While trying (see Try below), tab.trial is a guess on top of the marks, in blue:
+// { marks, undo, redo, start }, marks being the guess's own (on blank cells only), and start its first cell.
 const tabs = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => {
   const saved = load(`shading-${kind}`);
   const settings = {
     n: SIZES.includes(saved?.settings?.n) ? saved.settings.n : 10,
     difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "easy",
   };
-  const tab = { kind, settings, puzzle: null, marks: null, hints: 0, revealed: false, undo: [], redo: [] };
+  const tab = { kind, settings, puzzle: null, marks: null, hints: 0, revealed: false, undo: [], redo: [], trial: null };
   if (k.valid(saved?.puzzle)) {
     tab.puzzle = saved.puzzle;
     const cells = saved.puzzle.n ** 2;
@@ -64,14 +65,18 @@ let making = null; // the kind of puzzle being made
 let checked = null; // the message from the last Check or hint, shown until the next change
 let pending = null; // a hint shown but not yet filled in: { cell, value, text }
 let wrongShown = -1; // a wrong cell a hint picked out
+let ghosts = []; // after a probe hint, what would have followed from the other answer: { cell, value } each
+let failed = null; // after a guess that led to a clash is thrown away: its first cell and mark, { cell, mark }
 
 // ---- the puzzle's state
 
 const kindOf = () => KINDS[tab.kind];
-// the solver's state for the player's marks (numbered cells being unshaded)
-function solverState() {
+// the marks shown: the player's, and a guess's on top while trying
+const shown = () => (tab.trial ? tab.marks.map((m, c) => m || tab.trial.marks[c]) : tab.marks);
+// the solver's state for the player's marks (numbered cells being unshaded), or for those shown
+function solverState(marks = tab.marks) {
   const k = kindOf();
-  return tab.marks.map((m, c) => (k.fixed(tab.puzzle, c) || m === DOT ? UNSHADED : m === SHADE ? SHADED : UNKNOWN));
+  return marks.map((m, c) => (k.fixed(tab.puzzle, c) || m === DOT ? UNSHADED : m === SHADE ? SHADED : UNKNOWN));
 }
 // cells marked against the solution
 function wrongCells() {
@@ -117,14 +122,21 @@ new ResizeObserver(sizeCells).observe(boardEl);
 
 function draw() {
   if (!tab.puzzle) return;
-  const { clashes, done } = clashesEl.checked ? kindOf().clashes(tab.puzzle, solverState()) : { clashes: new Set(), done: new Set() };
+  const { clashes, done } = clashesEl.checked ? kindOf().clashes(tab.puzzle, solverState(shown())) : { clashes: new Set(), done: new Set() };
+  const guess = tab.trial?.marks;
   const errors = new Set(errorsEl.checked ? wrongCells() : []);
   for (const [c, el] of cellEls.entries()) {
     el.classList.toggle("clash", clashes.has(c));
     el.classList.toggle("done", done.has(c));
     el.classList.toggle("error", errors.has(c));
+    const ghost = ghosts.find((g) => g.cell === c);
+    el.classList.toggle("ghost-shaded", ghost?.value === SHADED);
+    el.classList.toggle("ghost-unshaded", ghost?.value === UNSHADED);
     el.classList.toggle("shaded", tab.marks[c] === SHADE);
     el.classList.toggle("dot", tab.marks[c] === DOT);
+    el.classList.toggle("try-shaded", guess?.[c] === SHADE);
+    el.classList.toggle("try-dot", guess?.[c] === DOT);
+    el.classList.toggle("try-start", (tab.trial?.start ?? failed?.cell) === c);
     el.classList.toggle("hint", pending?.cell === c);
     el.classList.toggle("wrong", wrongShown === c);
   }
@@ -152,7 +164,8 @@ function update() {
     messageEl.textContent = making ? "Making a puzzle…" : "";
     boardEl.classList.remove("solved");
     if (!tab.puzzle) boardEl.replaceChildren();
-    for (const id of ["hint", "check", "give-up", "undo", "redo", "restart"]) $(id).disabled = true;
+    for (const id of ["hint", "check", "give-up", "undo", "redo", "restart", "try"]) $(id).disabled = true;
+    trialEl.hidden = true;
     return;
   }
   const { n, level, difficulty } = tab.puzzle;
@@ -164,22 +177,30 @@ function update() {
   messageEl.textContent = solved && tab.revealed ? "Here's the solution."
     : solved && tab.hints ? `Solved, with ${tab.hints === 1 ? "1 hint" : `${tab.hints} hints`}.`
     : solved ? "Solved!" : checked || "";
-  for (const id of ["hint", "check", "give-up"]) $(id).disabled = solved;
-  $("undo").disabled = !tab.undo.length;
-  $("redo").disabled = !tab.redo.length;
-  $("restart").disabled = !touched();
+  const trying = tab.trial !== null;
+  for (const id of ["hint", "check", "give-up"]) $(id).disabled = solved || trying;
+  $("undo").disabled = !layer().undo.length;
+  $("redo").disabled = !layer().redo.length;
+  $("restart").disabled = !touched() || trying;
+  tryEl.disabled = solved || trying;
+  tryEl.ariaPressed = String(trying);
+  showTrying();
   draw();
 }
 
 // ---- changes (each one undoable)
 
+// (what clicks, undo and redo change: the guess while trying, else the player's marks)
+const layer = () => tab.trial ?? tab;
 function apply(cells, after) {
-  const before = cells.map((c) => tab.marks[c]);
+  const L = layer();
+  const before = cells.map((c) => L.marks[c]);
   const changed = cells.filter((c, i) => before[i] !== after[i]);
   if (!changed.length) return false;
-  tab.undo.push([cells, before, after]);
-  tab.redo = [];
-  cells.forEach((c, i) => (tab.marks[c] = after[i]));
+  L.undo.push([cells, before, after]);
+  L.redo = [];
+  cells.forEach((c, i) => (L.marks[c] = after[i]));
+  if (tab.trial && tab.trial.start < 0) tab.trial.start = changed[0];
   changedNow();
   return true;
 }
@@ -187,30 +208,37 @@ function changedNow() {
   checked = null;
   pending = null;
   wrongShown = -1;
+  ghosts = [];
+  failed = null;
   save();
   update();
 }
 function undo() {
-  const change = tab.undo.pop();
+  const L = layer();
+  const change = L.undo.pop();
   if (!change) return;
   const [cells, before] = change;
-  cells.forEach((c, i) => (tab.marks[c] = before[i]));
-  tab.redo.push(change);
+  cells.forEach((c, i) => (L.marks[c] = before[i]));
+  L.redo.push(change);
+  if (tab.trial && !tab.trial.undo.length) tab.trial.start = -1;
   changedNow();
 }
 function redo() {
-  const change = tab.redo.pop();
+  const L = layer();
+  const change = L.redo.pop();
   if (!change) return;
   const [cells, , after] = change;
-  cells.forEach((c, i) => (tab.marks[c] = after[i]));
-  tab.undo.push(change);
+  cells.forEach((c, i) => (L.marks[c] = after[i]));
+  L.undo.push(change);
+  if (tab.trial && tab.trial.start < 0) tab.trial.start = cells[0];
   changedNow();
 }
 
 // ---- clicking, tapping and dragging: the first cell's new mark goes to every cell dragged over, as one change
 
 let drag = null; // { mark, cells, before }
-const playable = (c) => tab.puzzle && !kindOf().fixed(tab.puzzle, c) && !isSolved();
+// (while trying, only blank cells)
+const playable = (c) => tab.puzzle && !kindOf().fixed(tab.puzzle, c) && !isSolved() && !(tab.trial && tab.marks[c]);
 const cellAt = (x, y) => {
   const el = document.elementFromPoint(x, y)?.closest?.(".cell");
   return el && boardEl.contains(el) ? Number(el.dataset.cell) : -1;
@@ -218,10 +246,11 @@ const cellAt = (x, y) => {
 function paint(c) {
   if (c < 0 || !playable(c) || drag.cells.includes(c)) return;
   drag.cells.push(c);
-  drag.before.push(tab.marks[c]);
-  tab.marks[c] = drag.mark;
+  drag.before.push(layer().marks[c]);
+  layer().marks[c] = drag.mark;
   pending = null;
   wrongShown = -1;
+  ghosts = [];
   draw();
 }
 boardEl.addEventListener("pointerdown", (event) => {
@@ -229,7 +258,7 @@ boardEl.addEventListener("pointerdown", (event) => {
   if (c < 0 || !playable(c) || drag) return;
   event.preventDefault();
   const back = event.button === 2;
-  const m = tab.marks[c];
+  const m = layer().marks[c];
   drag = { mark: back ? (m + 2) % 3 : (m + 1) % 3, cells: [], before: [] };
   boardEl.setPointerCapture(event.pointerId);
   paint(c);
@@ -241,7 +270,7 @@ const endDrag = () => {
   if (!drag) return;
   const { cells, before, mark } = drag;
   drag = null;
-  cells.forEach((c, i) => (tab.marks[c] = before[i]));
+  cells.forEach((c, i) => (layer().marks[c] = before[i]));
   apply(cells, cells.map(() => mark));
 };
 boardEl.addEventListener("pointerup", endDrag);
@@ -291,7 +320,7 @@ async function newPuzzle() {
   const asked = { ...t.settings };
   const puzzle = await make(t.kind, asked.n, asked.difficulty);
   making = null;
-  Object.assign(t, { puzzle, marks: new Array(puzzle.n ** 2).fill(EMPTY), hints: 0, revealed: false, undo: [], redo: [] });
+  Object.assign(t, { puzzle, marks: new Array(puzzle.n ** 2).fill(EMPTY), hints: 0, revealed: false, undo: [], redo: [], trial: null });
   if (t !== tab) {
     // (the tab was left while its puzzle was made: it's kept for when it's next shown, and this tab gets one)
     store(`shading-${t.kind}`, { puzzle, marks: t.marks, hints: 0, revealed: false, settings: t.settings });
@@ -324,6 +353,8 @@ function show(kind) {
   checked = null;
   pending = null;
   wrongShown = -1;
+  ghosts = [];
+  failed = null;
   if (tab.puzzle) {
     build();
     update();
@@ -378,10 +409,12 @@ $("check").addEventListener("click", () => {
 $("hint").addEventListener("click", () => {
   if (!tab.puzzle || isSolved()) return;
   if (pending) {
-    const { cell, value, text } = pending;
+    const { cell, value, text, chain } = pending;
     tab.hints++;
     apply([cell], [value === SHADED ? SHADE : DOT]);
     checked = text;
+    // (for a probe, what would have followed from the other answer, until the next change)
+    ghosts = chain ?? [];
     update();
     return;
   }
@@ -400,11 +433,60 @@ $("hint").addEventListener("click", () => {
     step = { cell, value: tab.puzzle.solution[cell], why: null };
   }
   const shaded = step.value === SHADED;
-  const text = step.why ? k.why[step.why](shaded) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
-  pending = { cell: step.cell, value: step.value, text };
+  const text = step.why ? k.why[step.why](shaded, step, k.broken) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
+  pending = { cell: step.cell, value: step.value, text, chain: step.chain };
   checked = `Look at the cell outlined in purple. ${step.why ? "Click Hint again to see why and fill it in." : "There's no simple step from here, so the next click on Hint will just fill it in."}`;
   update();
 });
+
+// ---- Try: a guess in blue on top of the marks, to see where it leads, then kept (as one change) or thrown away. A
+// guess thrown away after leading to a clash offers to set its first cell the other way.
+
+const tryEl = $("try");
+const trialEl = $("trial");
+tryEl.addEventListener("click", () => {
+  if (!tab.puzzle || tab.trial || isSolved()) return;
+  tab.trial = { marks: new Array(tab.marks.length).fill(EMPTY), undo: [], redo: [], start: -1 };
+  changedNow();
+});
+function keep() {
+  const { marks } = tab.trial;
+  tab.trial = null;
+  const cells = marks.flatMap((m, c) => (m ? [c] : []));
+  if (!apply(cells, cells.map((c) => marks[c]))) changedNow();
+}
+function discard() {
+  const { marks, start } = tab.trial;
+  const clashed = kindOf().clashes(tab.puzzle, solverState(shown())).clashes.size > 0;
+  tab.trial = null;
+  changedNow();
+  if (clashed && start >= 0) {
+    failed = { cell: start, mark: marks[start] };
+    update();
+  }
+}
+// the line above the board: while trying, Keep and Discard; after a guess that clashed, the offer
+function showTrying() {
+  trialEl.hidden = !tab.trial && !failed;
+  if (trialEl.hidden) return;
+  const button = (text, title, action) => {
+    const el = Object.assign(document.createElement("button"), { type: "button", textContent: text, title });
+    el.addEventListener("click", action);
+    return el;
+  };
+  if (tab.trial) {
+    trialEl.replaceChildren("Trying: your guesses are in blue. ",
+      button("Keep", "Make the blue marks ordinary ones", keep),
+      button("Discard", "Take the blue marks away", discard));
+  } else {
+    const other = failed.mark === SHADE ? "unshaded" : "shaded";
+    trialEl.replaceChildren(`That guess led to a clash. If the rest of it followed from the first cell (outlined), that cell must be ${other}. `,
+      button(`Make it ${other}`, "Set the first cell of the guess the other way", () => {
+        const { cell, mark } = failed;
+        apply([cell], [mark === SHADE ? DOT : SHADE]);
+      }));
+  }
+}
 
 for (const el of [errorsEl, clashesEl]) {
   el.addEventListener("change", () => {

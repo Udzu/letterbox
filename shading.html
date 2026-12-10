@@ -97,10 +97,25 @@
   /* Show errors: a cross on what doesn't match the solution */
   .cell.error::before { content: "✕"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.7); font-weight: 400; color: #e33; }
   .cell.hint { box-shadow: inset 0 0 0 3px #a35cff; }
+  /* after a probe hint: what would have followed from the other answer, outlined in blue */
+  .cell.ghost-shaded, .cell.ghost-unshaded { box-shadow: inset 0 0 0 2px #2f7de1; }
+  .cell.ghost-shaded:not(.shaded) { background: #b9cfee; }
+  .cell.ghost-unshaded:not(.dot):not(.number)::after { content: ""; width: 22%; height: 22%; border-radius: 50%; background: #2f7de1; }
+  .cell.ghost-unshaded.number:not(.dot):not(.clue)::after { content: ""; position: absolute; inset: 10%; border: 2px dashed #2f7de1; border-radius: 50%; }
   .cell.wrong { box-shadow: inset 0 0 0 3px #d33; }
   .board.solved .cell.shaded { background: #1f3d24; color: #7fa385; }
 
   #actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  #try[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+  /* Try: a guess in blue, its first cell outlined, and the line above the board */
+  .trial { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: #e6effc; color: #1a3f7a; font-size: 0.95rem; }
+  [hidden] { display: none !important; }
+  .cell.try-shaded { background: #2f5fa8; color: #9db6dd; }
+  .cell.try-dot:not(.number)::after { content: ""; width: 22%; height: 22%; border-radius: 50%; background: #2f7de1; }
+  .cell.try-dot.number::after { content: ""; position: absolute; inset: 10%; border: 2px solid #2f7de1; border-radius: 50%; }
+  .cell.try-start { outline: 2px dashed #1757c2; outline-offset: -5px; }
+  .cell.clash.try-shaded { background: #8a1f1f; }
+  .cell.clash.try-dot:not(.number)::after { background: #c00; }
 
   /* on phones, less space round the board */
   @media (max-width: 599px) {
@@ -132,6 +147,7 @@
   </section>
   <section id="play">
     <p id="puzzle-rules"></p>
+    <div id="trial" class="trial" aria-live="polite" hidden></div>
     <div id="board" class="board"></div>
     <p id="puzzle-details"></p>
     <div id="message" class="message" aria-live="polite"></div>
@@ -139,6 +155,7 @@
   <section id="tools">
     <div id="actions">
       <button type="button" id="hint" title="Show the next step you could take, then (on a second click) fill it in">Hint</button>
+      <button type="button" id="try" aria-pressed="false" title="Shade or mark cells in blue to see where a guess leads, then keep it or throw it away">Try</button>
       <button type="button" id="check" title="Count the cells you've shaded or marked that are wrong">Check</button>
       <button type="button" id="give-up" title="Show the solution (you can undo this)">Give up</button>
       <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
@@ -152,6 +169,7 @@
     <ul class="keys">
       <li>Click or tap a cell to shade it, again to mark it unshaded, and again to clear it. Right-click goes the other way.</li>
       <li>Drag across cells to do the same to each of them.</li>
+      <li>Try: guess in blue to see where it leads, then keep or discard the guess.</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redoes.</li>
     </ul>
   </section>
@@ -248,7 +266,7 @@
       };
       for (let i = 0; i < rules.length; ) {
         changed = false;
-        if (rules[i].rule(state, set) === false) return first ? { why: "contradiction", cells } : false;
+        if (rules[i].rule(state, set) === false) return first ? { why: "contradiction", rule: rules[i].why, cells } : false;
         if (changed && first) return { why: rules[i].why, cells };
         i = changed ? 0 : i + 1;
       }
@@ -965,7 +983,11 @@
   // src/shading/kinds.js
   var SIZES = [6, 8, 10, 12, 14];
   var validGrid = (p, key) => p && SIZES.includes(p.n) && Array.isArray(p[key]) && p[key].length === p.n ** 2 && Array.isArray(p.solution) && p.solution.length === p.n ** 2;
-  var PROBE = (shaded) => `If this cell were ${shaded ? "unshaded" : "shaded"}, the rules would lead to a contradiction a few steps on, so it's ${shaded ? "shaded" : "unshaded"}.`;
+  var PROBE = (shaded, { chain = [], broken } = {}, brokenText = {}) => {
+    const follow = !chain.length ? "" : chain.length === 1 ? "the cell outlined in blue would follow, and then " : `the ${chain.length} cells outlined in blue would follow (as shown), and then `;
+    const end = brokenText[broken] ?? "the rules would be broken";
+    return `If this cell were ${shaded ? "unshaded" : "shaded"}, ${follow}${end}. So it's ${shaded ? "shaded" : "unshaded"}.`;
+  };
   var KINDS = {
     islands: {
       name: "Islands",
@@ -987,6 +1009,15 @@
         reach: () => "No numbered island can reach this cell with the cells its number allows, so it's shaded.",
         joined: () => "The shaded cells must all be joined up, and some can only join the rest through this cell, so it's shaded.",
         probe: PROBE
+      },
+      // (what a wrong answer leads to, for a probe hint: "and then …")
+      broken: {
+        count: "there would be more shaded or unshaded cells than the numbers allow",
+        block: "a 2 \xD7 2 block would be shaded",
+        complete: "an island would have two numbers, or be bigger than its number",
+        exit: "an island would be walled in before it reached its number",
+        reach: "a cell marked unshaded couldn't be reached by any island",
+        joined: "the shaded cells would be cut apart"
       }
     },
     duplicates: {
@@ -1007,6 +1038,11 @@
         pair: () => "Two of this number are side by side in this cell's row or column, and one of them stays unshaded, so this one is shaded.",
         joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
         probe: PROBE
+      },
+      broken: {
+        beside: "two shaded cells would be side by side",
+        twin: "a number would be unshaded twice in a row or column",
+        joined: "the unshaded cells would be cut apart"
       }
     }
   };
@@ -1030,16 +1066,16 @@
       return [r > 0 && c - n, r < n - 1 && c + n, k > 0 && c - 1, k < n - 1 && c + 1].filter((b) => b !== false);
     });
   }
-  function groupsOf(state, near, keep) {
+  function groupsOf(state, near, keep2) {
     const label = new Int32Array(state.length).fill(-1);
     const groups = [];
     for (let c = 0; c < state.length; c++) {
-      if (label[c] >= 0 || !keep(c)) continue;
+      if (label[c] >= 0 || !keep2(c)) continue;
       const group = [c];
       label[c] = groups.length;
       for (let i = 0; i < group.length; i++) {
         for (const b of near[group[i]]) {
-          if (label[b] < 0 && keep(b)) {
+          if (label[b] < 0 && keep2(b)) {
             label[b] = groups.length;
             group.push(b);
           }
@@ -1109,7 +1145,7 @@
       };
       for (let i = 0; i < rules.length; ) {
         changed = false;
-        if (rules[i].rule(state, set) === false) return first ? { why: "contradiction", cells } : false;
+        if (rules[i].rule(state, set) === false) return first ? { why: "contradiction", rule: rules[i].why, cells } : false;
         if (changed && first) return { why: rules[i].why, cells };
         i = changed ? 0 : i + 1;
       }
@@ -1147,15 +1183,29 @@
       const cell = step.cells[0];
       return { cell, value: trial[cell], why: step.why };
     }
+    let best = null;
     for (let c = 0; c < state.length; c++) {
       if (state[c] !== UNKNOWN) continue;
       for (const v of [SHADED, UNSHADED]) {
         const tried = state.slice();
         tried[c] = v;
-        if (!puzzle.settle(tried)) return { cell: c, value: v === SHADED ? UNSHADED : SHADED, why: "probe" };
+        if (puzzle.settle(tried)) continue;
+        const why = explain(puzzle, state, c, v);
+        if (why && (!best || why.chain.length < best.chain.length)) best = { cell: c, value: v === SHADED ? UNSHADED : SHADED, why: "probe", ...why };
       }
     }
-    return null;
+    return best;
+  }
+  function explain(puzzle, state, c, v) {
+    const trial = state.slice();
+    trial[c] = v;
+    const chain = [];
+    for (; ; ) {
+      const step = puzzle.settle(trial, { first: true });
+      if (!step) return null;
+      if (step.why === "contradiction") return { chain, broken: step.rule };
+      for (const cell of step.cells) chain.push({ cell, value: trial[cell], why: step.why });
+    }
   }
   function untilLevel(attempt3, difficulty, time) {
     const until = Date.now() + time;
@@ -1844,7 +1894,11 @@
   var SIZES = [6, 8, 10, 12, 14];
   var DIFFICULTIES = ["easy", "hard"];
   var validGrid = (p, key) => p && SIZES.includes(p.n) && Array.isArray(p[key]) && p[key].length === p.n ** 2 && Array.isArray(p.solution) && p.solution.length === p.n ** 2;
-  var PROBE = (shaded) => `If this cell were ${shaded ? "unshaded" : "shaded"}, the rules would lead to a contradiction a few steps on, so it's ${shaded ? "shaded" : "unshaded"}.`;
+  var PROBE = (shaded, { chain = [], broken } = {}, brokenText = {}) => {
+    const follow = !chain.length ? "" : chain.length === 1 ? "the cell outlined in blue would follow, and then " : `the ${chain.length} cells outlined in blue would follow (as shown), and then `;
+    const end = brokenText[broken] ?? "the rules would be broken";
+    return `If this cell were ${shaded ? "unshaded" : "shaded"}, ${follow}${end}. So it's ${shaded ? "shaded" : "unshaded"}.`;
+  };
   var KINDS = {
     islands: {
       name: "Islands",
@@ -1866,6 +1920,15 @@
         reach: () => "No numbered island can reach this cell with the cells its number allows, so it's shaded.",
         joined: () => "The shaded cells must all be joined up, and some can only join the rest through this cell, so it's shaded.",
         probe: PROBE
+      },
+      // (what a wrong answer leads to, for a probe hint: "and then …")
+      broken: {
+        count: "there would be more shaded or unshaded cells than the numbers allow",
+        block: "a 2 \xD7 2 block would be shaded",
+        complete: "an island would have two numbers, or be bigger than its number",
+        exit: "an island would be walled in before it reached its number",
+        reach: "a cell marked unshaded couldn't be reached by any island",
+        joined: "the shaded cells would be cut apart"
       }
     },
     duplicates: {
@@ -1886,6 +1949,11 @@
         pair: () => "Two of this number are side by side in this cell's row or column, and one of them stays unshaded, so this one is shaded.",
         joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
         probe: PROBE
+      },
+      broken: {
+        beside: "two shaded cells would be side by side",
+        twin: "a number would be unshaded twice in a row or column",
+        joined: "the unshaded cells would be cut apart"
       }
     }
   };
@@ -1927,7 +1995,7 @@
       n: SIZES.includes(saved?.settings?.n) ? saved.settings.n : 10,
       difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "easy"
     };
-    const tab2 = { kind, settings, puzzle: null, marks: null, hints: 0, revealed: false, undo: [], redo: [] };
+    const tab2 = { kind, settings, puzzle: null, marks: null, hints: 0, revealed: false, undo: [], redo: [], trial: null };
     if (k.valid(saved?.puzzle)) {
       tab2.puzzle = saved.puzzle;
       const cells = saved.puzzle.n ** 2;
@@ -1942,10 +2010,13 @@
   var checked = null;
   var pending = null;
   var wrongShown = -1;
+  var ghosts = [];
+  var failed = null;
   var kindOf = () => KINDS[tab.kind];
-  function solverState() {
+  var shown = () => tab.trial ? tab.marks.map((m, c) => m || tab.trial.marks[c]) : tab.marks;
+  function solverState(marks = tab.marks) {
     const k = kindOf();
-    return tab.marks.map((m, c) => k.fixed(tab.puzzle, c) || m === DOT ? UNSHADED : m === SHADE ? SHADED : UNKNOWN);
+    return marks.map((m, c) => k.fixed(tab.puzzle, c) || m === DOT ? UNSHADED : m === SHADE ? SHADED : UNKNOWN);
   }
   function wrongCells() {
     const { solution } = tab.puzzle;
@@ -1983,14 +2054,21 @@
   new ResizeObserver(sizeCells).observe(boardEl);
   function draw() {
     if (!tab.puzzle) return;
-    const { clashes, done } = clashesEl.checked ? kindOf().clashes(tab.puzzle, solverState()) : { clashes: /* @__PURE__ */ new Set(), done: /* @__PURE__ */ new Set() };
+    const { clashes, done } = clashesEl.checked ? kindOf().clashes(tab.puzzle, solverState(shown())) : { clashes: /* @__PURE__ */ new Set(), done: /* @__PURE__ */ new Set() };
+    const guess = tab.trial?.marks;
     const errors = new Set(errorsEl.checked ? wrongCells() : []);
     for (const [c, el] of cellEls.entries()) {
       el.classList.toggle("clash", clashes.has(c));
       el.classList.toggle("done", done.has(c));
       el.classList.toggle("error", errors.has(c));
+      const ghost = ghosts.find((g) => g.cell === c);
+      el.classList.toggle("ghost-shaded", ghost?.value === SHADED);
+      el.classList.toggle("ghost-unshaded", ghost?.value === UNSHADED);
       el.classList.toggle("shaded", tab.marks[c] === SHADE);
       el.classList.toggle("dot", tab.marks[c] === DOT);
+      el.classList.toggle("try-shaded", guess?.[c] === SHADE);
+      el.classList.toggle("try-dot", guess?.[c] === DOT);
+      el.classList.toggle("try-start", (tab.trial?.start ?? failed?.cell) === c);
       el.classList.toggle("hint", pending?.cell === c);
       el.classList.toggle("wrong", wrongShown === c);
     }
@@ -2015,7 +2093,8 @@
       messageEl.textContent = making ? "Making a puzzle\u2026" : "";
       boardEl.classList.remove("solved");
       if (!tab.puzzle) boardEl.replaceChildren();
-      for (const id of ["hint", "check", "give-up", "undo", "redo", "restart"]) $(id).disabled = true;
+      for (const id of ["hint", "check", "give-up", "undo", "redo", "restart", "try"]) $(id).disabled = true;
+      trialEl.hidden = true;
       return;
     }
     const { n, level, difficulty } = tab.puzzle;
@@ -2024,19 +2103,26 @@
     boardEl.classList.toggle("solved", solved);
     messageEl.className = solved && !tab.revealed ? "message solved" : "message";
     messageEl.textContent = solved && tab.revealed ? "Here's the solution." : solved && tab.hints ? `Solved, with ${tab.hints === 1 ? "1 hint" : `${tab.hints} hints`}.` : solved ? "Solved!" : checked || "";
-    for (const id of ["hint", "check", "give-up"]) $(id).disabled = solved;
-    $("undo").disabled = !tab.undo.length;
-    $("redo").disabled = !tab.redo.length;
-    $("restart").disabled = !touched();
+    const trying = tab.trial !== null;
+    for (const id of ["hint", "check", "give-up"]) $(id).disabled = solved || trying;
+    $("undo").disabled = !layer().undo.length;
+    $("redo").disabled = !layer().redo.length;
+    $("restart").disabled = !touched() || trying;
+    tryEl.disabled = solved || trying;
+    tryEl.ariaPressed = String(trying);
+    showTrying();
     draw();
   }
+  var layer = () => tab.trial ?? tab;
   function apply(cells, after) {
-    const before = cells.map((c) => tab.marks[c]);
+    const L = layer();
+    const before = cells.map((c) => L.marks[c]);
     const changed = cells.filter((c, i) => before[i] !== after[i]);
     if (!changed.length) return false;
-    tab.undo.push([cells, before, after]);
-    tab.redo = [];
-    cells.forEach((c, i) => tab.marks[c] = after[i]);
+    L.undo.push([cells, before, after]);
+    L.redo = [];
+    cells.forEach((c, i) => L.marks[c] = after[i]);
+    if (tab.trial && tab.trial.start < 0) tab.trial.start = changed[0];
     changedNow();
     return true;
   }
@@ -2044,27 +2130,33 @@
     checked = null;
     pending = null;
     wrongShown = -1;
+    ghosts = [];
+    failed = null;
     save();
     update();
   }
   function undo() {
-    const change = tab.undo.pop();
+    const L = layer();
+    const change = L.undo.pop();
     if (!change) return;
     const [cells, before] = change;
-    cells.forEach((c, i) => tab.marks[c] = before[i]);
-    tab.redo.push(change);
+    cells.forEach((c, i) => L.marks[c] = before[i]);
+    L.redo.push(change);
+    if (tab.trial && !tab.trial.undo.length) tab.trial.start = -1;
     changedNow();
   }
   function redo() {
-    const change = tab.redo.pop();
+    const L = layer();
+    const change = L.redo.pop();
     if (!change) return;
     const [cells, , after] = change;
-    cells.forEach((c, i) => tab.marks[c] = after[i]);
-    tab.undo.push(change);
+    cells.forEach((c, i) => L.marks[c] = after[i]);
+    L.undo.push(change);
+    if (tab.trial && tab.trial.start < 0) tab.trial.start = cells[0];
     changedNow();
   }
   var drag = null;
-  var playable = (c) => tab.puzzle && !kindOf().fixed(tab.puzzle, c) && !isSolved();
+  var playable = (c) => tab.puzzle && !kindOf().fixed(tab.puzzle, c) && !isSolved() && !(tab.trial && tab.marks[c]);
   var cellAt = (x, y) => {
     const el = document.elementFromPoint(x, y)?.closest?.(".cell");
     return el && boardEl.contains(el) ? Number(el.dataset.cell) : -1;
@@ -2072,10 +2164,11 @@
   function paint(c) {
     if (c < 0 || !playable(c) || drag.cells.includes(c)) return;
     drag.cells.push(c);
-    drag.before.push(tab.marks[c]);
-    tab.marks[c] = drag.mark;
+    drag.before.push(layer().marks[c]);
+    layer().marks[c] = drag.mark;
     pending = null;
     wrongShown = -1;
+    ghosts = [];
     draw();
   }
   boardEl.addEventListener("pointerdown", (event) => {
@@ -2083,7 +2176,7 @@
     if (c < 0 || !playable(c) || drag) return;
     event.preventDefault();
     const back = event.button === 2;
-    const m = tab.marks[c];
+    const m = layer().marks[c];
     drag = { mark: back ? (m + 2) % 3 : (m + 1) % 3, cells: [], before: [] };
     boardEl.setPointerCapture(event.pointerId);
     paint(c);
@@ -2095,7 +2188,7 @@
     if (!drag) return;
     const { cells, before, mark } = drag;
     drag = null;
-    cells.forEach((c, i) => tab.marks[c] = before[i]);
+    cells.forEach((c, i) => layer().marks[c] = before[i]);
     apply(cells, cells.map(() => mark));
   };
   boardEl.addEventListener("pointerup", endDrag);
@@ -2140,7 +2233,7 @@
     const asked = { ...t.settings };
     const puzzle = await make(t.kind, asked.n, asked.difficulty);
     making = null;
-    Object.assign(t, { puzzle, marks: new Array(puzzle.n ** 2).fill(EMPTY), hints: 0, revealed: false, undo: [], redo: [] });
+    Object.assign(t, { puzzle, marks: new Array(puzzle.n ** 2).fill(EMPTY), hints: 0, revealed: false, undo: [], redo: [], trial: null });
     if (t !== tab) {
       store(`shading-${t.kind}`, { puzzle, marks: t.marks, hints: 0, revealed: false, settings: t.settings });
       return tab.puzzle ? update() : newPuzzle();
@@ -2165,6 +2258,8 @@
     checked = null;
     pending = null;
     wrongShown = -1;
+    ghosts = [];
+    failed = null;
     if (tab.puzzle) {
       build();
       update();
@@ -2211,10 +2306,11 @@
   $("hint").addEventListener("click", () => {
     if (!tab.puzzle || isSolved()) return;
     if (pending) {
-      const { cell, value, text: text2 } = pending;
+      const { cell, value, text: text2, chain } = pending;
       tab.hints++;
       apply([cell], [value === SHADED ? SHADE : DOT]);
       checked = text2;
+      ghosts = chain ?? [];
       update();
       return;
     }
@@ -2232,11 +2328,59 @@
       step = { cell, value: tab.puzzle.solution[cell], why: null };
     }
     const shaded = step.value === SHADED;
-    const text = step.why ? k.why[step.why](shaded) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
-    pending = { cell: step.cell, value: step.value, text };
+    const text = step.why ? k.why[step.why](shaded, step, k.broken) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
+    pending = { cell: step.cell, value: step.value, text, chain: step.chain };
     checked = `Look at the cell outlined in purple. ${step.why ? "Click Hint again to see why and fill it in." : "There's no simple step from here, so the next click on Hint will just fill it in."}`;
     update();
   });
+  var tryEl = $("try");
+  var trialEl = $("trial");
+  tryEl.addEventListener("click", () => {
+    if (!tab.puzzle || tab.trial || isSolved()) return;
+    tab.trial = { marks: new Array(tab.marks.length).fill(EMPTY), undo: [], redo: [], start: -1 };
+    changedNow();
+  });
+  function keep() {
+    const { marks } = tab.trial;
+    tab.trial = null;
+    const cells = marks.flatMap((m, c) => m ? [c] : []);
+    if (!apply(cells, cells.map((c) => marks[c]))) changedNow();
+  }
+  function discard() {
+    const { marks, start } = tab.trial;
+    const clashed = kindOf().clashes(tab.puzzle, solverState(shown())).clashes.size > 0;
+    tab.trial = null;
+    changedNow();
+    if (clashed && start >= 0) {
+      failed = { cell: start, mark: marks[start] };
+      update();
+    }
+  }
+  function showTrying() {
+    trialEl.hidden = !tab.trial && !failed;
+    if (trialEl.hidden) return;
+    const button = (text, title, action) => {
+      const el = Object.assign(document.createElement("button"), { type: "button", textContent: text, title });
+      el.addEventListener("click", action);
+      return el;
+    };
+    if (tab.trial) {
+      trialEl.replaceChildren(
+        "Trying: your guesses are in blue. ",
+        button("Keep", "Make the blue marks ordinary ones", keep),
+        button("Discard", "Take the blue marks away", discard)
+      );
+    } else {
+      const other = failed.mark === SHADE ? "unshaded" : "shaded";
+      trialEl.replaceChildren(
+        `That guess led to a clash. If the rest of it followed from the first cell (outlined), that cell must be ${other}. `,
+        button(`Make it ${other}`, "Set the first cell of the guess the other way", () => {
+          const { cell, mark } = failed;
+          apply([cell], [mark === SHADE ? DOT : SHADE]);
+        })
+      );
+    }
+  }
   for (const el of [errorsEl, clashesEl]) {
     el.addEventListener("change", () => {
       store("shading-options", { errors: errorsEl.checked, clashes: clashesEl.checked });

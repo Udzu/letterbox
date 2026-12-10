@@ -93,7 +93,8 @@ export function joining(state, near, colour) {
 // follow from it (set(cell, value)) and returning false at a contradiction. The rules are tried in order (the
 // simplest first), going back to the first after any change, until none changes anything. Gives false at a
 // contradiction, else true; with first, it stops after the first rule that changes something, and gives
-// { why, cells } (that rule's name and the cells it set), or null if none does.
+// { why, cells } (that rule's name and the cells it set), or null if none does, or at a contradiction
+// { why: "contradiction", rule } (the rule broken).
 export function settler(rules) {
   return (state, { first = false } = {}) => {
     const cells = [];
@@ -107,7 +108,7 @@ export function settler(rules) {
     };
     for (let i = 0; i < rules.length; ) {
       changed = false;
-      if (rules[i].rule(state, set) === false) return first ? { why: "contradiction", cells } : false;
+      if (rules[i].rule(state, set) === false) return first ? { why: "contradiction", rule: rules[i].why, cells } : false;
       if (changed && first) return { why: rules[i].why, cells };
       i = changed ? 0 : i + 1;
     }
@@ -146,7 +147,8 @@ export function levelOf(puzzle) {
 }
 
 // The next step from a state that's right so far: { cell, value, why }, why being the name of the rule that gives
-// it, or "probe" for a cell whose other answer leads to a contradiction; null if there's none.
+// it, or "probe" for a cell whose other answer leads to a contradiction (with the steps there, as for explain);
+// null if there's none. Of the probes, the one with the fewest steps to its contradiction.
 export function nextStep(puzzle, state) {
   const trial = state.slice();
   const step = puzzle.settle(trial, { first: true });
@@ -154,15 +156,32 @@ export function nextStep(puzzle, state) {
     const cell = step.cells[0];
     return { cell, value: trial[cell], why: step.why };
   }
+  let best = null;
   for (let c = 0; c < state.length; c++) {
     if (state[c] !== UNKNOWN) continue;
     for (const v of [SHADED, UNSHADED]) {
       const tried = state.slice();
       tried[c] = v;
-      if (!puzzle.settle(tried)) return { cell: c, value: v === SHADED ? UNSHADED : SHADED, why: "probe" };
+      if (puzzle.settle(tried)) continue;
+      const why = explain(puzzle, state, c, v);
+      if (why && (!best || why.chain.length < best.chain.length)) best = { cell: c, value: v === SHADED ? UNSHADED : SHADED, why: "probe", ...why };
     }
   }
-  return null;
+  return best;
+}
+
+// Why cell c can't be v: the cells that would follow by the rules, one rule at a time ({ cell, value, why } each),
+// until one is broken: { chain, broken } (broken being that rule's name), or null if none is.
+export function explain(puzzle, state, c, v) {
+  const trial = state.slice();
+  trial[c] = v;
+  const chain = [];
+  for (;;) {
+    const step = puzzle.settle(trial, { first: true });
+    if (!step) return null;
+    if (step.why === "contradiction") return { chain, broken: step.rule };
+    for (const cell of step.cells) chain.push({ cell, value: trial[cell], why: step.why });
+  }
 }
 
 // Look for a solution other than the one given (to test generated puzzles): depth first, setting each undecided

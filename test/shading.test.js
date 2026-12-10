@@ -67,6 +67,12 @@ test("hints step through to the solution", () => {
     for (let step = nextStep(puzzle, state); step; step = nextStep(puzzle, state)) {
       assert.equal(step.value, p.solution[step.cell], kind);
       assert.ok(KINDS[kind].why[step.why], `${kind} ${step.why}`);
+      if (step.why === "probe") {
+        // (an explained probe: the steps from the other answer, until a rule is broken)
+        assert.ok(KINDS[kind].broken[step.broken], `${kind} broken ${step.broken}`);
+        assert.ok(step.chain.every(({ cell, value }) => state[cell] === UNKNOWN && value !== undefined));
+        assert.match(KINDS[kind].why.probe(step.value === SHADED, step, KINDS[kind].broken), /^If this cell were/);
+      }
       whys.add(step.why);
       state[step.cell] = step.value;
     }
