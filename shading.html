@@ -87,6 +87,8 @@
   .board .walls { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .board .walls path { fill: none; stroke: #222; stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linecap: square; }
   .board .walls path.casing { stroke: #fff; stroke-width: 7px; stroke-linecap: butt; }
+  /* (outlines a hint, a guess or a mistake puts round a cell show over the room walls) */
+  .cell.hint, .cell.wrong, .cell.ghost-shaded, .cell.ghost-unshaded, .cell.try-start { z-index: 1; }
   .board.solved { cursor: default; }
   .cell { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; font-size: calc(var(--cell) * 0.55); line-height: 1; }
   .cell.shaded { background: #2b2b2b; color: #8a8a8a; }
