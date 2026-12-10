@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SHADED, UNKNOWN, UNSHADED, findOther, levelOf, nextStep, probe } from "../src/shading/grid.js";
-import { duplicatesClashes, islandsClashes } from "../src/shading/clashes.js";
+import { duplicatesClashes, islandsClashes, rectanglesClashes, roomsClashes } from "../src/shading/clashes.js";
 import { generateIslands, islandsPuzzle } from "../src/shading/islands.js";
 import { generateDuplicates, duplicatesPuzzle } from "../src/shading/duplicates.js";
+import { generateRooms, roomsPuzzle } from "../src/shading/rooms.js";
+import { generateRectangles, rectanglesPuzzle } from "../src/shading/rectangles.js";
 import { DIFFICULTIES, KINDS, SIZES } from "../src/shading/kinds.js";
 
 const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -11,6 +13,8 @@ const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const MAKERS = [
   ["islands", (n, d, random) => generateIslands(n, d, { random }), (p) => islandsPuzzle(p.n, p.clues)],
   ["duplicates", (n, d, random) => generateDuplicates(n, d, { random }), (p) => duplicatesPuzzle(p.n, p.numbers)],
+  ["rooms", (n, d, random) => generateRooms(n, d, { random }), (p) => roomsPuzzle(p.n, p.rooms, p.clues)],
+  ["rectangles", (n, d, random) => generateRectangles(n, d, { random }), (p) => rectanglesPuzzle(p.n, p.clues)],
 ];
 
 test("generated puzzles have one solution, at the difficulty asked for", () => {
@@ -118,4 +122,36 @@ test("clashes: what breaks the rules", () => {
   assert.deepEqual([...duplicatesClashes({ n: 3, numbers }, [S, S, _, _, _, _, _, _, _]).clashes].sort(), [0, 1]);
   assert.deepEqual([...duplicatesClashes({ n: 3, numbers }, [U, U, _, _, _, _, _, _, _]).clashes].sort(), [0, 1]);
   assert.deepEqual([...duplicatesClashes({ n: 3, numbers }, [_, S, _, S, _, _, _, _, _]).clashes], [0]);
+});
+
+test("clashes in rooms", () => {
+  const S = SHADED;
+  const U = UNSHADED;
+  const _ = UNKNOWN;
+  // (3 × 3: rooms are the left column, the middle column and the right column; the left one numbered 1)
+  const p = { n: 3, rooms: [0, 1, 2, 0, 1, 2, 0, 1, 2], clues: [1, -1, -1] };
+  // (a line of unshaded cells across all three rooms)
+  assert.deepEqual([...roomsClashes(p, [U, U, U, _, _, _, _, _, _]).clashes].sort(), [0, 1, 2]);
+  // (too many shaded in a room, and side by side)
+  assert.deepEqual([...roomsClashes(p, [S, _, _, S, _, _, _, _, _]).clashes].sort(), [0, 3]);
+  // (a room with just enough is done)
+  assert.deepEqual([...roomsClashes(p, [S, _, _, U, _, _, _, _, _]).done], []);
+  assert.deepEqual([...roomsClashes(p, [S, _, _, U, _, _, U, _, _]).done], [0]);
+  const random = seeded(9);
+  const r = generateRooms(8, "easy", { random });
+  assert.equal(roomsClashes(r, r.solution).clashes.size, 0);
+});
+
+test("clashes in rectangles", () => {
+  const S = SHADED;
+  const U = UNSHADED;
+  const _ = UNKNOWN;
+  const clues = [2, 0, 0, 0, 0, 0, 0, 0, 0];
+  // (an L of unshaded cells, three of a 2 × 2 block with a shaded one)
+  assert.deepEqual([...rectanglesClashes({ n: 3, clues }, [U, U, _, U, S, _, _, _, _]).clashes].sort(), [0, 1, 3, 4]);
+  // (a 2 walled in at its size is done)
+  assert.deepEqual([...rectanglesClashes({ n: 3, clues }, [U, U, S, S, S, U, _, _, _]).done], [0]);
+  const random = seeded(4);
+  const r = generateRectangles(8, "easy", { random });
+  assert.equal(rectanglesClashes(r, r.solution).clashes.size, 0);
 });

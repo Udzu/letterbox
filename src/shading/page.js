@@ -66,6 +66,7 @@ let checked = null; // the message from the last Check or hint, shown until the 
 let pending = null; // a hint shown but not yet filled in: { cell, value, text }
 let wrongShown = -1; // a wrong cell a hint picked out
 let ghosts = []; // after a probe hint, what would have followed from the other answer: { cell, value } each
+let abouts = []; // after a hint, the cells it followed from (such as a number), outlined
 
 // ---- the puzzle's state
 
@@ -110,7 +111,27 @@ function build() {
     if (k.fixed(tab.puzzle, c)) el.classList.add("clue");
     return el;
   });
-  boardEl.replaceChildren(...cellEls);
+  // (thick lines between rooms, for a kind with them)
+  const walls = k.walls?.(tab.puzzle);
+  const extra = [];
+  if (walls) {
+    const path = [];
+    for (let r = 0; r < n; r++) {
+      for (let x = 0; x < n; x++) {
+        const c = r * n + x;
+        if (x < n - 1 && walls[c] !== walls[c + 1]) path.push(`M${x + 1} ${r}v1`);
+        if (r < n - 1 && walls[c] !== walls[c + n]) path.push(`M${x} ${r + 1}h1`);
+      }
+    }
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("walls");
+    svg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    // (a light edge either side of each line, so it shows between shaded cells too)
+    svg.innerHTML = `<path class="casing" d="${path.join("")}"/><path d="${path.join("")}"/>`;
+    extra.push(svg);
+  }
+  boardEl.replaceChildren(...cellEls, ...extra);
   sizeCells();
 }
 // (the numbers' size follows the cells')
@@ -137,6 +158,7 @@ function draw() {
     el.classList.toggle("try-dot", guess?.[c] === DOT);
     el.classList.toggle("try-start", tab.trial?.start === c);
     el.classList.toggle("hint", pending?.cell === c);
+    el.classList.toggle("about", (pending?.about ?? abouts).includes(c));
     el.classList.toggle("wrong", wrongShown === c);
   }
 }
@@ -208,6 +230,7 @@ function changedNow() {
   pending = null;
   wrongShown = -1;
   ghosts = [];
+  abouts = [];
   save();
   update();
 }
@@ -249,6 +272,7 @@ function paint(c) {
   pending = null;
   wrongShown = -1;
   ghosts = [];
+  abouts = [];
   draw();
 }
 boardEl.addEventListener("pointerdown", (event) => {
@@ -352,6 +376,7 @@ function show(kind) {
   pending = null;
   wrongShown = -1;
   ghosts = [];
+  abouts = [];
   if (tab.puzzle) {
     build();
     update();
@@ -406,12 +431,14 @@ $("check").addEventListener("click", () => {
 $("hint").addEventListener("click", () => {
   if (!tab.puzzle || isSolved()) return;
   if (pending) {
-    const { cell, value, text, chain } = pending;
+    const { cell, value, text, chain, about } = pending;
     tab.hints++;
     apply([cell], [value === SHADED ? SHADE : DOT]);
     checked = text;
     // (for a probe, what would have followed from the other answer, until the next change)
     ghosts = chain ?? [];
+    // (and what it follows from, such as a number, still outlined)
+    abouts = about;
     update();
     return;
   }
@@ -430,8 +457,8 @@ $("hint").addEventListener("click", () => {
     step = { cell, value: tab.puzzle.solution[cell], why: null };
   }
   const shaded = step.value === SHADED;
-  const text = step.why ? k.why[step.why](shaded, step, k.broken) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
-  pending = { cell: step.cell, value: step.value, text, chain: step.chain };
+  const text = step.why ? k.why[step.why](shaded, step, k.broken, tab.puzzle) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
+  pending = { cell: step.cell, value: step.value, text, chain: step.chain, about: step.about ?? [] };
   checked = `Look at the cell outlined in purple. ${step.why ? "Click Hint again to see why and fill it in." : "There's no simple step from here, so the next click on Hint will just fill it in."}`;
   update();
 });

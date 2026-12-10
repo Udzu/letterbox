@@ -93,23 +93,27 @@ export function joining(state, near, colour) {
 // follow from it (set(cell, value)) and returning false at a contradiction. The rules are tried in order (the
 // simplest first), going back to the first after any change, until none changes anything. Gives false at a
 // contradiction, else true; with first, it stops after the first rule that changes something, and gives
-// { why, cells } (that rule's name and the cells it set), or null if none does, or at a contradiction
+// { why, cells, about } (that rule's name, the cells it set, and what it said the first was set because of, if
+// anything: set(cell, value, about), such as the cells of a number it follows from), or null if none does, or at a
+// contradiction
 // { why: "contradiction", rule } (the rule broken).
 export function settler(rules) {
   return (state, { first = false } = {}) => {
     const cells = [];
+    let about;
     let changed = false;
-    const set = (c, v) => {
+    const set = (c, v, what) => {
       if (state[c] === UNKNOWN) {
         state[c] = v;
         changed = true;
+        if (first && !cells.length) about = what;
         if (first) cells.push(c);
       }
     };
     for (let i = 0; i < rules.length; ) {
       changed = false;
       if (rules[i].rule(state, set) === false) return first ? { why: "contradiction", rule: rules[i].why, cells } : false;
-      if (changed && first) return { why: rules[i].why, cells };
+      if (changed && first) return { why: rules[i].why, cells, about };
       i = changed ? 0 : i + 1;
     }
     return first ? null : true;
@@ -139,10 +143,11 @@ export function probe(puzzle, state) {
 
 // How hard a puzzle is: "easy" if the rules alone solve it, "hard" if it takes probing too, or null if neither
 // does (or it contradicts itself).
-export function levelOf(puzzle) {
+export function levelOf(puzzle, { probing = true } = {}) {
   const state = puzzle.start();
   if (!puzzle.settle(state)) return null;
   if (!state.includes(UNKNOWN)) return "easy";
+  if (!probing) return null;
   return probe(puzzle, state) && !state.includes(UNKNOWN) ? "hard" : null;
 }
 
@@ -154,7 +159,7 @@ export function nextStep(puzzle, state) {
   const step = puzzle.settle(trial, { first: true });
   if (step && step.cells.length) {
     const cell = step.cells[0];
-    return { cell, value: trial[cell], why: step.why };
+    return { cell, value: trial[cell], why: step.why, about: step.about };
   }
   let best = null;
   for (let c = 0; c < state.length; c++) {

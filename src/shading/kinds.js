@@ -1,11 +1,13 @@
 // The kinds of puzzle on the Shading page (a tab each): how to make one, its rules for the solver, what it shows in
 // each cell, and the words for its rules and hints. A puzzle (as stored) is { n, difficulty, level, solution } and
-// the kind's clues; see islands.js and duplicates.js.
+// the kind's clues; see islands.js, duplicates.js, rooms.js and rectangles.js.
 
 import { SHADED } from "./grid.js";
 import { duplicatesPuzzle, generateDuplicates } from "./duplicates.js";
 import { generateIslands, islandsPuzzle } from "./islands.js";
-import { duplicatesClashes, islandsClashes } from "./clashes.js";
+import { generateRooms, roomsPuzzle } from "./rooms.js";
+import { generateRectangles, rectanglesPuzzle } from "./rectangles.js";
+import { duplicatesClashes, islandsClashes, rectanglesClashes, roomCorners, roomsClashes } from "./clashes.js";
 
 export const SIZES = [6, 8, 10, 12, 14];
 export const DIFFICULTIES = ["easy", "hard"];
@@ -13,7 +15,8 @@ export const DIFFICULTIES = ["easy", "hard"];
 const validGrid = (p, key) => p && SIZES.includes(p.n) && Array.isArray(p[key]) && p[key].length === p.n ** 2
   && Array.isArray(p.solution) && p.solution.length === p.n ** 2;
 
-// why a cell is shaded or unshaded, by the rule that settles it (see the rules in islands.js and duplicates.js)
+// why a cell is shaded or unshaded, by the rule that settles it (see the rules in islands.js and duplicates.js):
+// why[rule](shaded, step, broken, puzzle), step being as from nextStep in grid.js
 // (a probe hint: what would follow from the other answer, as for explain in grid.js, and the rule it breaks)
 const PROBE = (shaded, { chain = [], broken } = {}, brokenText = {}) => {
   const follow = !chain.length ? "" : chain.length === 1 ? "the cell outlined in blue would follow, and then " : `the ${chain.length} cells outlined in blue would follow (as shown), and then `;
@@ -54,6 +57,36 @@ export const KINDS = {
       joined: "the shaded cells would be cut apart",
     },
   },
+  rectangles: {
+    name: "Rectangles",
+    rules: "Rectangles (similar to Mochikoro): shade and unshade cells so that the unshaded cells make rectangles, no two sharing an edge but all joined up through their corners. A number is the size of its rectangle, which holds no other number; some rectangles have none. No 2 × 2 block can be shaded.",
+    generate: (n, difficulty) => ({ difficulty, ...generateRectangles(n, difficulty) }),
+    puzzle: (p) => rectanglesPuzzle(p.n, p.clues),
+    valid: (p) => validGrid(p, "clues"),
+    // (the numbers, which are unshaded from the start)
+    label: (p, c) => p.clues[c] || "",
+    fixed: (p, c) => p.clues[c] > 0,
+    details: (p) => `${p.clues.filter(Boolean).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+    clashes: rectanglesClashes,
+    why: {
+      block: () => "The other three cells of a 2 × 2 block here are shaded, so this one isn't.",
+      corner: () => "The other three cells of a 2 × 2 block here are unshaded, so this one is too: otherwise the unshaded cells wouldn't make a rectangle.",
+      // (naming the number it follows from, which is outlined)
+      fit: (shaded, { about } = {}, broken, p) => {
+        const number = about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number nearby";
+        return shaded ? `Every rectangle ${number} could still make has this cell along its edge, so it's shaded.`
+          : `Every rectangle ${number} could still make covers this cell, so it's unshaded.`;
+      },
+      joined: () => "The unshaded cells must all be joined up, at least through corners, and some can only join the rest through this cell, so it's unshaded.",
+      probe: PROBE,
+    },
+    broken: {
+      block: "a 2 × 2 block would be shaded",
+      corner: "the unshaded cells wouldn't make a rectangle",
+      fit: "a number couldn't make its rectangle",
+      joined: "the unshaded cells would be cut apart",
+    },
+  },
   duplicates: {
     name: "Duplicates",
     rules: "Duplicates (similar to Hitori): shade and unshade cells so that no number is unshaded twice in a row or column. Shaded cells can't be side by side, and the unshaded cells must all be joined up.",
@@ -76,6 +109,39 @@ export const KINDS = {
     broken: {
       beside: "two shaded cells would be side by side",
       twin: "a number would be unshaded twice in a row or column",
+      joined: "the unshaded cells would be cut apart",
+    },
+  },
+  rooms: {
+    name: "Rooms",
+    rules: "Rooms (similar to Heyawake): shade and unshade cells so that each room with a number has that many shaded cells. Shaded cells can't be side by side, the unshaded cells must all be joined up, and no straight line of unshaded cells can cross more than one room's edge.",
+    generate: (n, difficulty) => ({ difficulty, ...generateRooms(n, difficulty) }),
+    puzzle: (p) => roomsPuzzle(p.n, p.rooms, p.clues),
+    valid: (p) => validGrid(p, "rooms") && Array.isArray(p.clues) && p.rooms.every((r) => Number.isInteger(r) && r >= 0 && r < p.clues.length),
+    // (each numbered room's number, in its top left cell)
+    label: (p, c) => {
+      const room = p.rooms[c];
+      return p.clues[room] >= 0 && roomCorners(p.rooms)[room] === c ? String(p.clues[room]) : "";
+    },
+    fixed: () => false,
+    walls: (p) => p.rooms,
+    details: (p) => `${p.clues.length} rooms, ${p.clues.filter((x) => x >= 0).length} numbered, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+    clashes: roomsClashes,
+    why: {
+      beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
+      count: (shaded) => (shaded ? "This room still needs as many shaded cells as it has cells left, so they're all shaded, this one included."
+        : "This room already has as many shaded cells as its number, so the rest, this one included, are unshaded."),
+      span: () => "Unshading this cell would make a straight line of unshaded cells cross two room edges, so it's shaded.",
+      fit: (shaded) => (shaded ? "Every way this room's shaded cells can fit, with none side by side, shades this cell, so it's shaded."
+        : "No way this room's shaded cells can fit, with none side by side, shades this cell, so it's unshaded."),
+      joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
+      probe: PROBE,
+    },
+    broken: {
+      beside: "two shaded cells would be side by side",
+      count: "a room would have more or fewer shaded cells than its number",
+      span: "a straight line of unshaded cells would cross two room edges",
+      fit: "a room's shaded cells couldn't fit without some side by side",
       joined: "the unshaded cells would be cut apart",
     },
   },
