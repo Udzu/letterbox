@@ -276,9 +276,9 @@ function countsFor(rooms, solution) {
 
 // One try at a puzzle: random rooms and a shading for them, every room numbered; while the rules leave cells
 // undecided, a change at one cell in each undecided area (its room split, or the solution changed there); then
-// numbers taken away (in a random order) while it can still be solved, with probing too unless easy. Gives
-// { puzzle, level } or null.
-function attempt(n, difficulty, { random, most = 5, least = 4, density = 0.3, repairs = 60, spread = 3, split = 0.25 }) {
+// numbers taken away (in a random order) while it can still be solved, with probing too unless easy; null if
+// rooms with a 0 cover more than `zeros` of the grid. Gives { puzzle, level } or null.
+function attempt(n, difficulty, { random, most = 5, least = 4, density = 0.3, repairs = 60, spread = 3, split = 0.25, zeros = 0.25 }) {
   const near = sides(n);
   const rooms = randomRooms(n, { most, least, random });
   const solution = randomShading(n, rooms, { density, random });
@@ -330,6 +330,8 @@ function attempt(n, difficulty, { random, most = 5, least = 4, density = 0.3, re
       if (level === "hard") break;
     }
   }
+  // (not too much of the grid in rooms with a 0: they're the plainest)
+  if (rooms.filter((r) => clues[r] === 0).length > zeros * n * n) return null;
   return { puzzle: { n, rooms, clues, solution }, level };
 }
 

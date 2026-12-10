@@ -87,7 +87,7 @@
   .board .walls path { fill: none; stroke: #222; stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linecap: square; }
   .board .walls path.casing { stroke: #fff; stroke-width: 7px; stroke-linecap: butt; }
   /* (outlines a hint, a guess or a mistake puts round a cell show over the room walls) */
-  .cell.hint, .cell.wrong, .cell.ghost-shaded, .cell.ghost-unshaded, .cell.try-start { z-index: 1; }
+  .cell.hint, .cell.about, .cell.wrong, .cell.ghost-shaded, .cell.ghost-unshaded, .cell.try-start { z-index: 1; }
   .board.solved { cursor: default; }
   .cell { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; font-size: calc(var(--cell) * 0.55); line-height: 1; }
   .cell.shaded { background: #2b2b2b; color: #8a8a8a; }
@@ -103,6 +103,8 @@
   /* Show errors: a cross on what doesn't match the solution */
   .cell.error::before { content: "✕"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.7); font-weight: 400; color: #e33; }
   .cell.hint { box-shadow: inset 0 0 0 3px #a35cff; }
+  /* (what a hint follows from, such as a number) */
+  .cell.about { outline: 3px dashed #a35cff; outline-offset: -4px; }
   /* after a probe hint: what would have followed from the other answer, outlined in blue */
   .cell.ghost-shaded, .cell.ghost-unshaded { box-shadow: inset 0 0 0 2px #2f7de1; }
   .cell.ghost-shaded:not(.shaded) { background: #b9cfee; }
@@ -140,7 +142,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Shading</b>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve shading puzzles, generated at the size and difficulty you pick.</p>

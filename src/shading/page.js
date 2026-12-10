@@ -66,6 +66,7 @@ let checked = null; // the message from the last Check or hint, shown until the 
 let pending = null; // a hint shown but not yet filled in: { cell, value, text }
 let wrongShown = -1; // a wrong cell a hint picked out
 let ghosts = []; // after a probe hint, what would have followed from the other answer: { cell, value } each
+let abouts = []; // after a hint, the cells it followed from (such as a number), outlined
 
 // ---- the puzzle's state
 
@@ -157,6 +158,7 @@ function draw() {
     el.classList.toggle("try-dot", guess?.[c] === DOT);
     el.classList.toggle("try-start", tab.trial?.start === c);
     el.classList.toggle("hint", pending?.cell === c);
+    el.classList.toggle("about", (pending?.about ?? abouts).includes(c));
     el.classList.toggle("wrong", wrongShown === c);
   }
 }
@@ -228,6 +230,7 @@ function changedNow() {
   pending = null;
   wrongShown = -1;
   ghosts = [];
+  abouts = [];
   save();
   update();
 }
@@ -269,6 +272,7 @@ function paint(c) {
   pending = null;
   wrongShown = -1;
   ghosts = [];
+  abouts = [];
   draw();
 }
 boardEl.addEventListener("pointerdown", (event) => {
@@ -372,6 +376,7 @@ function show(kind) {
   pending = null;
   wrongShown = -1;
   ghosts = [];
+  abouts = [];
   if (tab.puzzle) {
     build();
     update();
@@ -426,12 +431,14 @@ $("check").addEventListener("click", () => {
 $("hint").addEventListener("click", () => {
   if (!tab.puzzle || isSolved()) return;
   if (pending) {
-    const { cell, value, text, chain } = pending;
+    const { cell, value, text, chain, about } = pending;
     tab.hints++;
     apply([cell], [value === SHADED ? SHADE : DOT]);
     checked = text;
     // (for a probe, what would have followed from the other answer, until the next change)
     ghosts = chain ?? [];
+    // (and what it follows from, such as a number, still outlined)
+    abouts = about;
     update();
     return;
   }
@@ -450,8 +457,8 @@ $("hint").addEventListener("click", () => {
     step = { cell, value: tab.puzzle.solution[cell], why: null };
   }
   const shaded = step.value === SHADED;
-  const text = step.why ? k.why[step.why](shaded, step, k.broken) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
-  pending = { cell: step.cell, value: step.value, text, chain: step.chain };
+  const text = step.why ? k.why[step.why](shaded, step, k.broken, tab.puzzle) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
+  pending = { cell: step.cell, value: step.value, text, chain: step.chain, about: step.about ?? [] };
   checked = `Look at the cell outlined in purple. ${step.why ? "Click Hint again to see why and fill it in." : "There's no simple step from here, so the next click on Hint will just fill it in."}`;
   update();
 });

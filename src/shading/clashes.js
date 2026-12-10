@@ -4,6 +4,7 @@
 // many shaded cells as their numbers).
 
 import { SHADED, UNKNOWN, UNSHADED, groupsOf, sides } from "./grid.js";
+import { around } from "./rectangles.js";
 
 // (a group of cells with nothing undecided beside it: it can't grow)
 const closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
@@ -102,6 +103,40 @@ export function roomsClashes({ n, rooms, clues }, state) {
   }
   // (unshaded cells cut off from the rest by shaded ones: all but the biggest group)
   const { groups } = groupsOf(state, near, (c) => state[c] !== SHADED);
+  if (groups.length > 1) {
+    const biggest = groups.reduce((a, b) => (b.length > a.length ? b : a));
+    for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
+  }
+  return { clashes, done };
+}
+
+export function rectanglesClashes({ n, clues }, state) {
+  const near = sides(n);
+  const clashes = new Set();
+  const done = new Set();
+  // (a 2 × 2 block shaded, or with three unshaded cells and a shaded one)
+  for (let r = 0; r < n - 1; r++) {
+    for (let k = 0; k < n - 1; k++) {
+      const four = [r * n + k, r * n + k + 1, (r + 1) * n + k, (r + 1) * n + k + 1];
+      const shaded = four.filter((c) => state[c] === SHADED).length;
+      const unshaded = four.filter((c) => state[c] === UNSHADED).length;
+      if (shaded === 4 || (unshaded === 3 && shaded === 1)) for (const c of four) clashes.add(c);
+    }
+  }
+  // (a rectangle with two numbers, or bigger than its number, or walled in too small; one walled in at its size is
+  // done)
+  for (const group of groupsOf(state, near, (c) => state[c] === UNSHADED).groups) {
+    const numbers = group.filter((c) => clues[c]);
+    const shut = group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
+    if (numbers.length > 1) for (const c of numbers) clashes.add(c);
+    else if (numbers.length === 1) {
+      const [c] = numbers;
+      if (group.length > clues[c] || (shut && group.length < clues[c])) clashes.add(c);
+      else if (shut) done.add(c);
+    }
+  }
+  // (unshaded cells cut off from the rest, even through corners, by shaded ones: all but the biggest group)
+  const { groups } = groupsOf(state, around(n), (c) => state[c] !== SHADED);
   if (groups.length > 1) {
     const biggest = groups.reduce((a, b) => (b.length > a.length ? b : a));
     for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
