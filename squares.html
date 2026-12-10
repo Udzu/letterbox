@@ -110,6 +110,11 @@
   .cell.selected::after { content: ""; position: absolute; inset: 0; background: rgba(60, 140, 255, 0.32); box-shadow: inset 0 0 0 2px rgba(30, 110, 230, 0.6); }
   .cell .value { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * 0.62); color: #1757c2; }
   .cell .value.given { color: #000; }
+  /* Try: a guess in green, its first cell outlined, and the line above the board */
+  .cell.guess .value, .cell.guess .corner, .cell.guess .centre { color: #0c8a4f; }
+  .cell.try-start { outline: 2px dashed #0c8a4f; outline-offset: -5px; }
+  #pad-row #try[aria-pressed="true"] { background: #0c8a4f; border-color: #0c8a4f; color: #fff; }
+  .trial { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: #e3f4ea; color: #0b5a35; font-size: 0.95rem; }
   .cell.clash .value { color: #d00; }
   .cell.revealed .value { color: #d26a00; }
   .cell.hinted .value { color: #7b3fbf; }
@@ -140,9 +145,10 @@
   #pad button { position: relative; height: 3rem; border: 1px solid #bbb; border-radius: 5px; background: #fff; font-size: 1.4rem; }
   #pad button:active { background: #e8f0fb; }
   #pad .colour-only { display: none; }
-  #pad-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 420px; margin-top: 6px; }
+  #pad-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; max-width: 420px; margin-top: 6px; }
   #pad-row button { height: 2.6rem; border: 1px solid #bbb; border-radius: 5px; background: #fff; }
   #pad-row button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+  #pad-row button:disabled { color: #aaa; border-color: #ddd; cursor: default; }
   #pad.colours .colour-only { display: block; }
   #pad.colours .digit { background: var(--swatch); }
   #pad.colours .label { font-size: 0.9rem; color: #444; }
@@ -267,6 +273,7 @@
   </section>
   <section id="play">
     <p id="puzzle-rules"></p>
+    <div id="trial" class="trial" aria-live="polite" hidden></div>
     <div id="board"></div>
     <p id="puzzle-details"></p>
     <div id="message" class="message" aria-live="polite"></div>
@@ -289,6 +296,7 @@
     <div id="pad-row">
       <button type="button" id="multi" aria-pressed="false" title="While on, tapping or clicking a cell adds it to the selection, or takes it away (as Shift- or Ctrl-click does)">Select several</button>
       <button type="button" id="delete" title="Clear the selected cells (Delete or Backspace): in colour mode their colours; in corner or centre mode those marks first; otherwise numbers, then marks, then colours">Delete</button>
+      <button type="button" id="try" aria-pressed="false" title="Enter guesses in green to see where they lead, then keep them or throw them away">Try</button>
     </div>
     <div class="row" id="actions" style="margin-top: 12px">
       <button type="button" id="hint" title="Show the next step you could take, then (on a second click) fill it in">Hint</button>
@@ -307,6 +315,7 @@
       <li>Click or tap a cell to select it, drag to select more, and Shift- or Ctrl-click to add or take away cells. Double-click a number to select every cell with it. Tap the selected cell again or outside the grid to deselect.</li>
       <li><kbd>1</kbd>–<kbd>9</kbd> enter in the current mode, <kbd>Shift</kbd>+number a corner mark, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+number a centre mark, and <kbd>Ctrl</kbd> or <kbd>Alt</kbd>+<kbd>Shift</kbd>+number a colour.</li>
       <li><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> switch mode; arrows move (with <kbd>Shift</kbd> to add cells); <kbd>Delete</kbd> clears; <kbd>Esc</kbd> deselects.</li>
+      <li>Try: guess in green to see where it leads, then keep or discard the guess.</li>
       <li>Entering what a cell already has takes it away. Corner marks go round the edge of a cell, centre marks in the middle.</li>
     </ul>
     </div>
@@ -3148,6 +3157,7 @@ colours:
     let editor2 = null;
     let undoStack = [];
     let redoStack = [];
+    let trial = null;
     root.classList.add("board");
     const cellsEl = document.createElement("div");
     cellsEl.className = "cells";
@@ -3289,6 +3299,8 @@ colours:
         el2.classList.toggle("hinted", hinted.has(cell));
         el2.classList.toggle("hint", hinting && hint.area.includes(cell));
         el2.classList.toggle("hint-mark", hinting && (hint.marked || []).includes(cell));
+        el2.classList.toggle("guess", trial !== null && guessed(cell));
+        el2.classList.toggle("try-start", trial?.start === cell);
         el2.classList.toggle("wrong", options2.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
         el2.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
         const label = puzzle.labels?.[cell];
@@ -3380,16 +3392,25 @@ colours:
       render();
       onChange();
     }
+    const guessed = (c) => ["values", "corner", "centre", "colours"].some((k) => JSON.stringify(entries[k][c]) !== JSON.stringify(trial.base[k][c]));
     function change(f) {
       if (!puzzle) return;
       const before = { puzzle, entries: copyEntries(entries) };
       f(entries);
+      if (trial) {
+        trial.base.values.forEach((v, c) => {
+          if (!v) return;
+          entries.values[c] = v;
+          for (const k of ["corner", "centre"]) entries[k][c] = trial.base[k][c].slice();
+        });
+      }
       entries.revealed = entries.revealed.filter((c) => entries.values[c] === puzzle.solution[c]);
       entries.hinted = entries.hinted.filter((c) => entries.values[c] === puzzle.solution[c]);
       hint = null;
       if (sameEntries(before.entries, entries)) return;
       undoStack.push(before);
       redoStack = [];
+      if (trial && trial.start < 0) trial.start = puzzle.givens.findIndex((_, c) => guessed(c));
       render();
       onChange();
     }
@@ -3425,7 +3446,9 @@ colours:
         else for (const c of cells) e.colours[c] = [];
       });
     }
+    const canUndo = () => undoStack.length > (trial?.depth ?? 0);
     function undo() {
+      if (!canUndo()) return;
       const last = undoStack.pop();
       if (!last) return;
       redoStack.push({ puzzle, entries: copyEntries(entries) });
@@ -3436,6 +3459,26 @@ colours:
       if (!next) return;
       undoStack.push({ puzzle, entries: copyEntries(entries) });
       restore(next);
+    }
+    function keepTrial() {
+      if (!trial) return;
+      const { base, depth } = trial;
+      trial = null;
+      undoStack.length = depth;
+      redoStack = [];
+      if (!sameEntries(base, entries)) undoStack.push({ puzzle, entries: base });
+      render();
+      onChange();
+    }
+    function discardTrial() {
+      if (!trial) return;
+      entries = trial.base;
+      undoStack.length = trial.depth;
+      redoStack = [];
+      trial = null;
+      hint = null;
+      render();
+      onChange();
     }
     function restore(state) {
       hint = null;
@@ -3607,6 +3650,7 @@ colours:
         }
         puzzle = newPuzzle2;
         hint = null;
+        trial = null;
         entries = newEntries ? copyEntries(newEntries) : emptyEntries(cellCount(puzzle));
         selected = /* @__PURE__ */ new Set();
         cursor = -1;
@@ -3653,6 +3697,7 @@ colours:
         puzzle = newPuzzle2;
         entries = copyEntries(newEntries);
         hint = null;
+        trial = null;
         undoStack = [];
         redoStack = [];
         build();
@@ -3680,6 +3725,7 @@ colours:
       // Show no puzzle (as while one is being made).
       blank() {
         puzzle = entries = null;
+        trial = null;
         undoStack = [];
         redoStack = [];
         selected = /* @__PURE__ */ new Set();
@@ -3690,9 +3736,10 @@ colours:
         onChange();
       },
       // Everything about the board's puzzle, to resume it later (as when switching tabs).
-      state: () => ({ puzzle, entries: copyEntries(entries), undoStack, redoStack }),
+      state: () => ({ puzzle, entries: copyEntries(entries), undoStack, redoStack, trial }),
       resume(state) {
         ({ undoStack, redoStack } = state);
+        trial = state.trial ?? null;
         puzzle = state.puzzle;
         hint = null;
         entries = copyEntries(state.entries);
@@ -3704,7 +3751,25 @@ colours:
       },
       undo,
       redo,
-      canUndo: () => undoStack.length > 0,
+      // Start a guess (see trial above).
+      startTrial() {
+        if (!puzzle || trial) return;
+        trial = { base: copyEntries(entries), depth: undoStack.length, start: -1 };
+        redoStack = [];
+        hint = null;
+        render();
+        onChange();
+      },
+      keepTrial,
+      discardTrial,
+      get trying() {
+        return trial !== null;
+      },
+      // the entries to keep (as when saving): while trying, those before the guess
+      get kept() {
+        return copyEntries(trial ? trial.base : entries);
+      },
+      canUndo,
       canRedo: () => redoStack.length > 0,
       get puzzle() {
         return puzzle;
@@ -5105,7 +5170,7 @@ ${puzzle.author.trim()}`;
       save() {
         if (!playing || !board2.puzzle) return;
         const progress = load(PROGRESS_KEY) ?? {};
-        progress[board2.puzzle.key] = { entries: board2.entries, at: Date.now() };
+        progress[board2.puzzle.key] = { entries: board2.kept, at: Date.now() };
         const keys = Object.keys(progress).sort((a2, b) => progress[b].at - progress[a2].at);
         for (const key2 of keys.slice(KEEP)) delete progress[key2];
         store(PROGRESS_KEY, progress);
@@ -5201,6 +5266,8 @@ ${puzzle.author.trim()}`;
     newEl.classList.toggle("unsaved", next.length > 0);
     nextEl.textContent = next.length ? `Next puzzle: ${next.join(", ")}. Click New puzzle to start it.` : "";
     if (!board.puzzle) {
+      trialEl.hidden = true;
+      tryEl.disabled = true;
       rulesEl.textContent = detailsEl.textContent = "";
       messageEl.className = "message";
       messageEl.textContent = making ? "Making a puzzle\u2026" : active === "custom" ? "Choose a puzzle from the puzzle box to play it." : "";
@@ -5211,17 +5278,20 @@ ${puzzle.author.trim()}`;
     const { solved, revealed, hints, unchecked } = board.progress();
     messageEl.className = solved && !revealed && !unchecked ? "message solved" : "message";
     messageEl.textContent = making ? "Making a puzzle\u2026" : solved && unchecked ? `Every cell is filled, and matches the solution where there is one (${unchecked === 1 ? "1 cell has" : `${unchecked} cells have`} none yet).` : solved && revealed ? `Here's the solution. The ${revealed === 1 ? "number" : `${revealed} numbers`} in orange ${revealed === 1 ? "was" : "were"} missing or wrong.` : solved && hints ? `Solved, with ${hints === 1 ? "1 hint" : `${hints} hints`}.` : solved ? "Solved!" : checked || "";
-    $3("give-up").disabled = solved;
-    $3("hint").disabled = solved;
-    $3("check").disabled = solved;
+    const trying = board.trying;
+    for (const id of ["give-up", "hint", "check"]) $3(id).disabled = solved || trying;
+    $3("restart").disabled = trying;
+    tryEl.disabled = solved || trying;
+    tryEl.ariaPressed = String(trying);
     $3("undo").disabled = !board.canUndo();
     $3("redo").disabled = !board.canRedo();
+    showTrying();
   }
   function save() {
     if (active === "custom") return custom.save();
     const tab = tabs[active];
     if (!board.puzzle) return;
-    store2(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.entries, settings: tab.settings });
+    store2(`squares-${active}`, { puzzle: stored(board.puzzle), entries: board.kept, settings: tab.settings });
   }
   function waiting(tab, puzzle) {
     const { settings, variant } = tab;
@@ -5452,6 +5522,26 @@ ${puzzle.author.trim()}`;
     pending = { cell: hint.cell, value: hint.value, text: explainHint(hint, puzzle) ?? after, area: hint.area, marked: hint.marked ?? [] };
     checked = messageEl.textContent = `${before} Click Hint again to fill it in.`;
   });
+  var tryEl = $3("try");
+  var trialEl = $3("trial");
+  tryEl.addEventListener("click", () => {
+    pending = null;
+    board.startTrial();
+  });
+  function showTrying() {
+    trialEl.hidden = !board.trying;
+    if (trialEl.hidden) return;
+    const button2 = (text, title, action) => {
+      const el2 = Object.assign(document.createElement("button"), { type: "button", textContent: text, title });
+      el2.addEventListener("click", action);
+      return el2;
+    };
+    trialEl.replaceChildren(
+      "Trying: your guesses are in green. ",
+      button2("Keep", "Make the guesses ordinary entries", () => board.keepTrial()),
+      button2("Discard", "Take the guesses away", () => board.discardTrial())
+    );
+  }
   multiEl.addEventListener("click", () => {
     multiEl.ariaPressed = String(multiEl.ariaPressed !== "true");
     board.setOptions({ multi: multiEl.ariaPressed === "true" });

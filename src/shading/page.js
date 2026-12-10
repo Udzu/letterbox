@@ -66,7 +66,6 @@ let checked = null; // the message from the last Check or hint, shown until the 
 let pending = null; // a hint shown but not yet filled in: { cell, value, text }
 let wrongShown = -1; // a wrong cell a hint picked out
 let ghosts = []; // after a probe hint, what would have followed from the other answer: { cell, value } each
-let failed = null; // after a guess that led to a clash is thrown away: its first cell and mark, { cell, mark }
 
 // ---- the puzzle's state
 
@@ -136,7 +135,7 @@ function draw() {
     el.classList.toggle("dot", tab.marks[c] === DOT);
     el.classList.toggle("try-shaded", guess?.[c] === SHADE);
     el.classList.toggle("try-dot", guess?.[c] === DOT);
-    el.classList.toggle("try-start", (tab.trial?.start ?? failed?.cell) === c);
+    el.classList.toggle("try-start", tab.trial?.start === c);
     el.classList.toggle("hint", pending?.cell === c);
     el.classList.toggle("wrong", wrongShown === c);
   }
@@ -209,7 +208,6 @@ function changedNow() {
   pending = null;
   wrongShown = -1;
   ghosts = [];
-  failed = null;
   save();
   update();
 }
@@ -354,7 +352,6 @@ function show(kind) {
   pending = null;
   wrongShown = -1;
   ghosts = [];
-  failed = null;
   if (tab.puzzle) {
     build();
     update();
@@ -439,8 +436,7 @@ $("hint").addEventListener("click", () => {
   update();
 });
 
-// ---- Try: a guess in blue on top of the marks, to see where it leads, then kept (as one change) or thrown away. A
-// guess thrown away after leading to a clash offers to set its first cell the other way.
+// ---- Try: a guess in blue on top of the marks, to see where it leads, then kept (as one change) or thrown away.
 
 const tryEl = $("try");
 const trialEl = $("trial");
@@ -456,36 +452,21 @@ function keep() {
   if (!apply(cells, cells.map((c) => marks[c]))) changedNow();
 }
 function discard() {
-  const { marks, start } = tab.trial;
-  const clashed = kindOf().clashes(tab.puzzle, solverState(shown())).clashes.size > 0;
   tab.trial = null;
   changedNow();
-  if (clashed && start >= 0) {
-    failed = { cell: start, mark: marks[start] };
-    update();
-  }
 }
-// the line above the board: while trying, Keep and Discard; after a guess that clashed, the offer
+// the line above the board while trying, with Keep and Discard
 function showTrying() {
-  trialEl.hidden = !tab.trial && !failed;
+  trialEl.hidden = !tab.trial;
   if (trialEl.hidden) return;
   const button = (text, title, action) => {
     const el = Object.assign(document.createElement("button"), { type: "button", textContent: text, title });
     el.addEventListener("click", action);
     return el;
   };
-  if (tab.trial) {
-    trialEl.replaceChildren("Trying: your guesses are in blue. ",
-      button("Keep", "Make the blue marks ordinary ones", keep),
-      button("Discard", "Take the blue marks away", discard));
-  } else {
-    const other = failed.mark === SHADE ? "unshaded" : "shaded";
-    trialEl.replaceChildren(`That guess led to a clash. If the rest of it followed from the first cell (outlined), that cell must be ${other}. `,
-      button(`Make it ${other}`, "Set the first cell of the guess the other way", () => {
-        const { cell, mark } = failed;
-        apply([cell], [mark === SHADE ? DOT : SHADE]);
-      }));
-  }
+  trialEl.replaceChildren("Trying: your guesses are in blue. ",
+    button("Keep", "Make the blue marks ordinary ones", keep),
+    button("Discard", "Take the blue marks away", discard));
 }
 
 for (const el of [errorsEl, clashesEl]) {
