@@ -7,6 +7,7 @@ import { SHADED, UNKNOWN, UNSHADED, groupsOf, sides } from "./grid.js";
 import { around } from "./rectangles.js";
 import { seen, viewsOf } from "./lookout.js";
 import { fitting, ringsOf } from "./tapa.js";
+import { counted } from "./kurotto.js";
 
 // (a group of cells with nothing undecided beside it: it can't grow)
 const closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
@@ -235,5 +236,20 @@ export function stripsClashes({ n, clues }, state) {
       else if (shut) done.add(c);
     } else if (shut) for (const c of group) clashes.add(c);
   }
+  return { clashes, done };
+}
+
+export function kurottoClashes({ n, clues }, state) {
+  const near = sides(n);
+  const clashes = new Set();
+  const done = new Set();
+  // (a number whose clusters already add up to more than it, or can't grow to it; one whose clusters can't change and
+  // add up to it is done)
+  clues.forEach((k, c) => {
+    if (k < 0) return;
+    const { least, most } = counted(state, near, c);
+    if (least > k || most < k) clashes.add(c);
+    else if (least === k && most === k) done.add(c);
+  });
   return { clashes, done };
 }

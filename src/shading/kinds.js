@@ -1,6 +1,6 @@
 // The kinds of puzzle on the Shading page (a tab each): how to make one, its rules for the solver, what it shows in
 // each cell, and the words for its rules and hints. A puzzle (as stored) is { n, difficulty, level, solution } and
-// the kind's clues; see islands.js, rectangles.js, strips.js, tapa.js, duplicates.js, rooms.js and lookout.js.
+// the kind's clues; see islands.js, rectangles.js, strips.js, tapa.js, kurotto.js, duplicates.js, rooms.js and lookout.js.
 
 import { SHADED } from "./grid.js";
 import { duplicatesPuzzle, generateDuplicates } from "./duplicates.js";
@@ -10,7 +10,8 @@ import { generateRectangles, rectanglesPuzzle } from "./rectangles.js";
 import { generateLookout, lookoutPuzzle } from "./lookout.js";
 import { clueText, generateTapa, tapaPuzzle } from "./tapa.js";
 import { generateStrips, stripsPuzzle } from "./strips.js";
-import { duplicatesClashes, islandsClashes, lookoutClashes, stripsClashes, tapaClashes, rectanglesClashes, roomCorners, roomsClashes } from "./clashes.js";
+import { generateKurotto, kurottoPuzzle } from "./kurotto.js";
+import { duplicatesClashes, islandsClashes, kurottoClashes, lookoutClashes, stripsClashes, tapaClashes, rectanglesClashes, roomCorners, roomsClashes } from "./clashes.js";
 
 export const SIZES = [6, 8, 10, 12, 14];
 export const DIFFICULTIES = ["easy", "hard"];
@@ -148,6 +149,42 @@ export const KINDS = {
       block: "a 2 × 2 block would be shaded",
       ring: "the cells around a clue couldn't match it",
       joined: "the shaded cells would be cut apart",
+    },
+  },
+  kurotto: {
+    name: "Clusters",
+    rules: "Clusters (similar to Kurotto): shade and unshade cells so that each number gives the total size of the groups of shaded cells (clusters) touching its sides. Numbered cells are unshaded, and nothing else limits the shading.",
+    generate: (n, difficulty) => ({ difficulty, ...generateKurotto(n, difficulty) }),
+    puzzle: (p) => kurottoPuzzle(p.n, p.clues),
+    valid: (p) => validGrid(p, "clues") && p.clues.every(Number.isInteger),
+    // (the numbers, which are unshaded from the start; -1 for none, as 0 is a number here)
+    label: (p, c) => (p.clues[c] >= 0 ? String(p.clues[c]) : ""),
+    fixed: (p, c) => p.clues[c] >= 0,
+    details: (p) => `${p.clues.filter((k) => k >= 0).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+    clashes: kurottoClashes,
+    why: {
+      // (naming the number it follows from, which is outlined)
+      over: (shaded, { about } = {}, broken, p) => {
+        const k = about && p ? p.clues[about[0]] : null;
+        return k === null ? "Shading this cell would make the clusters beside a number add up to more than it, so it's unshaded."
+          : `Shading this cell would make the clusters beside the ${k} (outlined) add up to more than ${k}, so it's unshaded.`;
+      },
+      under: (shaded, { about } = {}, broken, p) => {
+        const k = about && p ? p.clues[about[0]] : null;
+        return k === null ? "A number needs every cell its clusters could still grow into, so they're all shaded, this one included."
+          : `The ${k} (outlined) needs every cell its clusters could still grow into, so they're all shaded, this one included.`;
+      },
+      needed: (shaded, { about } = {}, broken, p) => {
+        const k = about && p ? p.clues[about[0]] : null;
+        return k === null ? "Leaving this cell unshaded would cut a number off from enough cells for its clusters, so it's shaded."
+          : `Leaving this cell unshaded would cut the ${k} (outlined) off from enough cells to make ${k}, so it's shaded.`;
+      },
+      probe: PROBE,
+    },
+    broken: {
+      over: "a number's clusters would add up to too many",
+      under: "a number's clusters couldn't add up to enough",
+      needed: "a number's clusters couldn't add up to enough",
     },
   },
   duplicates: {

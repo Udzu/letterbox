@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SHADED, UNKNOWN, UNSHADED, findOther, levelOf, nextStep, probe } from "../src/shading/grid.js";
-import { duplicatesClashes, islandsClashes, lookoutClashes, stripsClashes, tapaClashes, rectanglesClashes, roomsClashes } from "../src/shading/clashes.js";
+import { duplicatesClashes, islandsClashes, kurottoClashes, lookoutClashes, stripsClashes, tapaClashes, rectanglesClashes, roomsClashes } from "../src/shading/clashes.js";
 import { generateIslands, islandsPuzzle } from "../src/shading/islands.js";
 import { generateDuplicates, duplicatesPuzzle } from "../src/shading/duplicates.js";
 import { generateRooms, roomsPuzzle } from "../src/shading/rooms.js";
@@ -9,6 +9,7 @@ import { generateRectangles, rectanglesPuzzle } from "../src/shading/rectangles.
 import { generateLookout, lookoutPuzzle } from "../src/shading/lookout.js";
 import { clueOf, generateTapa, tapaPuzzle } from "../src/shading/tapa.js";
 import { generateStrips, stripsPuzzle } from "../src/shading/strips.js";
+import { generateKurotto, kurottoPuzzle } from "../src/shading/kurotto.js";
 import { DIFFICULTIES, KINDS, SIZES } from "../src/shading/kinds.js";
 
 const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -21,6 +22,7 @@ const MAKERS = [
   ["lookout", (n, d, random) => generateLookout(n, d, { random }), (p) => lookoutPuzzle(p.n, p.clues)],
   ["tapa", (n, d, random) => generateTapa(n, d, { random }), (p) => tapaPuzzle(p.n, p.clues)],
   ["strips", (n, d, random) => generateStrips(n, d, { random }), (p) => stripsPuzzle(p.n, p.clues)],
+  ["kurotto", (n, d, random) => generateKurotto(n, d, { random }), (p) => kurottoPuzzle(p.n, p.clues)],
 ];
 
 test("generated puzzles have one solution, at the difficulty asked for", () => {
@@ -216,4 +218,20 @@ test("clashes in strips", () => {
   const random = seeded(3);
   const r = generateStrips(8, "easy", { random });
   assert.equal(stripsClashes(r, r.solution).clashes.size, 0);
+});
+
+test("clashes in clusters", () => {
+  const S = SHADED;
+  const U = UNSHADED;
+  const _ = UNKNOWN;
+  // (a 2 in the middle of a 3 × 3 grid)
+  const clues = [-1, -1, -1, -1, 2, -1, -1, -1, -1];
+  // (clusters of three beside it already, or room for only one)
+  assert.deepEqual([...kurottoClashes({ n: 3, clues }, [S, S, _, S, U, _, _, _, _]).clashes], [4]);
+  assert.deepEqual([...kurottoClashes({ n: 3, clues }, [U, S, U, U, U, U, U, U, U]).clashes], [4]);
+  // (two cells, walled in, is done)
+  assert.deepEqual([...kurottoClashes({ n: 3, clues }, [S, S, U, U, U, U, _, U, _]).done], [4]);
+  const random = seeded(3);
+  const r = generateKurotto(8, "easy", { random });
+  assert.equal(kurottoClashes(r, r.solution).clashes.size, 0);
 });
