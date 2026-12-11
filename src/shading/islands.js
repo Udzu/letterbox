@@ -9,7 +9,7 @@ const blocksOf = (n) => Array.from({ length: (n - 1) * (n - 1) }, (_, i) => Math
 const four = (n, b) => [b, b + 1, b + n, b + n + 1];
 
 // The islands (groups of unshaded cells) of a state, with each one's number (0 for none, -1 for more than one).
-function islandsOf(state, near, clues) {
+export function islandsOf(state, near, clues) {
   const { label, groups } = groupsOf(state, near, (c) => state[c] === UNSHADED);
   const number = groups.map((group) => {
     let k = 0;
@@ -28,9 +28,26 @@ function islandsOf(state, near, clues) {
 export function islandsPuzzle(n, clues) {
   const near = sides(n);
   const blocks = blocksOf(n);
+  const start = () => clues.map((k) => (k ? UNSHADED : UNKNOWN));
+  const rules = islandRules(n, clues);
+
+  function valid(state) {
+    if (state.includes(UNKNOWN)) return false;
+    if (blocks.some((b) => four(n, b).every((c) => state[c] === SHADED))) return false;
+    if (groupsOf(state, near, (c) => state[c] === SHADED).groups.length > 1) return false;
+    const { groups, number } = islandsOf(state, near, clues);
+    return groups.every((group, i) => number[i] === group.length);
+  }
+  return { near, start, settle: settler(rules), valid };
+}
+
+// The rules for Islands, as for settler in grid.js (each with a why: count, block, complete, join, exit, reach and
+// joined), some of which other kinds with numbered islands use too.
+export function islandRules(n, clues) {
+  const near = sides(n);
+  const blocks = blocksOf(n);
   const cells = n * n;
   const total = clues.reduce((a, b) => a + b, 0);
-  const start = () => clues.map((k) => (k ? UNSHADED : UNKNOWN));
   // (work space for reach)
   const beside = new Int32Array(cells);
   const reach = new Uint8Array(cells);
@@ -147,15 +164,7 @@ export function islandsPuzzle(n, clues) {
       for (const c of needed) set(c, SHADED);
     } },
   ];
-
-  function valid(state) {
-    if (state.includes(UNKNOWN)) return false;
-    if (blocks.some((b) => four(n, b).every((c) => state[c] === SHADED))) return false;
-    if (groupsOf(state, near, (c) => state[c] === SHADED).groups.length > 1) return false;
-    const { groups, number } = islandsOf(state, near, clues);
-    return groups.every((group, i) => number[i] === group.length);
-  }
-  return { near, start, settle: settler(rules), valid };
+  return rules;
 }
 
 // A random solution: all shaded, then cells unshaded to break up every 2 × 2 block, keeping the shaded cells

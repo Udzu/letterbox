@@ -6,6 +6,7 @@
 import { SHADED, UNKNOWN, UNSHADED, groupsOf, sides } from "./grid.js";
 import { around } from "./rectangles.js";
 import { seen, viewsOf } from "./lookout.js";
+import { fitting, ringsOf } from "./tapa.js";
 
 // (a group of cells with nothing undecided beside it: it can't grow)
 const closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
@@ -167,6 +168,72 @@ export function lookoutClashes({ n, clues }, state) {
   if (groups.length > 1) {
     const biggest = groups.reduce((a, b) => (b.length > a.length ? b : a));
     for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
+  }
+  return { clashes, done };
+}
+
+export function tapaClashes({ n, clues }, state) {
+  const near = sides(n);
+  const rings = ringsOf(n);
+  const clashes = new Set();
+  const done = new Set();
+  // (a 2 × 2 block of shaded cells)
+  for (let r = 0; r < n - 1; r++) {
+    for (let k = 0; k < n - 1; k++) {
+      const four = [r * n + k, r * n + k + 1, (r + 1) * n + k, (r + 1) * n + k + 1];
+      if (four.every((c) => state[c] === SHADED)) for (const c of four) clashes.add(c);
+    }
+  }
+  // (a clue that no way of shading the blank cells around it can match; one whose cells are all decided and match is
+  // done)
+  clues.forEach((clue, c) => {
+    if (!clue) return;
+    if (!fitting(state, rings[c], clue).length) clashes.add(c);
+    else if (rings[c].every((d) => d < 0 || state[d] !== UNKNOWN)) done.add(c);
+  });
+  // (shaded cells walled off from the other shaded cells)
+  const { groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+  if (groups.length > 1) for (const group of groups) if (closed(group, state, near)) for (const c of group) clashes.add(c);
+  return { clashes, done };
+}
+
+export function stripsClashes({ n, clues }, state) {
+  const near = sides(n);
+  const clashes = new Set();
+  const done = new Set();
+  const at = (r, k) => (r >= 0 && r < n && k >= 0 && k < n ? state[r * n + k] : 0);
+  // (a bent strip: a shaded cell with shaded cells across from it and above or below)
+  for (let c = 0; c < n * n; c++) {
+    if (state[c] !== SHADED) continue;
+    const r = Math.floor(c / n);
+    const k = c % n;
+    const across = [[r, k - 1], [r, k + 1]].filter(([a, b]) => at(a, b) === SHADED);
+    const down = [[r - 1, k], [r + 1, k]].filter(([a, b]) => at(a, b) === SHADED);
+    if (across.length && down.length) for (const [a, b] of [[r, k], ...across, ...down]) clashes.add(a * n + b);
+  }
+  // (two finished strips of the same length touching at a corner: finished meaning walled in)
+  const { label, groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+  const finished = groups.map((g) => closed(g, state, near));
+  for (let c = 0; c < n * n; c++) {
+    if (state[c] !== SHADED) continue;
+    const r = Math.floor(c / n);
+    const k = c % n;
+    for (const [dr, dk] of [[1, -1], [1, 1]]) {
+      if (at(r + dr, k + dk) !== SHADED) continue;
+      const [i, j] = [label[c], label[(r + dr) * n + k + dk]];
+      if (i !== j && finished[i] && finished[j] && groups[i].length === groups[j].length) for (const d of [...groups[i], ...groups[j]]) clashes.add(d);
+    }
+  }
+  // (an island with two numbers, or bigger than its number, or walled in before it's big enough or with none)
+  for (const group of groupsOf(state, near, (c) => state[c] === UNSHADED).groups) {
+    const numbers = group.filter((c) => clues[c]);
+    const shut = closed(group, state, near);
+    if (numbers.length > 1) for (const c of numbers) clashes.add(c);
+    else if (numbers.length === 1) {
+      const [c] = numbers;
+      if (group.length > clues[c] || (shut && group.length < clues[c])) clashes.add(c);
+      else if (shut) done.add(c);
+    } else if (shut) for (const c of group) clashes.add(c);
   }
   return { clashes, done };
 }
