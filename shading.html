@@ -1515,7 +1515,7 @@
     return views.map((lines, c) => {
       const kind = pieces?.[c];
       if (!kind) return { lines, self: 1 };
-      if (slides(kind)) return { lines: rays(n, c, kind), self: 1 };
+      if (slides(kind)) return { lines: rays(n, c, kind), self: 0 };
       return { lines: leaps(n, c, kind).map((t) => [t]), self: 0 };
     });
   }
@@ -2525,7 +2525,7 @@
       name: "Lookout",
       rules: "Lookout (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells it can see along its row and column, itself included, up to the nearest shaded cell or the edge. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
       // (the rules instead, for a puzzle with chess pieces)
-      chessRules: "Lookout with chess pieces: shade and unshade cells so that each number counts the unshaded cells its piece can see. A rook \u265C, bishop \u265D or queen \u265B sees along its lines up to the nearest shaded cell or the edge, itself included; a king \u265A or knight \u265E sees just the cells it attacks. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+      chessRules: "Lookout with chess pieces: shade and unshade cells so that each number counts the unshaded cells its piece can see, not counting itself. A rook \u265C, bishop \u265D or queen \u265B sees along its lines up to the nearest shaded cell or the edge; a king \u265A or knight \u265E sees just the cells it attacks. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
       // (a checkbox for numbers with chess pieces: the setting, and whether a puzzle has them)
       option: { key: "chess", label: "Chess pieces", ours: true, title: "Give each number a chess piece, which says how it looks: a rook along its row and column, a bishop along its diagonals, a queen both ways, a king around it, and a knight a knight's move away", has: (p) => Boolean(p.pieces), words: ["with chess pieces", "without chess pieces"] },
       generate: (n, difficulty, { chess = false } = {}) => ({ difficulty, ...generateLookout(n, difficulty, { chess }) }),
@@ -3905,7 +3905,7 @@
     return views.map((lines, c) => {
       const kind = pieces?.[c];
       if (!kind) return { lines, self: 1 };
-      if (slides(kind)) return { lines: rays(n, c, kind), self: 1 };
+      if (slides(kind)) return { lines: rays(n, c, kind), self: 0 };
       return { lines: leaps(n, c, kind).map((t) => [t]), self: 0 };
     });
   }
@@ -4916,7 +4916,7 @@
       name: "Lookout",
       rules: "Lookout (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells it can see along its row and column, itself included, up to the nearest shaded cell or the edge. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
       // (the rules instead, for a puzzle with chess pieces)
-      chessRules: "Lookout with chess pieces: shade and unshade cells so that each number counts the unshaded cells its piece can see. A rook \u265C, bishop \u265D or queen \u265B sees along its lines up to the nearest shaded cell or the edge, itself included; a king \u265A or knight \u265E sees just the cells it attacks. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+      chessRules: "Lookout with chess pieces: shade and unshade cells so that each number counts the unshaded cells its piece can see, not counting itself. A rook \u265C, bishop \u265D or queen \u265B sees along its lines up to the nearest shaded cell or the edge; a king \u265A or knight \u265E sees just the cells it attacks. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
       // (a checkbox for numbers with chess pieces: the setting, and whether a puzzle has them)
       option: { key: "chess", label: "Chess pieces", ours: true, title: "Give each number a chess piece, which says how it looks: a rook along its row and column, a bishop along its diagonals, a queen both ways, a king around it, and a knight a knight's move away", has: (p) => Boolean(p.pieces), words: ["with chess pieces", "without chess pieces"] },
       generate: (n, difficulty, { chess = false } = {}) => ({ difficulty, ...generateLookout(n, difficulty, { chess }) }),
@@ -5340,6 +5340,7 @@
     checked = !entered ? "You haven't shaded or marked any cells yet." : wrong ? `${wrong === 1 ? "1 cell is" : `${wrong} cells are`} wrong.` : `No mistakes so far: ${left.toLocaleString()} ${left === 1 ? "cell" : "cells"} to go.`;
     update();
   });
+  var WRONG_STEPS = 10;
   $("hint").addEventListener("click", () => {
     if (!tab.puzzle || isSolved()) return;
     if (pending) {
@@ -5354,8 +5355,23 @@
     }
     const wrong = wrongCells();
     if (wrong.length) {
-      wrongShown = wrong[0];
-      checked = `The cell outlined in red is ${tab.marks[wrong[0]] === SHADE ? "shaded" : "marked unshaded"}, but shouldn't be: fix it first.`;
+      const k2 = kindOf();
+      const puzzle = k2.puzzle(tab.puzzle);
+      const right = solverState(tab.marks.map((m, c) => wrong.includes(c) ? EMPTY : m));
+      let best = { cell: wrong[0], why: null };
+      for (const c of wrong) {
+        const why = explain(puzzle, right, c, tab.marks[c] === SHADE ? SHADED : UNSHADED);
+        if (why && why.chain.length <= WRONG_STEPS && (!best.why || why.chain.length < best.why.chain.length)) best = { cell: c, why };
+      }
+      wrongShown = best.cell;
+      const was = `The cell outlined in red is ${tab.marks[best.cell] === SHADE ? "shaded" : "marked unshaded"}`;
+      if (!best.why) checked = `${was}, but shouldn't be: fix it first.`;
+      else {
+        const { chain, broken } = best.why;
+        const follow = !chain.length ? "" : chain.length === 1 ? "the cell outlined in blue would follow, and " : `the ${chain.length} cells outlined in blue would follow (as shown), and `;
+        checked = `${was}, but it can't be: ${follow}then ${k2.broken[broken] ?? "the rules would be broken"}. Fix it first.`;
+        ghosts = chain;
+      }
       return update();
     }
     const k = kindOf();

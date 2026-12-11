@@ -5,7 +5,7 @@
 // there is one.
 
 import { DIFFICULTIES, KINDS, SIZES } from "./kinds.js";
-import { SHADED, UNKNOWN, UNSHADED, nextStep } from "./grid.js";
+import { SHADED, UNKNOWN, UNSHADED, explain, nextStep } from "./grid.js";
 
 const $ = (id) => document.getElementById(id);
 const boardEl = $("board");
@@ -461,6 +461,9 @@ $("check").addEventListener("click", () => {
   update();
 });
 
+// (the most steps shown for why a cell is wrong)
+const WRONG_STEPS = 10;
+
 // The first click on Hint picks out a cell and says why it's shaded or not; the next fills it in. A wrong cell is
 // picked out first.
 $("hint").addEventListener("click", () => {
@@ -479,8 +482,26 @@ $("hint").addEventListener("click", () => {
   }
   const wrong = wrongCells();
   if (wrong.length) {
-    wrongShown = wrong[0];
-    checked = `The cell outlined in red is ${tab.marks[wrong[0]] === SHADE ? "shaded" : "marked unshaded"}, but shouldn't be: fix it first.`;
+    // (where it can, why it's wrong: from the other marks, which are right, what would follow from it until a rule
+    // is broken, as for a probe; of the wrong cells, the one with the fewest steps to that, if there are few enough
+    // to help)
+    const k = kindOf();
+    const puzzle = k.puzzle(tab.puzzle);
+    const right = solverState(tab.marks.map((m, c) => (wrong.includes(c) ? EMPTY : m)));
+    let best = { cell: wrong[0], why: null };
+    for (const c of wrong) {
+      const why = explain(puzzle, right, c, tab.marks[c] === SHADE ? SHADED : UNSHADED);
+      if (why && why.chain.length <= WRONG_STEPS && (!best.why || why.chain.length < best.why.chain.length)) best = { cell: c, why };
+    }
+    wrongShown = best.cell;
+    const was = `The cell outlined in red is ${tab.marks[best.cell] === SHADE ? "shaded" : "marked unshaded"}`;
+    if (!best.why) checked = `${was}, but shouldn't be: fix it first.`;
+    else {
+      const { chain, broken } = best.why;
+      const follow = !chain.length ? "" : chain.length === 1 ? "the cell outlined in blue would follow, and " : `the ${chain.length} cells outlined in blue would follow (as shown), and `;
+      checked = `${was}, but it can't be: ${follow}then ${k.broken[broken] ?? "the rules would be broken"}. Fix it first.`;
+      ghosts = chain;
+    }
     return update();
   }
   const k = kindOf();

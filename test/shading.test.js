@@ -187,9 +187,11 @@ test("chess pieces in lookout", () => {
   const S = SHADED;
   const U = UNSHADED;
   const _ = UNKNOWN;
-  // (a bishop in the middle counts itself and the corners it sees; a king the eight cells around it, not itself)
+  // (a bishop in the middle counts the corners it sees, and a king the eight cells around it, neither counting itself)
   const all = [U, U, U, U, U, U, U, U, U];
-  assert.deepEqual(seen(all, lookoutViews(3, ["", "", "", "", "B", "", "", "", ""])[4].lines), { low: 5, high: 5 });
+  const bishop = lookoutViews(3, ["", "", "", "", "B", "", "", "", ""])[4];
+  assert.equal(bishop.self, 0);
+  assert.deepEqual(seen(all, bishop.lines, bishop.self), { low: 4, high: 4 });
   const king = lookoutViews(3, ["", "", "", "", "K", "", "", "", ""])[4];
   assert.equal(king.self, 0);
   assert.deepEqual(seen(all, king.lines, king.self), { low: 8, high: 8 });

@@ -3,8 +3,9 @@
 // cells are side by side, and the unshaded cells are all joined up. A puzzle is { n, clues }, clues being an array of
 // n² numbers (0 for none), with its solution (an array of SHADED and UNSHADED).
 // With chess pieces, it also has pieces, an array of n² piece letters (see ../squares/chesudoku.js), one for each
-// number: a rook sees as above, a bishop along its diagonals and a queen both ways, each counting itself; a king and a
-// knight count the unshaded cells they attack, not counting themselves (each such cell being a line of its own).
+// number, counting the unshaded cells it attacks, not itself: a rook along its row and column, a bishop along its
+// diagonals and a queen both ways, each up to the nearest shaded cell; a king and a knight just the cells they attack
+// (each such cell being a line of its own).
 
 import { SHADED, UNKNOWN, UNSHADED, joining, groupsOf, levelOf, settler, shuffle, sides, untilLevel } from "./grid.js";
 import { randomShading } from "./duplicates.js";
@@ -33,7 +34,7 @@ export function lookoutViews(n, pieces) {
   return views.map((lines, c) => {
     const kind = pieces?.[c];
     if (!kind) return { lines, self: 1 };
-    if (slides(kind)) return { lines: rays(n, c, kind), self: 1 };
+    if (slides(kind)) return { lines: rays(n, c, kind), self: 0 };
     return { lines: leaps(n, c, kind).map((t) => [t]), self: 0 };
   });
 }
