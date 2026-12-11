@@ -106,6 +106,26 @@ export function explainHint(hint, puzzle) {
       + (between.length > 1 ? `, and of those only ${value} isn't already in its row or column.` : ".");
   }
 
+  if (rule === "chains") {
+    const { above, below, lower, upper, lowEnd, highEnd } = why;
+    const at = (c) => `row ${row(c)}, column ${col(c)}`;
+    // (one side: the cell next to it, or a chain of signs to a far end, and what that end could hold)
+    const side = (path, end, more) => {
+      const [word, bound] = more ? ["more", above] : ["less", below];
+      // (an empty far end: what rules out its smallest or largest numbers, unless it could hold any)
+      const what = end.value ? `the ${end.value} in ${at(end.cell)}`
+        : end.bound === (more ? 1 : n) ? at(end.cell)
+        : `${at(end.cell)}, which ${more ? `can't be less than ${end.bound}` : `can't be more than ${end.bound}`}`;
+      return path.length === 1
+        ? `it's ${word} than ${what}`
+        : `a chain of ${path.length} signs goes ${more ? "down" : "up"} from it to ${what}, so it's ${word} than ${bound}`;
+    };
+    const clauses = [lower.length && side(lower, lowEnd, true), upper.length && side(upper, highEnd, false)].filter(Boolean);
+    const between = Array.from({ length: Math.max(0, below - above - 1) }, (_, i) => above + 1 + i);
+    return `${capital(join(clauses))}`
+      + (between.length > 1 ? `, and of the numbers that leaves only ${value} isn't already in its row or column.` : `, leaving only ${value}.`);
+  }
+
   if (rule === "dots") {
     const side = (other) => (other === cell - n ? "above" : other === cell + n ? "below" : other === cell - 1 ? "to its left" : "to its right");
     const key = (a, b) => `${Math.min(a, b)},${Math.max(a, b)}`;
