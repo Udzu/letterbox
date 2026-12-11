@@ -158,7 +158,10 @@ function draw() {
     el.classList.toggle("try-dot", guess?.[c] === DOT);
     el.classList.toggle("try-start", tab.trial?.start === c);
     el.classList.toggle("hint", pending?.cell === c);
-    el.classList.toggle("about", (pending?.about ?? abouts).includes(c));
+    // (a single cell, such as a number, outlined; several, such as a room, picked out in purple)
+    const about = pending?.about ?? abouts;
+    el.classList.toggle("about", about.length === 1 && about[0] === c);
+    el.classList.toggle("about-area", about.length > 1 && about.includes(c));
     el.classList.toggle("wrong", wrongShown === c);
   }
 }
@@ -431,14 +434,14 @@ $("check").addEventListener("click", () => {
 $("hint").addEventListener("click", () => {
   if (!tab.puzzle || isSolved()) return;
   if (pending) {
-    const { cell, value, text, chain, about } = pending;
+    const { cell, value, text, chain, after } = pending;
     tab.hints++;
     apply([cell], [value === SHADED ? SHADE : DOT]);
     checked = text;
     // (for a probe, what would have followed from the other answer, until the next change)
     ghosts = chain ?? [];
     // (and what it follows from, such as a number, still outlined)
-    abouts = about;
+    abouts = after;
     update();
     return;
   }
@@ -458,7 +461,9 @@ $("hint").addEventListener("click", () => {
   }
   const shaded = step.value === SHADED;
   const text = step.why ? k.why[step.why](shaded, step, k.broken, tab.puzzle) : `Here's a cell to help: it's ${shaded ? "shaded" : "unshaded"}.`;
-  pending = { cell: step.cell, value: step.value, text, chain: step.chain, about: step.about ?? [] };
+  // (what it follows from is picked out from the first click, unless that would give the answer away)
+  const late = k.late?.includes(step.why);
+  pending = { cell: step.cell, value: step.value, text, chain: step.chain, about: late ? [] : step.about ?? [], after: step.about ?? [] };
   checked = `Look at the cell outlined in purple. ${step.why ? "Click Hint again to see why and fill it in." : "There's no simple step from here, so the next click on Hint will just fill it in."}`;
   update();
 });

@@ -130,14 +130,33 @@ export const KINDS = {
     clashes: roomsClashes,
     why: {
       beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
-      count: (shaded) => (shaded ? "This room still needs as many shaded cells as it has cells left, so they're all shaded, this one included."
-        : "This room already has as many shaded cells as its number, so the rest, this one included, are unshaded."),
-      span: () => "Unshading this cell would make a straight line of unshaded cells cross two room edges, so it's shaded.",
-      fit: (shaded) => (shaded ? "Every way this room's shaded cells can fit, with none side by side, shades this cell, so it's shaded."
-        : "No way this room's shaded cells can fit, with none side by side, shades this cell, so it's unshaded."),
+      // (naming the room, or the line, it follows from, which is picked out in purple: for count and span only with the
+      // answer, as it would give the answer away)
+      count: (shaded, { about } = {}, broken, p) => {
+        if (!about || !p) {
+          return shaded ? "This room still needs as many shaded cells as it has cells left, so they're all shaded, this one included."
+            : "This room already has as many shaded cells as its number, so the rest, this one included, are unshaded.";
+        }
+        const k = p.clues[p.rooms[about[0]]];
+        return shaded ? `The room picked out still needs as many shaded cells as it has cells left (its number is ${k}), so they're all shaded, this one included.`
+          : k === 0 ? "The room picked out has a 0, so none of its cells, this one included, are shaded."
+          : `The room picked out already has its ${k} shaded ${k === 1 ? "cell" : "cells"}, so the rest, this one included, are unshaded.`;
+      },
+      span: (shaded, { about } = {}) => (about?.length ? "Unshading this cell would join the unshaded cells picked out into a straight line crossing two room edges, so it's shaded."
+        : "Unshading this cell would make a straight line of unshaded cells cross two room edges, so it's shaded."),
+      fit: (shaded, { about } = {}, broken, p) => {
+        if (!about || !p) {
+          return shaded ? "Every way this room's shaded cells can fit, with none side by side, shades this cell, so it's shaded."
+            : "No way this room's shaded cells can fit, with none side by side, shades this cell, so it's unshaded.";
+        }
+        const k = p.clues[p.rooms[about[0]]];
+        return `${shaded ? "Every" : "No"} way the room picked out can have its ${k} shaded ${k === 1 ? "cell" : "cells"}, with none side by side, shades this cell, so it's ${shaded ? "shaded" : "unshaded"}.`;
+      },
       joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
       probe: PROBE,
     },
+    // (rules whose cells it follows from are only picked out with the answer)
+    late: ["count", "span"],
     broken: {
       beside: "two shaded cells would be side by side",
       count: "a room would have more or fewer shaded cells than its number",
