@@ -6,7 +6,7 @@ import { generateIslands, islandsPuzzle } from "../src/shading/islands.js";
 import { generateDuplicates, duplicatesPuzzle } from "../src/shading/duplicates.js";
 import { generateRooms, roomsPuzzle } from "../src/shading/rooms.js";
 import { generateRectangles, rectanglesPuzzle } from "../src/shading/rectangles.js";
-import { generateLookout, lookoutPuzzle } from "../src/shading/lookout.js";
+import { generateLookout, lookoutPuzzle, lookoutViews, seen } from "../src/shading/lookout.js";
 import { clueOf, generateTapa, tapaPuzzle } from "../src/shading/tapa.js";
 import { generateStrips, stripsPuzzle } from "../src/shading/strips.js";
 import { generateKurotto, kurottoPuzzle } from "../src/shading/kurotto.js";
@@ -20,6 +20,7 @@ const MAKERS = [
   ["rooms", (n, d, random) => generateRooms(n, d, { random }), (p) => roomsPuzzle(p.n, p.rooms, p.clues)],
   ["rectangles", (n, d, random) => generateRectangles(n, d, { random }), (p) => rectanglesPuzzle(p.n, p.clues)],
   ["lookout", (n, d, random) => generateLookout(n, d, { random }), (p) => lookoutPuzzle(p.n, p.clues)],
+  ["lookout (chess)", (n, d, random) => generateLookout(n, d, { random, chess: true }), (p) => lookoutPuzzle(p.n, p.clues, p.pieces)],
   ["tapa", (n, d, random) => generateTapa(n, d, { random }), (p) => tapaPuzzle(p.n, p.clues)],
   ["strips", (n, d, random) => generateStrips(n, d, { random }), (p) => stripsPuzzle(p.n, p.clues)],
   ["kurotto", (n, d, random) => generateKurotto(n, d, { random }), (p) => kurottoPuzzle(p.n, p.clues)],
@@ -78,12 +79,12 @@ test("hints step through to the solution", () => {
     const whys = new Set();
     for (let step = nextStep(puzzle, state); step; step = nextStep(puzzle, state)) {
       assert.equal(step.value, p.solution[step.cell], kind);
-      assert.ok(KINDS[kind].why[step.why], `${kind} ${step.why}`);
+      assert.ok(KINDS[kind.split(" ")[0]].why[step.why], `${kind} ${step.why}`);
       if (step.why === "probe") {
         // (an explained probe: the steps from the other answer, until a rule is broken)
-        assert.ok(KINDS[kind].broken[step.broken], `${kind} broken ${step.broken}`);
+        assert.ok(KINDS[kind.split(" ")[0]].broken[step.broken], `${kind} broken ${step.broken}`);
         assert.ok(step.chain.every(({ cell, value }) => state[cell] === UNKNOWN && value !== undefined));
-        assert.match(KINDS[kind].why.probe(step.value === SHADED, step, KINDS[kind].broken), /^If this cell were/);
+        assert.match(KINDS[kind.split(" ")[0]].why.probe(step.value === SHADED, step, KINDS[kind.split(" ")[0]].broken), /^If this cell were/);
       }
       whys.add(step.why);
       state[step.cell] = step.value;
@@ -178,6 +179,26 @@ test("clashes in lookout", () => {
   const random = seeded(3);
   const r = generateLookout(8, "easy", { random });
   assert.equal(lookoutClashes(r, r.solution).clashes.size, 0);
+  const chess = generateLookout(8, "easy", { random, chess: true });
+  assert.equal(lookoutClashes(chess, chess.solution).clashes.size, 0);
+});
+
+test("chess pieces in lookout", () => {
+  const S = SHADED;
+  const U = UNSHADED;
+  const _ = UNKNOWN;
+  // (a bishop in the middle counts the corners it sees, and a king the eight cells around it, neither counting itself)
+  const all = [U, U, U, U, U, U, U, U, U];
+  const bishop = lookoutViews(3, ["", "", "", "", "B", "", "", "", ""])[4];
+  assert.equal(bishop.self, 0);
+  assert.deepEqual(seen(all, bishop.lines, bishop.self), { low: 4, high: 4 });
+  const king = lookoutViews(3, ["", "", "", "", "K", "", "", "", ""])[4];
+  assert.equal(king.self, 0);
+  assert.deepEqual(seen(all, king.lines, king.self), { low: 8, high: 8 });
+  // (a knight in the corner of a 3 × 3 grid attacks two cells; a 2 there with one of them shaded clashes)
+  const knight = { n: 3, clues: [2, 0, 0, 0, 0, 0, 0, 0, 0], pieces: ["N", "", "", "", "", "", "", "", ""] };
+  assert.deepEqual([...lookoutClashes(knight, [U, _, _, _, _, S, _, _, _]).clashes], [0]);
+  assert.deepEqual([...lookoutClashes(knight, [U, _, _, _, _, U, _, U, _]).done], [0]);
 });
 
 test("runs clues", () => {

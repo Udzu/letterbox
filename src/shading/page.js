@@ -5,7 +5,7 @@
 // there is one.
 
 import { DIFFICULTIES, KINDS, SIZES } from "./kinds.js";
-import { SHADED, UNKNOWN, UNSHADED, nextStep } from "./grid.js";
+import { SHADED, UNKNOWN, UNSHADED, explain, nextStep } from "./grid.js";
 
 const $ = (id) => document.getElementById(id);
 const boardEl = $("board");
@@ -19,6 +19,9 @@ const detailsEl = $("puzzle-details");
 const tabEls = [...document.querySelectorAll("#tabs .tab")];
 const errorsEl = $("show-errors");
 const clashesEl = $("show-clashes");
+const optionEl = $("option");
+const optionBoxEl = $("option-box");
+const optionLabelEl = $("option-label");
 
 // a cell's mark: nothing, shaded, or marked unshaded (a dot)
 const EMPTY = 0;
@@ -50,6 +53,8 @@ const tabs = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => {
     n: SIZES.includes(saved?.settings?.n) ? saved.settings.n : 10,
     difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "easy",
   };
+  // (a kind's own checkbox, such as Lookout's chess pieces)
+  if (k.option) settings[k.option.key] = saved?.settings?.[k.option.key] === true;
   const tab = { kind, settings, puzzle: null, marks: null, hints: 0, revealed: false, undo: [], redo: [], trial: null };
   if (k.valid(saved?.puzzle)) {
     tab.puzzle = saved.puzzle;
@@ -104,7 +109,14 @@ function build() {
     el.className = "cell";
     el.dataset.cell = c;
     const label = k.label(tab.puzzle, c);
-    if (label) {
+    // (a chess piece, above its number)
+    const piece = k.piece?.(tab.puzzle, c);
+    if (piece) {
+      el.classList.add("chess");
+      el.append(Object.assign(document.createElement("span"), { className: "piece", textContent: piece }));
+      el.append(Object.assign(document.createElement("span"), { textContent: label }));
+      el.classList.add("number");
+    } else if (label) {
       // (several numbers, as for a clue that lists runs, each in a span)
       const parts = String(label).split(" ");
       if (parts.length > 1) {
@@ -177,6 +189,8 @@ function waiting() {
   const parts = [];
   if (tab.puzzle.n !== tab.settings.n) parts.push(`${tab.settings.n} × ${tab.settings.n}`);
   if (tab.puzzle.difficulty !== tab.settings.difficulty) parts.push(tab.settings.difficulty);
+  const option = kindOf().option;
+  if (option && option.has(tab.puzzle) !== tab.settings[option.key]) parts.push(option.words[tab.settings[option.key] ? 0 : 1]);
   return parts;
 }
 
@@ -186,7 +200,8 @@ function update() {
   const next = making ? [] : waiting();
   newEl.classList.toggle("unsaved", next.length > 0);
   nextEl.textContent = next.length ? `Next puzzle: ${next.join(", ")}. Click New puzzle to start it.` : "";
-  rulesEl.textContent = k.rules;
+  // (with chess pieces, as Lookout can have, its own rules)
+  rulesEl.textContent = tab.puzzle?.pieces && making !== tab.kind ? k.chessRules : k.rules;
   if (!tab.puzzle || making === tab.kind) {
     detailsEl.textContent = "";
     messageEl.className = "message";
@@ -320,7 +335,7 @@ document.addEventListener("keydown", (event) => {
 
 let worker = null;
 let nextId = 0;
-function make(kind, n, difficulty) {
+function make(kind, n, difficulty, options) {
   return new Promise((resolve) => {
     if (worker !== false) {
       try {
@@ -332,13 +347,13 @@ function make(kind, n, difficulty) {
           resolve(data.puzzle);
         };
         worker.addEventListener("message", listen);
-        worker.postMessage({ id, kind, n, difficulty });
+        worker.postMessage({ id, kind, n, difficulty, options });
         return;
       } catch (e) {
         worker = false; // (e.g. some browsers over file://)
       }
     }
-    setTimeout(() => resolve(KINDS[kind].generate(n, difficulty)), 20); // (after the message is shown)
+    setTimeout(() => resolve(KINDS[kind].generate(n, difficulty, options)), 20); // (after the message is shown)
   });
 }
 
@@ -348,7 +363,7 @@ async function newPuzzle() {
   making = t.kind;
   update();
   const asked = { ...t.settings };
-  const puzzle = await make(t.kind, asked.n, asked.difficulty);
+  const puzzle = await make(t.kind, asked.n, asked.difficulty, asked);
   making = null;
   Object.assign(t, { puzzle, marks: new Array(puzzle.n ** 2).fill(EMPTY), hints: 0, revealed: false, undo: [], redo: [], trial: null });
   if (t !== tab) {
@@ -380,6 +395,14 @@ function show(kind) {
   document.title = `${KINDS[kind].name} · Shading`;
   sizeEl.value = String(tab.settings.n);
   difficultyEl.value = tab.settings.difficulty;
+  const option = KINDS[kind].option;
+  optionBoxEl.hidden = !option;
+  if (option) {
+    optionLabelEl.textContent = option.label;
+    optionBoxEl.title = option.ours ? `${option.title} (made for this site)` : option.title;
+    optionBoxEl.classList.toggle("ours", Boolean(option.ours));
+    optionEl.checked = tab.settings[option.key];
+  }
   checked = null;
   pending = null;
   wrongShown = -1;
@@ -403,6 +426,10 @@ sizeEl.addEventListener("change", () => {
 });
 difficultyEl.addEventListener("change", () => {
   tab.settings.difficulty = difficultyEl.value;
+  settingsChanged();
+});
+optionEl.addEventListener("change", () => {
+  tab.settings[kindOf().option.key] = optionEl.checked;
   settingsChanged();
 });
 newEl.addEventListener("click", () => newPuzzle());
@@ -434,6 +461,9 @@ $("check").addEventListener("click", () => {
   update();
 });
 
+// (the most steps shown for why a cell is wrong)
+const WRONG_STEPS = 10;
+
 // The first click on Hint picks out a cell and says why it's shaded or not; the next fills it in. A wrong cell is
 // picked out first.
 $("hint").addEventListener("click", () => {
@@ -452,8 +482,26 @@ $("hint").addEventListener("click", () => {
   }
   const wrong = wrongCells();
   if (wrong.length) {
-    wrongShown = wrong[0];
-    checked = `The cell outlined in red is ${tab.marks[wrong[0]] === SHADE ? "shaded" : "marked unshaded"}, but shouldn't be: fix it first.`;
+    // (where it can, why it's wrong: from the other marks, which are right, what would follow from it until a rule
+    // is broken, as for a probe; of the wrong cells, the one with the fewest steps to that, if there are few enough
+    // to help)
+    const k = kindOf();
+    const puzzle = k.puzzle(tab.puzzle);
+    const right = solverState(tab.marks.map((m, c) => (wrong.includes(c) ? EMPTY : m)));
+    let best = { cell: wrong[0], why: null };
+    for (const c of wrong) {
+      const why = explain(puzzle, right, c, tab.marks[c] === SHADE ? SHADED : UNSHADED);
+      if (why && why.chain.length <= WRONG_STEPS && (!best.why || why.chain.length < best.why.chain.length)) best = { cell: c, why };
+    }
+    wrongShown = best.cell;
+    const was = `The cell outlined in red is ${tab.marks[best.cell] === SHADE ? "shaded" : "marked unshaded"}`;
+    if (!best.why) checked = `${was}, but shouldn't be: fix it first.`;
+    else {
+      const { chain, broken } = best.why;
+      const follow = !chain.length ? "" : chain.length === 1 ? "the cell outlined in blue would follow, and " : `the ${chain.length} cells outlined in blue would follow (as shown), and `;
+      checked = `${was}, but it can't be: ${follow}then ${k.broken[broken] ?? "the rules would be broken"}. Fix it first.`;
+      ghosts = chain;
+    }
     return update();
   }
   const k = kindOf();

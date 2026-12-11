@@ -7,7 +7,8 @@ import { duplicatesPuzzle, generateDuplicates } from "./duplicates.js";
 import { generateIslands, islandsPuzzle } from "./islands.js";
 import { generateRooms, roomsPuzzle } from "./rooms.js";
 import { generateRectangles, rectanglesPuzzle } from "./rectangles.js";
-import { generateLookout, lookoutPuzzle } from "./lookout.js";
+import { LOOKOUT_PIECES, generateLookout, lookoutPuzzle } from "./lookout.js";
+import { PIECE_NAMES, glyph } from "../squares/chesudoku.js";
 import { clueText, generateTapa, tapaPuzzle } from "./tapa.js";
 import { generateStrips, stripsPuzzle } from "./strips.js";
 import { generateKurotto, kurottoPuzzle } from "./kurotto.js";
@@ -27,6 +28,14 @@ const PROBE = (shaded, { chain = [], broken } = {}, brokenText = {}) => {
   const end = brokenText[broken] ?? "the rules would be broken";
   return `If this cell were ${shaded ? "unshaded" : "shaded"}, ${follow}${end}. So it's ${shaded ? "shaded" : "unshaded"}.`;
 };
+
+// (the number a Lookout hint follows from, which is outlined, with its piece if it has one)
+const lookoutNumber = (p, about) => {
+  if (!about || !p) return "a number";
+  const c = about[0];
+  return p.pieces?.[c] ? `the ${PIECE_NAMES[p.pieces[c]]}'s ${p.clues[c]} (outlined)` : `the ${p.clues[c]} (outlined)`;
+};
+const leaper = (p, about) => about && ["K", "N"].includes(p?.pieces?.[about[0]]);
 
 export const KINDS = {
   islands: {
@@ -267,19 +276,26 @@ export const KINDS = {
   lookout: {
     name: "Lookout",
     rules: "Lookout (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells it can see along its row and column, itself included, up to the nearest shaded cell or the edge. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
-    generate: (n, difficulty) => ({ difficulty, ...generateLookout(n, difficulty) }),
-    puzzle: (p) => lookoutPuzzle(p.n, p.clues),
-    valid: (p) => validGrid(p, "clues"),
-    // (the numbers, which are unshaded from the start)
+    // (the rules instead, for a puzzle with chess pieces)
+    chessRules: "Lookout with chess pieces: shade and unshade cells so that each number counts the unshaded cells its piece can see, not counting itself. A rook ♜, bishop ♝ or queen ♛ sees along its lines up to the nearest shaded cell or the edge; a king ♚ or knight ♞ sees just the cells it attacks. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+    // (a checkbox for numbers with chess pieces: the setting, and whether a puzzle has them)
+    option: { key: "chess", label: "Chess pieces", ours: true, title: "Give each number a chess piece, which says how it looks: a rook along its row and column, a bishop along its diagonals, a queen both ways, a king around it, and a knight a knight's move away", has: (p) => Boolean(p.pieces), words: ["with chess pieces", "without chess pieces"] },
+    generate: (n, difficulty, { chess = false } = {}) => ({ difficulty, ...generateLookout(n, difficulty, { chess }) }),
+    puzzle: (p) => lookoutPuzzle(p.n, p.clues, p.pieces),
+    valid: (p) => validGrid(p, "clues") && (p.pieces === undefined || (Array.isArray(p.pieces) && p.pieces.length === p.n ** 2 && p.pieces.every((k, c) => (p.clues[c] ? LOOKOUT_PIECES.includes(k) : !k)))),
+    // (the numbers, which are unshaded from the start, each with its piece if it has one)
     label: (p, c) => p.clues[c] || "",
+    piece: (p, c) => (p.pieces?.[c] ? glyph(p.pieces[c]) : ""),
     fixed: (p, c) => p.clues[c] > 0,
     details: (p) => `${p.clues.filter(Boolean).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
     clashes: lookoutClashes,
     why: {
       beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
       // (naming the number it follows from, which is outlined)
-      stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} would see too many cells, so it's shaded.`,
-      far: (shaded, { about } = {}, broken, p) => `Even seeing as far as it can the other ways, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} has to see this far along this line, so this cell is unshaded.`,
+      stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${lookoutNumber(p, about)} would see too many cells, so it's shaded.`,
+      far: (shaded, { about } = {}, broken, p) => (leaper(p, about)
+        ? `Even if all the other cells it attacks that aren't shaded were unshaded, ${lookoutNumber(p, about)} would see too few cells without this one, so it's unshaded.`
+        : `Even seeing as far as it can the other ways, ${lookoutNumber(p, about)} has to see this far along this line, so this cell is unshaded.`),
       joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
       probe: PROBE,
     },
