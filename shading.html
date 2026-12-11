@@ -153,7 +153,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Shading</b>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="strips">Strips</button><button type="button" class="tab" role="tab" data-tab="tapa">Runs</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="strips">Strips</button><button type="button" class="tab" role="tab" data-tab="tapa">Runs</button><button type="button" class="tab" role="tab" data-tab="kurotto">Clusters</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve shading puzzles, generated at the size and difficulty you pick.</p>
@@ -228,15 +228,15 @@
   function joining(state, near, colour) {
     const size = state.length;
     const open = (c) => state[c] === colour || state[c] === UNKNOWN;
-    let total = 0;
+    let total2 = 0;
     let root = -1;
     for (let c = 0; c < size; c++) {
       if (state[c] === colour) {
-        total++;
+        total2++;
         if (root < 0) root = c;
       }
     }
-    if (total <= 1) return { ok: true, needed: [] };
+    if (total2 <= 1) return { ok: true, needed: [] };
     const order = new Int32Array(size).fill(-1);
     const low = new Int32Array(size);
     const below = new Int32Array(size);
@@ -265,12 +265,12 @@
         if (p < 0) continue;
         low[p] = Math.min(low[p], low[c]);
         below[p] += below[c];
-        if (low[c] >= order[p] && state[p] === UNKNOWN && below[c] > 0 && total - below[c] - (state[p] === colour ? 1 : 0) > 0) {
+        if (low[c] >= order[p] && state[p] === UNKNOWN && below[c] > 0 && total2 - below[c] - (state[p] === colour ? 1 : 0) > 0) {
           needed.add(p);
         }
       }
     }
-    return { ok: below[root] === total, needed: [...needed] };
+    return { ok: below[root] === total2, needed: [...needed] };
   }
   function settler(rules) {
     return (state, { first = false } = {}) => {
@@ -319,11 +319,11 @@
     if (!probing) return null;
     return probe(puzzle, state) && !state.includes(UNKNOWN) ? "hard" : null;
   }
-  function untilLevel(attempt8, difficulty, time) {
+  function untilLevel(attempt9, difficulty, time) {
     const until = Date.now() + time;
     let last = null;
     for (; ; ) {
-      const made = attempt8(difficulty);
+      const made = attempt9(difficulty);
       if (made) {
         if (made.level === difficulty) return made;
         last = made;
@@ -695,7 +695,7 @@
     const near = sides(n);
     const blocks = blocksOf(n);
     const cells = n * n;
-    const total = clues.reduce((a, b) => a + b, 0);
+    const total2 = clues.reduce((a, b) => a + b, 0);
     const beside = new Int32Array(cells);
     const reach = new Uint8Array(cells);
     const seen2 = new Int32Array(cells);
@@ -711,9 +711,9 @@
           if (v === SHADED) shaded++;
           else if (v === UNSHADED) unshaded++;
         }
-        if (unshaded > total || shaded > cells - total) return false;
-        if (unshaded === total) for (let c = 0; c < cells; c++) set(c, SHADED);
-        else if (shaded === cells - total) for (let c = 0; c < cells; c++) set(c, UNSHADED);
+        if (unshaded > total2 || shaded > cells - total2) return false;
+        if (unshaded === total2) for (let c = 0; c < cells; c++) set(c, SHADED);
+        else if (shaded === cells - total2) for (let c = 0; c < cells; c++) set(c, UNSHADED);
       } },
       // (no 2 × 2 block shaded: three shaded leave the fourth unshaded)
       { why: "block", rule(state, set) {
@@ -1529,9 +1529,9 @@
         for (const c of numbered) {
           const lines = views[c];
           const highs = lines.map((line) => most(state, line));
-          const total = 1 + highs.reduce((a, b) => a + b, 0);
+          const total2 = 1 + highs.reduce((a, b) => a + b, 0);
           lines.forEach((line, d) => {
-            const need = clues[c] - (total - highs[d]);
+            const need = clues[c] - (total2 - highs[d]);
             for (let i = 0; i < need; i++) set(line[i], UNSHADED, [c]);
           });
         }
@@ -1880,6 +1880,143 @@
     return { ...puzzle, level };
   }
 
+  // src/shading/kurotto.js
+  var NONE = -1;
+  function total(cells, near, label, groups) {
+    const seen2 = /* @__PURE__ */ new Set();
+    let size = 0;
+    for (const c of cells) {
+      for (const b of near[c]) {
+        const g = label[b];
+        if (g < 0 || seen2.has(g)) continue;
+        seen2.add(g);
+        size += groups[g].length;
+      }
+    }
+    return { size, seen: seen2 };
+  }
+  function counted(state, near, c) {
+    const shaded = groupsOf(state, near, (d) => state[d] === SHADED);
+    const open = groupsOf(state, near, (d) => state[d] !== UNSHADED);
+    return { least: total([c], near, shaded.label, shaded.groups).size, most: total([c], near, open.label, open.groups).size };
+  }
+  function kurottoPuzzle(n, clues) {
+    const near = sides(n);
+    const cells = n * n;
+    const numbered = clues.flatMap((k, c) => k >= 0 ? [c] : []);
+    const start = () => clues.map((k) => k >= 0 ? UNSHADED : UNKNOWN);
+    const order = new Int32Array(cells);
+    const low = new Int32Array(cells);
+    const below = new Int32Array(cells);
+    function cutOff(state, c) {
+      order.fill(-1);
+      order[c] = low[c] = 0;
+      let time = 1;
+      const cutAt = /* @__PURE__ */ new Map();
+      const stack = [[c, -1, 0]];
+      while (stack.length) {
+        const top = stack[stack.length - 1];
+        const [v, parent] = top;
+        if (top[2] < near[v].length) {
+          const w = near[v][top[2]++];
+          if (w === parent || state[w] === UNSHADED && w !== c) continue;
+          if (order[w] < 0) {
+            order[w] = low[w] = time++;
+            below[w] = 1;
+            stack.push([w, v, 0]);
+          } else low[v] = Math.min(low[v], order[w]);
+          continue;
+        }
+        stack.pop();
+        if (parent >= 0) {
+          low[parent] = Math.min(low[parent], low[v]);
+          below[parent] += below[v];
+          if (parent !== c && low[v] >= order[parent]) cutAt.set(parent, (cutAt.get(parent) ?? 0) + below[v]);
+        }
+      }
+      const lost = [];
+      for (let d = 0; d < cells; d++) if (d !== c && order[d] >= 0 && state[d] === UNKNOWN) lost.push([d, 1 + (cutAt.get(d) ?? 0)]);
+      return { size: time - 1, lost };
+    }
+    const rules = [
+      // (a cell that, shaded, would make a number's clusters add up to more than it, is unshaded)
+      { why: "over", rule(state, set) {
+        const { label, groups } = groupsOf(state, near, (d) => state[d] === SHADED);
+        for (const c of numbered) {
+          const { size, seen: seen2 } = total([c], near, label, groups);
+          if (size > clues[c]) return false;
+          const edge = new Set(near[c]);
+          for (const g of seen2) for (const d of groups[g]) for (const b of near[d]) edge.add(b);
+          for (const x of edge) {
+            if (state[x] !== UNKNOWN) continue;
+            let grow = 1;
+            const added = /* @__PURE__ */ new Set();
+            for (const b of near[x]) {
+              const g = label[b];
+              if (g >= 0 && !seen2.has(g) && !added.has(g)) added.add(g), grow += groups[g].length;
+            }
+            if (size + grow > clues[c]) set(x, UNSHADED, [c]);
+          }
+        }
+      } },
+      // (a number that needs every cell its clusters could grow into: they're all shaded)
+      { why: "under", rule(state, set) {
+        const { label, groups } = groupsOf(state, near, (d) => state[d] !== UNSHADED);
+        for (const c of numbered) {
+          const { size, seen: seen2 } = total([c], near, label, groups);
+          if (size < clues[c]) return false;
+          if (size === clues[c]) for (const g of seen2) for (const d of groups[g]) set(d, SHADED, [c]);
+        }
+      } },
+      // (a cell that, unshaded, would leave a number's clusters unable to grow big enough, is shaded: found with one
+      // search from the number over the cells not unshaded, by how many cells each one's subtree cuts off)
+      { why: "needed", rule(state, set) {
+        for (const c of numbered) {
+          const cut = cutOff(state, c);
+          if (!cut) continue;
+          for (const [x, lost] of cut.lost) if (cut.size - lost < clues[c]) set(x, SHADED, [c]);
+        }
+      } }
+    ];
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      const { label, groups } = groupsOf(state, near, (d) => state[d] === SHADED);
+      return numbered.every((c) => state[c] === UNSHADED && total([c], near, label, groups).size === clues[c]);
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function attempt8(n, difficulty, { random, density, most: most2, zeros }) {
+    const near = sides(n);
+    const solution = Array.from({ length: n * n }, () => random() < density ? SHADED : UNSHADED);
+    for (; ; ) {
+      const big = groupsOf(solution, near, (d) => solution[d] === SHADED).groups.find((g) => g.length > most2);
+      if (!big) break;
+      solution[big[Math.floor(random() * big.length)]] = UNSHADED;
+    }
+    const { label, groups } = groupsOf(solution, near, (d) => solution[d] === SHADED);
+    const clues = solution.map((v, c) => v === UNSHADED ? total([c], near, label, groups).size : NONE);
+    let level = levelOf(kurottoPuzzle(n, clues), { probing: false });
+    if (level !== "easy") return null;
+    const order = shuffle(clues.flatMap((k, c) => k >= 0 ? [c] : []), random);
+    if (zeros) order.sort((a, b) => (clues[a] === 0 ? 0 : 1) - (clues[b] === 0 ? 0 : 1));
+    for (const allowed of difficulty === "easy" ? [["easy"]] : [["easy"], ["easy", "hard"]]) {
+      for (const c of order) {
+        const was = clues[c];
+        if (was < 0) continue;
+        clues[c] = NONE;
+        const now = levelOf(kurottoPuzzle(n, clues), { probing: allowed.includes("hard") });
+        if (allowed.includes(now)) level = now;
+        else clues[c] = was;
+        if (level === "hard") break;
+      }
+    }
+    return { puzzle: { n, clues, solution }, level };
+  }
+  function generateKurotto(n, difficulty = "easy", { random = Math.random, time = 1500, density = 0.45, most: most2 = 8, zeros = true } = {}) {
+    const { puzzle, level } = untilLevel((d) => attempt8(n, d, { random, density, most: most2, zeros }), difficulty, time);
+    return { ...puzzle, level };
+  }
+
   // src/shading/clashes.js
   var closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
   function islandsClashes({ n, clues }, state) {
@@ -2084,6 +2221,18 @@
     }
     return { clashes, done };
   }
+  function kurottoClashes({ n, clues }, state) {
+    const near = sides(n);
+    const clashes = /* @__PURE__ */ new Set();
+    const done = /* @__PURE__ */ new Set();
+    clues.forEach((k, c) => {
+      if (k < 0) return;
+      const { least: least2, most: most2 } = counted(state, near, c);
+      if (least2 > k || most2 < k) clashes.add(c);
+      else if (least2 === k && most2 === k) done.add(c);
+    });
+    return { clashes, done };
+  }
 
   // src/shading/kinds.js
   var SIZES = [6, 8, 10, 12, 14];
@@ -2210,6 +2359,39 @@
         block: "a 2 \xD7 2 block would be shaded",
         ring: "the cells around a clue couldn't match it",
         joined: "the shaded cells would be cut apart"
+      }
+    },
+    kurotto: {
+      name: "Clusters",
+      rules: "Clusters (similar to Kurotto): shade and unshade cells so that each number gives the total size of the groups of shaded cells (clusters) touching its sides. Numbered cells are unshaded, and nothing else limits the shading.",
+      generate: (n, difficulty) => ({ difficulty, ...generateKurotto(n, difficulty) }),
+      puzzle: (p) => kurottoPuzzle(p.n, p.clues),
+      valid: (p) => validGrid(p, "clues") && p.clues.every(Number.isInteger),
+      // (the numbers, which are unshaded from the start; -1 for none, as 0 is a number here)
+      label: (p, c) => p.clues[c] >= 0 ? String(p.clues[c]) : "",
+      fixed: (p, c) => p.clues[c] >= 0,
+      details: (p) => `${p.clues.filter((k) => k >= 0).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+      clashes: kurottoClashes,
+      why: {
+        // (naming the number it follows from, which is outlined)
+        over: (shaded, { about } = {}, broken, p) => {
+          const k = about && p ? p.clues[about[0]] : null;
+          return k === null ? "Shading this cell would make the clusters beside a number add up to more than it, so it's unshaded." : `Shading this cell would make the clusters beside the ${k} (outlined) add up to more than ${k}, so it's unshaded.`;
+        },
+        under: (shaded, { about } = {}, broken, p) => {
+          const k = about && p ? p.clues[about[0]] : null;
+          return k === null ? "A number needs every cell its clusters could still grow into, so they're all shaded, this one included." : `The ${k} (outlined) needs every cell its clusters could still grow into, so they're all shaded, this one included.`;
+        },
+        needed: (shaded, { about } = {}, broken, p) => {
+          const k = about && p ? p.clues[about[0]] : null;
+          return k === null ? "Leaving this cell unshaded would cut a number off from enough cells for its clusters, so it's shaded." : `Leaving this cell unshaded would cut the ${k} (outlined) off from enough cells to make ${k}, so it's shaded.`;
+        },
+        probe: PROBE
+      },
+      broken: {
+        over: "a number's clusters would add up to too many",
+        under: "a number's clusters couldn't add up to enough",
+        needed: "a number's clusters couldn't add up to enough"
       }
     },
     duplicates: {
@@ -2353,15 +2535,15 @@
   function joining(state, near, colour) {
     const size = state.length;
     const open = (c) => state[c] === colour || state[c] === UNKNOWN;
-    let total = 0;
+    let total2 = 0;
     let root = -1;
     for (let c = 0; c < size; c++) {
       if (state[c] === colour) {
-        total++;
+        total2++;
         if (root < 0) root = c;
       }
     }
-    if (total <= 1) return { ok: true, needed: [] };
+    if (total2 <= 1) return { ok: true, needed: [] };
     const order = new Int32Array(size).fill(-1);
     const low = new Int32Array(size);
     const below = new Int32Array(size);
@@ -2390,12 +2572,12 @@
         if (p < 0) continue;
         low[p] = Math.min(low[p], low[c]);
         below[p] += below[c];
-        if (low[c] >= order[p] && state[p] === UNKNOWN && below[c] > 0 && total - below[c] - (state[p] === colour ? 1 : 0) > 0) {
+        if (low[c] >= order[p] && state[p] === UNKNOWN && below[c] > 0 && total2 - below[c] - (state[p] === colour ? 1 : 0) > 0) {
           needed.add(p);
         }
       }
     }
-    return { ok: below[root] === total, needed: [...needed] };
+    return { ok: below[root] === total2, needed: [...needed] };
   }
   function settler(rules) {
     return (state, { first = false } = {}) => {
@@ -2475,11 +2657,11 @@
       for (const cell of step.cells) chain.push({ cell, value: trial[cell], why: step.why });
     }
   }
-  function untilLevel(attempt8, difficulty, time) {
+  function untilLevel(attempt9, difficulty, time) {
     const until = Date.now() + time;
     let last = null;
     for (; ; ) {
-      const made = attempt8(difficulty);
+      const made = attempt9(difficulty);
       if (made) {
         if (made.level === difficulty) return made;
         last = made;
@@ -2851,7 +3033,7 @@
     const near = sides(n);
     const blocks = blocksOf(n);
     const cells = n * n;
-    const total = clues.reduce((a, b) => a + b, 0);
+    const total2 = clues.reduce((a, b) => a + b, 0);
     const beside = new Int32Array(cells);
     const reach = new Uint8Array(cells);
     const seen2 = new Int32Array(cells);
@@ -2867,9 +3049,9 @@
           if (v === SHADED) shaded++;
           else if (v === UNSHADED) unshaded++;
         }
-        if (unshaded > total || shaded > cells - total) return false;
-        if (unshaded === total) for (let c = 0; c < cells; c++) set(c, SHADED);
-        else if (shaded === cells - total) for (let c = 0; c < cells; c++) set(c, UNSHADED);
+        if (unshaded > total2 || shaded > cells - total2) return false;
+        if (unshaded === total2) for (let c = 0; c < cells; c++) set(c, SHADED);
+        else if (shaded === cells - total2) for (let c = 0; c < cells; c++) set(c, UNSHADED);
       } },
       // (no 2 × 2 block shaded: three shaded leave the fourth unshaded)
       { why: "block", rule(state, set) {
@@ -3685,9 +3867,9 @@
         for (const c of numbered) {
           const lines = views[c];
           const highs = lines.map((line) => most(state, line));
-          const total = 1 + highs.reduce((a, b) => a + b, 0);
+          const total2 = 1 + highs.reduce((a, b) => a + b, 0);
           lines.forEach((line, d) => {
-            const need = clues[c] - (total - highs[d]);
+            const need = clues[c] - (total2 - highs[d]);
             for (let i = 0; i < need; i++) set(line[i], UNSHADED, [c]);
           });
         }
@@ -4036,6 +4218,143 @@
     return { ...puzzle, level };
   }
 
+  // src/shading/kurotto.js
+  var NONE = -1;
+  function total(cells, near, label, groups) {
+    const seen2 = /* @__PURE__ */ new Set();
+    let size = 0;
+    for (const c of cells) {
+      for (const b of near[c]) {
+        const g = label[b];
+        if (g < 0 || seen2.has(g)) continue;
+        seen2.add(g);
+        size += groups[g].length;
+      }
+    }
+    return { size, seen: seen2 };
+  }
+  function counted(state, near, c) {
+    const shaded = groupsOf(state, near, (d) => state[d] === SHADED);
+    const open = groupsOf(state, near, (d) => state[d] !== UNSHADED);
+    return { least: total([c], near, shaded.label, shaded.groups).size, most: total([c], near, open.label, open.groups).size };
+  }
+  function kurottoPuzzle(n, clues) {
+    const near = sides(n);
+    const cells = n * n;
+    const numbered = clues.flatMap((k, c) => k >= 0 ? [c] : []);
+    const start = () => clues.map((k) => k >= 0 ? UNSHADED : UNKNOWN);
+    const order = new Int32Array(cells);
+    const low = new Int32Array(cells);
+    const below = new Int32Array(cells);
+    function cutOff(state, c) {
+      order.fill(-1);
+      order[c] = low[c] = 0;
+      let time = 1;
+      const cutAt = /* @__PURE__ */ new Map();
+      const stack = [[c, -1, 0]];
+      while (stack.length) {
+        const top = stack[stack.length - 1];
+        const [v, parent] = top;
+        if (top[2] < near[v].length) {
+          const w = near[v][top[2]++];
+          if (w === parent || state[w] === UNSHADED && w !== c) continue;
+          if (order[w] < 0) {
+            order[w] = low[w] = time++;
+            below[w] = 1;
+            stack.push([w, v, 0]);
+          } else low[v] = Math.min(low[v], order[w]);
+          continue;
+        }
+        stack.pop();
+        if (parent >= 0) {
+          low[parent] = Math.min(low[parent], low[v]);
+          below[parent] += below[v];
+          if (parent !== c && low[v] >= order[parent]) cutAt.set(parent, (cutAt.get(parent) ?? 0) + below[v]);
+        }
+      }
+      const lost = [];
+      for (let d = 0; d < cells; d++) if (d !== c && order[d] >= 0 && state[d] === UNKNOWN) lost.push([d, 1 + (cutAt.get(d) ?? 0)]);
+      return { size: time - 1, lost };
+    }
+    const rules = [
+      // (a cell that, shaded, would make a number's clusters add up to more than it, is unshaded)
+      { why: "over", rule(state, set) {
+        const { label, groups } = groupsOf(state, near, (d) => state[d] === SHADED);
+        for (const c of numbered) {
+          const { size, seen: seen2 } = total([c], near, label, groups);
+          if (size > clues[c]) return false;
+          const edge = new Set(near[c]);
+          for (const g of seen2) for (const d of groups[g]) for (const b of near[d]) edge.add(b);
+          for (const x of edge) {
+            if (state[x] !== UNKNOWN) continue;
+            let grow = 1;
+            const added = /* @__PURE__ */ new Set();
+            for (const b of near[x]) {
+              const g = label[b];
+              if (g >= 0 && !seen2.has(g) && !added.has(g)) added.add(g), grow += groups[g].length;
+            }
+            if (size + grow > clues[c]) set(x, UNSHADED, [c]);
+          }
+        }
+      } },
+      // (a number that needs every cell its clusters could grow into: they're all shaded)
+      { why: "under", rule(state, set) {
+        const { label, groups } = groupsOf(state, near, (d) => state[d] !== UNSHADED);
+        for (const c of numbered) {
+          const { size, seen: seen2 } = total([c], near, label, groups);
+          if (size < clues[c]) return false;
+          if (size === clues[c]) for (const g of seen2) for (const d of groups[g]) set(d, SHADED, [c]);
+        }
+      } },
+      // (a cell that, unshaded, would leave a number's clusters unable to grow big enough, is shaded: found with one
+      // search from the number over the cells not unshaded, by how many cells each one's subtree cuts off)
+      { why: "needed", rule(state, set) {
+        for (const c of numbered) {
+          const cut = cutOff(state, c);
+          if (!cut) continue;
+          for (const [x, lost] of cut.lost) if (cut.size - lost < clues[c]) set(x, SHADED, [c]);
+        }
+      } }
+    ];
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      const { label, groups } = groupsOf(state, near, (d) => state[d] === SHADED);
+      return numbered.every((c) => state[c] === UNSHADED && total([c], near, label, groups).size === clues[c]);
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function attempt8(n, difficulty, { random, density, most: most2, zeros }) {
+    const near = sides(n);
+    const solution = Array.from({ length: n * n }, () => random() < density ? SHADED : UNSHADED);
+    for (; ; ) {
+      const big = groupsOf(solution, near, (d) => solution[d] === SHADED).groups.find((g) => g.length > most2);
+      if (!big) break;
+      solution[big[Math.floor(random() * big.length)]] = UNSHADED;
+    }
+    const { label, groups } = groupsOf(solution, near, (d) => solution[d] === SHADED);
+    const clues = solution.map((v, c) => v === UNSHADED ? total([c], near, label, groups).size : NONE);
+    let level = levelOf(kurottoPuzzle(n, clues), { probing: false });
+    if (level !== "easy") return null;
+    const order = shuffle(clues.flatMap((k, c) => k >= 0 ? [c] : []), random);
+    if (zeros) order.sort((a, b) => (clues[a] === 0 ? 0 : 1) - (clues[b] === 0 ? 0 : 1));
+    for (const allowed of difficulty === "easy" ? [["easy"]] : [["easy"], ["easy", "hard"]]) {
+      for (const c of order) {
+        const was = clues[c];
+        if (was < 0) continue;
+        clues[c] = NONE;
+        const now = levelOf(kurottoPuzzle(n, clues), { probing: allowed.includes("hard") });
+        if (allowed.includes(now)) level = now;
+        else clues[c] = was;
+        if (level === "hard") break;
+      }
+    }
+    return { puzzle: { n, clues, solution }, level };
+  }
+  function generateKurotto(n, difficulty = "easy", { random = Math.random, time = 1500, density = 0.45, most: most2 = 8, zeros = true } = {}) {
+    const { puzzle, level } = untilLevel((d) => attempt8(n, d, { random, density, most: most2, zeros }), difficulty, time);
+    return { ...puzzle, level };
+  }
+
   // src/shading/clashes.js
   var closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
   function islandsClashes({ n, clues }, state) {
@@ -4240,6 +4559,18 @@
     }
     return { clashes, done };
   }
+  function kurottoClashes({ n, clues }, state) {
+    const near = sides(n);
+    const clashes = /* @__PURE__ */ new Set();
+    const done = /* @__PURE__ */ new Set();
+    clues.forEach((k, c) => {
+      if (k < 0) return;
+      const { least: least2, most: most2 } = counted(state, near, c);
+      if (least2 > k || most2 < k) clashes.add(c);
+      else if (least2 === k && most2 === k) done.add(c);
+    });
+    return { clashes, done };
+  }
 
   // src/shading/kinds.js
   var SIZES = [6, 8, 10, 12, 14];
@@ -4367,6 +4698,39 @@
         block: "a 2 \xD7 2 block would be shaded",
         ring: "the cells around a clue couldn't match it",
         joined: "the shaded cells would be cut apart"
+      }
+    },
+    kurotto: {
+      name: "Clusters",
+      rules: "Clusters (similar to Kurotto): shade and unshade cells so that each number gives the total size of the groups of shaded cells (clusters) touching its sides. Numbered cells are unshaded, and nothing else limits the shading.",
+      generate: (n, difficulty) => ({ difficulty, ...generateKurotto(n, difficulty) }),
+      puzzle: (p) => kurottoPuzzle(p.n, p.clues),
+      valid: (p) => validGrid(p, "clues") && p.clues.every(Number.isInteger),
+      // (the numbers, which are unshaded from the start; -1 for none, as 0 is a number here)
+      label: (p, c) => p.clues[c] >= 0 ? String(p.clues[c]) : "",
+      fixed: (p, c) => p.clues[c] >= 0,
+      details: (p) => `${p.clues.filter((k) => k >= 0).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+      clashes: kurottoClashes,
+      why: {
+        // (naming the number it follows from, which is outlined)
+        over: (shaded, { about } = {}, broken, p) => {
+          const k = about && p ? p.clues[about[0]] : null;
+          return k === null ? "Shading this cell would make the clusters beside a number add up to more than it, so it's unshaded." : `Shading this cell would make the clusters beside the ${k} (outlined) add up to more than ${k}, so it's unshaded.`;
+        },
+        under: (shaded, { about } = {}, broken, p) => {
+          const k = about && p ? p.clues[about[0]] : null;
+          return k === null ? "A number needs every cell its clusters could still grow into, so they're all shaded, this one included." : `The ${k} (outlined) needs every cell its clusters could still grow into, so they're all shaded, this one included.`;
+        },
+        needed: (shaded, { about } = {}, broken, p) => {
+          const k = about && p ? p.clues[about[0]] : null;
+          return k === null ? "Leaving this cell unshaded would cut a number off from enough cells for its clusters, so it's shaded." : `Leaving this cell unshaded would cut the ${k} (outlined) off from enough cells to make ${k}, so it's shaded.`;
+        },
+        probe: PROBE
+      },
+      broken: {
+        over: "a number's clusters would add up to too many",
+        under: "a number's clusters couldn't add up to enough",
+        needed: "a number's clusters couldn't add up to enough"
       }
     },
     duplicates: {
