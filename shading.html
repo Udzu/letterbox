@@ -101,6 +101,8 @@
   /* (a clue of several numbers: two side by side, three or four in two rows) */
   .cell.many { display: grid; grid-template-columns: auto auto; align-content: center; justify-content: center; justify-items: center; gap: 0.05em 0.3em; font-size: calc(var(--cell) * 0.38); }
   .cell.many span:last-child:nth-child(3) { grid-column: 1 / 3; }
+  .cell.chess { flex-direction: column; font-size: calc(var(--cell) * 0.4); }
+  .cell.chess .piece { font-size: 0.85em; font-weight: 400; margin-bottom: 0.05em; }
   .cell.dot:not(.number)::after { content: ""; width: 22%; height: 22%; border-radius: 50%; background: #888; }
   .cell.dot.number::after { content: ""; position: absolute; inset: 10%; border: 2px solid #777; border-radius: 50%; }
   /* Show clashes: what breaks the rules in red; numbers whose islands are done in grey */
@@ -160,6 +162,7 @@
     <div class="row">
       <label for="size">Size</label> <select id="size"></select>
       <label for="difficulty">Difficulty</label> <select id="difficulty"></select>
+      <label id="option-box" hidden><input type="checkbox" id="option"> <span id="option-label"></span></label>
       <button type="button" id="new">New puzzle</button>
     </div>
     <p id="next-puzzle" class="next-puzzle" aria-live="polite"></p>
@@ -1283,9 +1286,9 @@
     return found;
   }
   function cellsOf(n, [top, left, h, w]) {
-    const inside = [];
+    const inside2 = [];
     const edge = [];
-    for (let r = top; r < top + h; r++) for (let k = left; k < left + w; k++) inside.push(r * n + k);
+    for (let r = top; r < top + h; r++) for (let k = left; k < left + w; k++) inside2.push(r * n + k);
     for (let k = left; k < left + w; k++) {
       if (top > 0) edge.push((top - 1) * n + k);
       if (top + h < n) edge.push((top + h) * n + k);
@@ -1294,7 +1297,7 @@
       if (left > 0) edge.push(r * n + left - 1);
       if (left + w < n) edge.push(r * n + left + w);
     }
-    return { inside, edge };
+    return { inside: inside2, edge };
   }
   function rectanglesPuzzle(n, clues) {
     const near = sides(n);
@@ -1302,7 +1305,7 @@
     const cells = n * n;
     const squares = squaresOf(n);
     const numbered = clues.flatMap((k, c) => k ? [c] : []);
-    const options = new Map(numbered.map((c) => [c, rectanglesAt(n, c, clues[c]).map((rect) => cellsOf(n, rect)).filter(({ inside }) => inside.every((d) => d === c || !clues[d]))]));
+    const options = new Map(numbered.map((c) => [c, rectanglesAt(n, c, clues[c]).map((rect) => cellsOf(n, rect)).filter(({ inside: inside2 }) => inside2.every((d) => d === c || !clues[d]))]));
     const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
     const rules = [
       // (no 2 × 2 block shaded, and none with three unshaded cells and a shaded one: three of either leave the fourth
@@ -1337,12 +1340,12 @@
       // shaded)
       { why: "fit", rule(state, set) {
         for (const c of numbered) {
-          const fits2 = options.get(c).filter(({ inside, edge }) => inside.every((d) => state[d] !== SHADED) && edge.every((d) => state[d] !== UNSHADED));
+          const fits2 = options.get(c).filter(({ inside: inside2, edge }) => inside2.every((d) => state[d] !== SHADED) && edge.every((d) => state[d] !== UNSHADED));
           if (!fits2.length) return false;
           const inAll = /* @__PURE__ */ new Map();
           const edgeAll = /* @__PURE__ */ new Map();
-          for (const { inside, edge } of fits2) {
-            for (const d of inside) inAll.set(d, (inAll.get(d) ?? 0) + 1);
+          for (const { inside: inside2, edge } of fits2) {
+            for (const d of inside2) inAll.set(d, (inAll.get(d) ?? 0) + 1);
             for (const d of edge) edgeAll.set(d, (edgeAll.get(d) ?? 0) + 1);
           }
           for (const [d, k] of inAll) if (k === fits2.length) set(d, UNSHADED, [c]);
@@ -1460,7 +1463,36 @@
     return { ...puzzle, level };
   }
 
+  // src/squares/chesudoku.js
+  var PIECE_NAMES = { R: "rook", B: "bishop", Q: "queen", N: "knight", K: "king", P: "white pawn", p: "black pawn" };
+  var GLYPHS = { R: "\u265C", B: "\u265D", Q: "\u265B", N: "\u265E", K: "\u265A", P: "\u2659", p: "\u265F" };
+  var glyph = (kind) => `${GLYPHS[kind]}\uFE0E`;
+  var ROOK = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  var BISHOP = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  var SLIDES = { R: ROOK, B: BISHOP, Q: [...ROOK, ...BISHOP] };
+  var LEAPS = {
+    N: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]],
+    K: [...ROOK, ...BISHOP],
+    P: [[-1, -1], [-1, 1]],
+    p: [[1, -1], [1, 1]]
+  };
+  var slides = (kind) => kind in SLIDES;
+  var inside = (n, r, c) => r >= 0 && c >= 0 && r < n && c < n;
+  function rays(n, cell, kind) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return SLIDES[kind].map(([dr, dc]) => {
+      const ray = [];
+      for (let k = 1; inside(n, r + k * dr, c + k * dc); k++) ray.push((r + k * dr) * n + c + k * dc);
+      return ray;
+    }).filter((ray) => ray.length);
+  }
+  function leaps(n, cell, kind) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return LEAPS[kind].filter(([dr, dc]) => inside(n, r + dr, c + dc)).map(([dr, dc]) => (r + dr) * n + c + dc);
+  }
+
   // src/shading/lookout.js
+  var LOOKOUT_PIECES = ["R", "B", "Q", "K", "N"];
   function viewsOf(n) {
     return Array.from({ length: n * n }, (_, c) => {
       const r = Math.floor(c / n);
@@ -1473,6 +1505,15 @@
       ];
     });
   }
+  function lookoutViews(n, pieces) {
+    const views = viewsOf(n);
+    return views.map((lines, c) => {
+      const kind = pieces?.[c];
+      if (!kind) return { lines, self: 1 };
+      if (slides(kind)) return { lines: rays(n, c, kind), self: 1 };
+      return { lines: leaps(n, c, kind).map((t) => [t]), self: 0 };
+    });
+  }
   var least = (state, line) => {
     let i = 0;
     while (i < line.length && state[line[i]] === UNSHADED) i++;
@@ -1483,18 +1524,18 @@
     while (i < line.length && state[line[i]] !== SHADED) i++;
     return i;
   };
-  function seen(state, lines) {
-    let low = 1;
-    let high = 1;
+  function seen(state, lines, self2 = 1) {
+    let low = self2;
+    let high = self2;
     for (const line of lines) {
       low += least(state, line);
       high += most(state, line);
     }
     return { low, high };
   }
-  function lookoutPuzzle(n, clues) {
+  function lookoutPuzzle(n, clues, pieces) {
     const near = sides(n);
-    const views = viewsOf(n);
+    const views = lookoutViews(n, pieces);
     const cells = n * n;
     const numbered = clues.flatMap((k, c) => k ? [c] : []);
     const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
@@ -1512,8 +1553,8 @@
       // (a number that would see too many if a cell were unshaded: that cell is shaded, to block its view)
       { why: "stop", rule(state, set) {
         for (const c of numbered) {
-          const lines = views[c];
-          const { low, high } = seen(state, lines);
+          const { lines, self: self2 } = views[c];
+          const { low, high } = seen(state, lines, self2);
           if (low > clues[c] || high < clues[c]) return false;
           lines.forEach((line, d) => {
             const i = least(state, line);
@@ -1527,9 +1568,9 @@
       // (a number that can only see enough by seeing at least so far along a line: the cells that far are unshaded)
       { why: "far", rule(state, set) {
         for (const c of numbered) {
-          const lines = views[c];
+          const { lines, self: self2 } = views[c];
           const highs = lines.map((line) => most(state, line));
-          const total2 = 1 + highs.reduce((a, b) => a + b, 0);
+          const total2 = self2 + highs.reduce((a, b) => a + b, 0);
           lines.forEach((line, d) => {
             const need = clues[c] - (total2 - highs[d]);
             for (let i = 0; i < need; i++) set(line[i], UNSHADED, [c]);
@@ -1546,16 +1587,18 @@
     function valid(state) {
       if (state.includes(UNKNOWN)) return false;
       for (let c = 0; c < cells; c++) if (state[c] === SHADED && near[c].some((b) => state[b] === SHADED)) return false;
-      for (const c of numbered) if (state[c] !== UNSHADED || seen(state, views[c]).low !== clues[c]) return false;
+      for (const c of numbered) if (state[c] !== UNSHADED || seen(state, views[c].lines, views[c].self).low !== clues[c]) return false;
       return groupsOf(state, near, (c) => state[c] === UNSHADED).groups.length === 1;
     }
     return { near, start, settle: settler(rules), valid };
   }
-  function attempt5(n, difficulty, { random, density = 0.8 }) {
+  function attempt5(n, difficulty, { random, density = 0.8, chess = false }) {
     const solution = randomShading(n, { density, random });
-    const views = viewsOf(n);
-    const clues = solution.map((v, c) => v === UNSHADED ? seen(solution, views[c]).low : 0);
-    let level = levelOf(lookoutPuzzle(n, clues), { probing: false });
+    const pieces = chess ? solution.map((v) => v === UNSHADED ? LOOKOUT_PIECES[Math.floor(random() * LOOKOUT_PIECES.length)] : "") : void 0;
+    const views = lookoutViews(n, pieces);
+    const clues = solution.map((v, c) => v === UNSHADED ? seen(solution, views[c].lines, views[c].self).low : 0);
+    const make = () => lookoutPuzzle(n, clues, pieces);
+    let level = levelOf(make(), { probing: false });
     if (level !== "easy") return null;
     const order = shuffle(clues.flatMap((k, c) => k ? [c] : []), random);
     for (const allowed of difficulty === "easy" ? [["easy"]] : [["easy"], ["easy", "hard"]]) {
@@ -1563,12 +1606,13 @@
         const was = clues[c];
         if (!was) continue;
         clues[c] = 0;
-        const now = levelOf(lookoutPuzzle(n, clues), { probing: allowed.includes("hard") });
+        const now = levelOf(make(), { probing: allowed.includes("hard") });
         if (allowed.includes(now)) level = now;
         else clues[c] = was;
         if (level === "hard") break;
       }
     }
+    if (pieces) return { puzzle: { n, clues, pieces: pieces.map((k, c) => clues[c] ? k : ""), solution }, level };
     return { puzzle: { n, clues, solution }, level };
   }
   function generateLookout(n, difficulty = "easy", { random = Math.random, time = 1500, ...options } = {}) {
@@ -2139,9 +2183,9 @@
     }
     return { clashes, done };
   }
-  function lookoutClashes({ n, clues }, state) {
+  function lookoutClashes({ n, clues, pieces }, state) {
     const near = sides(n);
-    const views = viewsOf(n);
+    const views = lookoutViews(n, pieces);
     const clashes = /* @__PURE__ */ new Set();
     const done = /* @__PURE__ */ new Set();
     for (let c = 0; c < n * n; c++) {
@@ -2151,7 +2195,7 @@
     }
     clues.forEach((k, c) => {
       if (!k) return;
-      const { low, high } = seen(state, views[c]);
+      const { low, high } = seen(state, views[c].lines, views[c].self);
       if (low > k || high < k) clashes.add(c);
       else if (low === k && high === k) done.add(c);
     });
@@ -2242,6 +2286,12 @@
     const end = brokenText[broken] ?? "the rules would be broken";
     return `If this cell were ${shaded ? "unshaded" : "shaded"}, ${follow}${end}. So it's ${shaded ? "shaded" : "unshaded"}.`;
   };
+  var lookoutNumber = (p, about) => {
+    if (!about || !p) return "a number";
+    const c = about[0];
+    return p.pieces?.[c] ? `the ${PIECE_NAMES[p.pieces[c]]}'s ${p.clues[c]} (outlined)` : `the ${p.clues[c]} (outlined)`;
+  };
+  var leaper = (p, about) => about && ["K", "N"].includes(p?.pieces?.[about[0]]);
   var KINDS = {
     islands: {
       name: "Islands",
@@ -2469,19 +2519,24 @@
     lookout: {
       name: "Lookout",
       rules: "Lookout (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells it can see along its row and column, itself included, up to the nearest shaded cell or the edge. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
-      generate: (n, difficulty) => ({ difficulty, ...generateLookout(n, difficulty) }),
-      puzzle: (p) => lookoutPuzzle(p.n, p.clues),
-      valid: (p) => validGrid(p, "clues"),
-      // (the numbers, which are unshaded from the start)
+      // (the rules instead, for a puzzle with chess pieces)
+      chessRules: "Lookout with chess pieces (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells its piece can see. A rook \u265C, bishop \u265D or queen \u265B sees along its lines up to the nearest shaded cell or the edge, itself included; a king \u265A or knight \u265E sees just the cells it attacks. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+      // (a checkbox for numbers with chess pieces: the setting, and whether a puzzle has them)
+      option: { key: "chess", label: "Chess pieces", title: "Give each number a chess piece, which says how it looks: a rook along its row and column, a bishop along its diagonals, a queen both ways, a king around it, and a knight a knight's move away", has: (p) => Boolean(p.pieces), words: ["with chess pieces", "without chess pieces"] },
+      generate: (n, difficulty, { chess = false } = {}) => ({ difficulty, ...generateLookout(n, difficulty, { chess }) }),
+      puzzle: (p) => lookoutPuzzle(p.n, p.clues, p.pieces),
+      valid: (p) => validGrid(p, "clues") && (p.pieces === void 0 || Array.isArray(p.pieces) && p.pieces.length === p.n ** 2 && p.pieces.every((k, c) => p.clues[c] ? LOOKOUT_PIECES.includes(k) : !k)),
+      // (the numbers, which are unshaded from the start, each with its piece if it has one)
       label: (p, c) => p.clues[c] || "",
+      piece: (p, c) => p.pieces?.[c] ? glyph(p.pieces[c]) : "",
       fixed: (p, c) => p.clues[c] > 0,
       details: (p) => `${p.clues.filter(Boolean).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
       clashes: lookoutClashes,
       why: {
         beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
         // (naming the number it follows from, which is outlined)
-        stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} would see too many cells, so it's shaded.`,
-        far: (shaded, { about } = {}, broken, p) => `Even seeing as far as it can the other ways, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} has to see this far along this line, so this cell is unshaded.`,
+        stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${lookoutNumber(p, about)} would see too many cells, so it's shaded.`,
+        far: (shaded, { about } = {}, broken, p) => leaper(p, about) ? `Even if all the other cells it attacks that aren't shaded were unshaded, ${lookoutNumber(p, about)} would see too few cells without this one, so it's unshaded.` : `Even seeing as far as it can the other ways, ${lookoutNumber(p, about)} has to see this far along this line, so this cell is unshaded.`,
         joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
         probe: PROBE
       },
@@ -2495,8 +2550,8 @@
   };
 
   // src/shading/worker.js
-  self.onmessage = ({ data: { id, kind, n, difficulty } }) => {
-    self.postMessage({ id, puzzle: KINDS[kind].generate(n, difficulty) });
+  self.onmessage = ({ data: { id, kind, n, difficulty, options } }) => {
+    self.postMessage({ id, puzzle: KINDS[kind].generate(n, difficulty, options) });
   };
 })();
 </script>
@@ -3621,9 +3676,9 @@
     return found;
   }
   function cellsOf(n, [top, left, h, w]) {
-    const inside = [];
+    const inside2 = [];
     const edge = [];
-    for (let r = top; r < top + h; r++) for (let k = left; k < left + w; k++) inside.push(r * n + k);
+    for (let r = top; r < top + h; r++) for (let k = left; k < left + w; k++) inside2.push(r * n + k);
     for (let k = left; k < left + w; k++) {
       if (top > 0) edge.push((top - 1) * n + k);
       if (top + h < n) edge.push((top + h) * n + k);
@@ -3632,7 +3687,7 @@
       if (left > 0) edge.push(r * n + left - 1);
       if (left + w < n) edge.push(r * n + left + w);
     }
-    return { inside, edge };
+    return { inside: inside2, edge };
   }
   function rectanglesPuzzle(n, clues) {
     const near = sides(n);
@@ -3640,7 +3695,7 @@
     const cells = n * n;
     const squares = squaresOf(n);
     const numbered = clues.flatMap((k, c) => k ? [c] : []);
-    const options = new Map(numbered.map((c) => [c, rectanglesAt(n, c, clues[c]).map((rect) => cellsOf(n, rect)).filter(({ inside }) => inside.every((d) => d === c || !clues[d]))]));
+    const options = new Map(numbered.map((c) => [c, rectanglesAt(n, c, clues[c]).map((rect) => cellsOf(n, rect)).filter(({ inside: inside2 }) => inside2.every((d) => d === c || !clues[d]))]));
     const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
     const rules = [
       // (no 2 × 2 block shaded, and none with three unshaded cells and a shaded one: three of either leave the fourth
@@ -3675,12 +3730,12 @@
       // shaded)
       { why: "fit", rule(state, set) {
         for (const c of numbered) {
-          const fits2 = options.get(c).filter(({ inside, edge }) => inside.every((d) => state[d] !== SHADED) && edge.every((d) => state[d] !== UNSHADED));
+          const fits2 = options.get(c).filter(({ inside: inside2, edge }) => inside2.every((d) => state[d] !== SHADED) && edge.every((d) => state[d] !== UNSHADED));
           if (!fits2.length) return false;
           const inAll = /* @__PURE__ */ new Map();
           const edgeAll = /* @__PURE__ */ new Map();
-          for (const { inside, edge } of fits2) {
-            for (const d of inside) inAll.set(d, (inAll.get(d) ?? 0) + 1);
+          for (const { inside: inside2, edge } of fits2) {
+            for (const d of inside2) inAll.set(d, (inAll.get(d) ?? 0) + 1);
             for (const d of edge) edgeAll.set(d, (edgeAll.get(d) ?? 0) + 1);
           }
           for (const [d, k] of inAll) if (k === fits2.length) set(d, UNSHADED, [c]);
@@ -3798,7 +3853,36 @@
     return { ...puzzle, level };
   }
 
+  // src/squares/chesudoku.js
+  var PIECE_NAMES = { R: "rook", B: "bishop", Q: "queen", N: "knight", K: "king", P: "white pawn", p: "black pawn" };
+  var GLYPHS = { R: "\u265C", B: "\u265D", Q: "\u265B", N: "\u265E", K: "\u265A", P: "\u2659", p: "\u265F" };
+  var glyph = (kind) => `${GLYPHS[kind]}\uFE0E`;
+  var ROOK = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  var BISHOP = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  var SLIDES = { R: ROOK, B: BISHOP, Q: [...ROOK, ...BISHOP] };
+  var LEAPS = {
+    N: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]],
+    K: [...ROOK, ...BISHOP],
+    P: [[-1, -1], [-1, 1]],
+    p: [[1, -1], [1, 1]]
+  };
+  var slides = (kind) => kind in SLIDES;
+  var inside = (n, r, c) => r >= 0 && c >= 0 && r < n && c < n;
+  function rays(n, cell, kind) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return SLIDES[kind].map(([dr, dc]) => {
+      const ray = [];
+      for (let k = 1; inside(n, r + k * dr, c + k * dc); k++) ray.push((r + k * dr) * n + c + k * dc);
+      return ray;
+    }).filter((ray) => ray.length);
+  }
+  function leaps(n, cell, kind) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    return LEAPS[kind].filter(([dr, dc]) => inside(n, r + dr, c + dc)).map(([dr, dc]) => (r + dr) * n + c + dc);
+  }
+
   // src/shading/lookout.js
+  var LOOKOUT_PIECES = ["R", "B", "Q", "K", "N"];
   function viewsOf(n) {
     return Array.from({ length: n * n }, (_, c) => {
       const r = Math.floor(c / n);
@@ -3811,6 +3895,15 @@
       ];
     });
   }
+  function lookoutViews(n, pieces) {
+    const views = viewsOf(n);
+    return views.map((lines, c) => {
+      const kind = pieces?.[c];
+      if (!kind) return { lines, self: 1 };
+      if (slides(kind)) return { lines: rays(n, c, kind), self: 1 };
+      return { lines: leaps(n, c, kind).map((t) => [t]), self: 0 };
+    });
+  }
   var least = (state, line) => {
     let i = 0;
     while (i < line.length && state[line[i]] === UNSHADED) i++;
@@ -3821,18 +3914,18 @@
     while (i < line.length && state[line[i]] !== SHADED) i++;
     return i;
   };
-  function seen(state, lines) {
-    let low = 1;
-    let high = 1;
+  function seen(state, lines, self = 1) {
+    let low = self;
+    let high = self;
     for (const line of lines) {
       low += least(state, line);
       high += most(state, line);
     }
     return { low, high };
   }
-  function lookoutPuzzle(n, clues) {
+  function lookoutPuzzle(n, clues, pieces) {
     const near = sides(n);
-    const views = viewsOf(n);
+    const views = lookoutViews(n, pieces);
     const cells = n * n;
     const numbered = clues.flatMap((k, c) => k ? [c] : []);
     const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
@@ -3850,8 +3943,8 @@
       // (a number that would see too many if a cell were unshaded: that cell is shaded, to block its view)
       { why: "stop", rule(state, set) {
         for (const c of numbered) {
-          const lines = views[c];
-          const { low, high } = seen(state, lines);
+          const { lines, self } = views[c];
+          const { low, high } = seen(state, lines, self);
           if (low > clues[c] || high < clues[c]) return false;
           lines.forEach((line, d) => {
             const i = least(state, line);
@@ -3865,9 +3958,9 @@
       // (a number that can only see enough by seeing at least so far along a line: the cells that far are unshaded)
       { why: "far", rule(state, set) {
         for (const c of numbered) {
-          const lines = views[c];
+          const { lines, self } = views[c];
           const highs = lines.map((line) => most(state, line));
-          const total2 = 1 + highs.reduce((a, b) => a + b, 0);
+          const total2 = self + highs.reduce((a, b) => a + b, 0);
           lines.forEach((line, d) => {
             const need = clues[c] - (total2 - highs[d]);
             for (let i = 0; i < need; i++) set(line[i], UNSHADED, [c]);
@@ -3884,16 +3977,18 @@
     function valid(state) {
       if (state.includes(UNKNOWN)) return false;
       for (let c = 0; c < cells; c++) if (state[c] === SHADED && near[c].some((b) => state[b] === SHADED)) return false;
-      for (const c of numbered) if (state[c] !== UNSHADED || seen(state, views[c]).low !== clues[c]) return false;
+      for (const c of numbered) if (state[c] !== UNSHADED || seen(state, views[c].lines, views[c].self).low !== clues[c]) return false;
       return groupsOf(state, near, (c) => state[c] === UNSHADED).groups.length === 1;
     }
     return { near, start, settle: settler(rules), valid };
   }
-  function attempt5(n, difficulty, { random, density = 0.8 }) {
+  function attempt5(n, difficulty, { random, density = 0.8, chess = false }) {
     const solution = randomShading(n, { density, random });
-    const views = viewsOf(n);
-    const clues = solution.map((v, c) => v === UNSHADED ? seen(solution, views[c]).low : 0);
-    let level = levelOf(lookoutPuzzle(n, clues), { probing: false });
+    const pieces = chess ? solution.map((v) => v === UNSHADED ? LOOKOUT_PIECES[Math.floor(random() * LOOKOUT_PIECES.length)] : "") : void 0;
+    const views = lookoutViews(n, pieces);
+    const clues = solution.map((v, c) => v === UNSHADED ? seen(solution, views[c].lines, views[c].self).low : 0);
+    const make2 = () => lookoutPuzzle(n, clues, pieces);
+    let level = levelOf(make2(), { probing: false });
     if (level !== "easy") return null;
     const order = shuffle(clues.flatMap((k, c) => k ? [c] : []), random);
     for (const allowed of difficulty === "easy" ? [["easy"]] : [["easy"], ["easy", "hard"]]) {
@@ -3901,12 +3996,13 @@
         const was = clues[c];
         if (!was) continue;
         clues[c] = 0;
-        const now = levelOf(lookoutPuzzle(n, clues), { probing: allowed.includes("hard") });
+        const now = levelOf(make2(), { probing: allowed.includes("hard") });
         if (allowed.includes(now)) level = now;
         else clues[c] = was;
         if (level === "hard") break;
       }
     }
+    if (pieces) return { puzzle: { n, clues, pieces: pieces.map((k, c) => clues[c] ? k : ""), solution }, level };
     return { puzzle: { n, clues, solution }, level };
   }
   function generateLookout(n, difficulty = "easy", { random = Math.random, time = 1500, ...options } = {}) {
@@ -4477,9 +4573,9 @@
     }
     return { clashes, done };
   }
-  function lookoutClashes({ n, clues }, state) {
+  function lookoutClashes({ n, clues, pieces }, state) {
     const near = sides(n);
-    const views = viewsOf(n);
+    const views = lookoutViews(n, pieces);
     const clashes = /* @__PURE__ */ new Set();
     const done = /* @__PURE__ */ new Set();
     for (let c = 0; c < n * n; c++) {
@@ -4489,7 +4585,7 @@
     }
     clues.forEach((k, c) => {
       if (!k) return;
-      const { low, high } = seen(state, views[c]);
+      const { low, high } = seen(state, views[c].lines, views[c].self);
       if (low > k || high < k) clashes.add(c);
       else if (low === k && high === k) done.add(c);
     });
@@ -4581,6 +4677,12 @@
     const end = brokenText[broken] ?? "the rules would be broken";
     return `If this cell were ${shaded ? "unshaded" : "shaded"}, ${follow}${end}. So it's ${shaded ? "shaded" : "unshaded"}.`;
   };
+  var lookoutNumber = (p, about) => {
+    if (!about || !p) return "a number";
+    const c = about[0];
+    return p.pieces?.[c] ? `the ${PIECE_NAMES[p.pieces[c]]}'s ${p.clues[c]} (outlined)` : `the ${p.clues[c]} (outlined)`;
+  };
+  var leaper = (p, about) => about && ["K", "N"].includes(p?.pieces?.[about[0]]);
   var KINDS = {
     islands: {
       name: "Islands",
@@ -4808,19 +4910,24 @@
     lookout: {
       name: "Lookout",
       rules: "Lookout (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells it can see along its row and column, itself included, up to the nearest shaded cell or the edge. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
-      generate: (n, difficulty) => ({ difficulty, ...generateLookout(n, difficulty) }),
-      puzzle: (p) => lookoutPuzzle(p.n, p.clues),
-      valid: (p) => validGrid(p, "clues"),
-      // (the numbers, which are unshaded from the start)
+      // (the rules instead, for a puzzle with chess pieces)
+      chessRules: "Lookout with chess pieces (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells its piece can see. A rook \u265C, bishop \u265D or queen \u265B sees along its lines up to the nearest shaded cell or the edge, itself included; a king \u265A or knight \u265E sees just the cells it attacks. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+      // (a checkbox for numbers with chess pieces: the setting, and whether a puzzle has them)
+      option: { key: "chess", label: "Chess pieces", title: "Give each number a chess piece, which says how it looks: a rook along its row and column, a bishop along its diagonals, a queen both ways, a king around it, and a knight a knight's move away", has: (p) => Boolean(p.pieces), words: ["with chess pieces", "without chess pieces"] },
+      generate: (n, difficulty, { chess = false } = {}) => ({ difficulty, ...generateLookout(n, difficulty, { chess }) }),
+      puzzle: (p) => lookoutPuzzle(p.n, p.clues, p.pieces),
+      valid: (p) => validGrid(p, "clues") && (p.pieces === void 0 || Array.isArray(p.pieces) && p.pieces.length === p.n ** 2 && p.pieces.every((k, c) => p.clues[c] ? LOOKOUT_PIECES.includes(k) : !k)),
+      // (the numbers, which are unshaded from the start, each with its piece if it has one)
       label: (p, c) => p.clues[c] || "",
+      piece: (p, c) => p.pieces?.[c] ? glyph(p.pieces[c]) : "",
       fixed: (p, c) => p.clues[c] > 0,
       details: (p) => `${p.clues.filter(Boolean).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
       clashes: lookoutClashes,
       why: {
         beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
         // (naming the number it follows from, which is outlined)
-        stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} would see too many cells, so it's shaded.`,
-        far: (shaded, { about } = {}, broken, p) => `Even seeing as far as it can the other ways, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} has to see this far along this line, so this cell is unshaded.`,
+        stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${lookoutNumber(p, about)} would see too many cells, so it's shaded.`,
+        far: (shaded, { about } = {}, broken, p) => leaper(p, about) ? `Even if all the other cells it attacks that aren't shaded were unshaded, ${lookoutNumber(p, about)} would see too few cells without this one, so it's unshaded.` : `Even seeing as far as it can the other ways, ${lookoutNumber(p, about)} has to see this far along this line, so this cell is unshaded.`,
         joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
         probe: PROBE
       },
@@ -4846,6 +4953,9 @@
   var tabEls = [...document.querySelectorAll("#tabs .tab")];
   var errorsEl = $("show-errors");
   var clashesEl = $("show-clashes");
+  var optionEl = $("option");
+  var optionBoxEl = $("option-box");
+  var optionLabelEl = $("option-label");
   var EMPTY = 0;
   var SHADE = 1;
   var DOT = 2;
@@ -4870,6 +4980,7 @@
       n: SIZES.includes(saved?.settings?.n) ? saved.settings.n : 10,
       difficulty: DIFFICULTIES.includes(saved?.settings?.difficulty) ? saved.settings.difficulty : "easy"
     };
+    if (k.option) settings[k.option.key] = saved?.settings?.[k.option.key] === true;
     const tab2 = { kind, settings, puzzle: null, marks: null, hints: 0, revealed: false, undo: [], redo: [], trial: null };
     if (k.valid(saved?.puzzle)) {
       tab2.puzzle = saved.puzzle;
@@ -4913,7 +5024,13 @@
       el.className = "cell";
       el.dataset.cell = c;
       const label = k.label(tab.puzzle, c);
-      if (label) {
+      const piece = k.piece?.(tab.puzzle, c);
+      if (piece) {
+        el.classList.add("chess");
+        el.append(Object.assign(document.createElement("span"), { className: "piece", textContent: piece }));
+        el.append(Object.assign(document.createElement("span"), { textContent: label }));
+        el.classList.add("number");
+      } else if (label) {
         const parts = String(label).split(" ");
         if (parts.length > 1) {
           el.classList.add("many");
@@ -4978,6 +5095,8 @@
     const parts = [];
     if (tab.puzzle.n !== tab.settings.n) parts.push(`${tab.settings.n} \xD7 ${tab.settings.n}`);
     if (tab.puzzle.difficulty !== tab.settings.difficulty) parts.push(tab.settings.difficulty);
+    const option = kindOf().option;
+    if (option && option.has(tab.puzzle) !== tab.settings[option.key]) parts.push(option.words[tab.settings[option.key] ? 0 : 1]);
     return parts;
   }
   function update() {
@@ -4986,7 +5105,7 @@
     const next = making ? [] : waiting();
     newEl.classList.toggle("unsaved", next.length > 0);
     nextEl.textContent = next.length ? `Next puzzle: ${next.join(", ")}. Click New puzzle to start it.` : "";
-    rulesEl.textContent = k.rules;
+    rulesEl.textContent = tab.puzzle?.pieces && making !== tab.kind ? k.chessRules : k.rules;
     if (!tab.puzzle || making === tab.kind) {
       detailsEl.textContent = "";
       messageEl.className = "message";
@@ -5105,7 +5224,7 @@
   });
   var worker = null;
   var nextId = 0;
-  function make(kind, n, difficulty) {
+  function make(kind, n, difficulty, options) {
     return new Promise((resolve) => {
       if (worker !== false) {
         try {
@@ -5117,13 +5236,13 @@
             resolve(data.puzzle);
           };
           worker.addEventListener("message", listen);
-          worker.postMessage({ id, kind, n, difficulty });
+          worker.postMessage({ id, kind, n, difficulty, options });
           return;
         } catch (e) {
           worker = false;
         }
       }
-      setTimeout(() => resolve(KINDS[kind].generate(n, difficulty)), 20);
+      setTimeout(() => resolve(KINDS[kind].generate(n, difficulty, options)), 20);
     });
   }
   async function newPuzzle() {
@@ -5132,7 +5251,7 @@
     making = t.kind;
     update();
     const asked = { ...t.settings };
-    const puzzle = await make(t.kind, asked.n, asked.difficulty);
+    const puzzle = await make(t.kind, asked.n, asked.difficulty, asked);
     making = null;
     Object.assign(t, { puzzle, marks: new Array(puzzle.n ** 2).fill(EMPTY), hints: 0, revealed: false, undo: [], redo: [], trial: null });
     if (t !== tab) {
@@ -5156,6 +5275,13 @@
     document.title = `${KINDS[kind].name} \xB7 Shading`;
     sizeEl.value = String(tab.settings.n);
     difficultyEl.value = tab.settings.difficulty;
+    const option = KINDS[kind].option;
+    optionBoxEl.hidden = !option;
+    if (option) {
+      optionLabelEl.textContent = option.label;
+      optionBoxEl.title = option.title;
+      optionEl.checked = tab.settings[option.key];
+    }
     checked = null;
     pending = null;
     wrongShown = -1;
@@ -5176,6 +5302,10 @@
   });
   difficultyEl.addEventListener("change", () => {
     tab.settings.difficulty = difficultyEl.value;
+    settingsChanged();
+  });
+  optionEl.addEventListener("change", () => {
+    tab.settings[kindOf().option.key] = optionEl.checked;
     settingsChanged();
   });
   newEl.addEventListener("click", () => newPuzzle());

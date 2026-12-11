@@ -5,7 +5,7 @@
 
 import { SHADED, UNKNOWN, UNSHADED, groupsOf, sides } from "./grid.js";
 import { around } from "./rectangles.js";
-import { seen, viewsOf } from "./lookout.js";
+import { lookoutViews, seen } from "./lookout.js";
 import { fitting, ringsOf } from "./tapa.js";
 import { counted } from "./kurotto.js";
 
@@ -147,9 +147,9 @@ export function rectanglesClashes({ n, clues }, state) {
   return { clashes, done };
 }
 
-export function lookoutClashes({ n, clues }, state) {
+export function lookoutClashes({ n, clues, pieces }, state) {
   const near = sides(n);
-  const views = viewsOf(n);
+  const views = lookoutViews(n, pieces);
   const clashes = new Set();
   const done = new Set();
   // (shaded cells side by side)
@@ -160,7 +160,7 @@ export function lookoutClashes({ n, clues }, state) {
   // one seeing just enough either way is done)
   clues.forEach((k, c) => {
     if (!k) return;
-    const { low, high } = seen(state, views[c]);
+    const { low, high } = seen(state, views[c].lines, views[c].self);
     if (low > k || high < k) clashes.add(c);
     else if (low === k && high === k) done.add(c);
   });
