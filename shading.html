@@ -61,6 +61,11 @@
   #tabs { display: flex; gap: 6px; max-width: 1100px; margin: 0 auto 16px; border-bottom: 1px solid #ccd; }
   .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
   .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
+  /* on narrower screens, smaller tabs, scrolling sideways if they still don't fit (as on Squares) */
+  @media (max-width: 1000px) {
+    #tabs { gap: 3px; overflow-x: auto; scrollbar-width: none; }
+    .tab { font-size: 0.9rem; padding: 6px 7px; white-space: nowrap; }
+  }
 
   /* the board: a cell is shaded, marked unshaded (a dot, or a ring round a number), or neither */
   .board {
@@ -143,7 +148,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Shading</b>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve shading puzzles, generated at the size and difficulty you pick.</p>
@@ -309,11 +314,11 @@
     if (!probing) return null;
     return probe(puzzle, state) && !state.includes(UNKNOWN) ? "hard" : null;
   }
-  function untilLevel(attempt5, difficulty, time) {
+  function untilLevel(attempt6, difficulty, time) {
     const until = Date.now() + time;
     let last = null;
     for (; ; ) {
-      const made = attempt5(difficulty);
+      const made = attempt6(difficulty);
       if (made) {
         if (made.level === difficulty) return made;
         last = made;
@@ -367,7 +372,7 @@
       };
       if (order) note();
       const checked = new Int32Array(cells).fill(-1);
-      const seen = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1));
+      const seen2 = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1));
       for (let changed = true; changed; ) {
         changed = false;
         for (let cell = 0; cell < cells; cell++) {
@@ -442,13 +447,13 @@
         for (let r = 0; r < rules.length; r++) {
           const inRule = ruleCells[r];
           let dirty = false;
-          for (let i = 0; i < inRule.length; i++) if (cands[inRule[i]] !== seen[r][i]) dirty = true;
+          for (let i = 0; i < inRule.length; i++) if (cands[inRule[i]] !== seen2[r][i]) dirty = true;
           if (!dirty) continue;
           const result = rules[r].prune(cands);
           if (result < 0) return false;
           if (result > 0) changed = true;
           if (order && result > 0) note();
-          for (let i = 0; i < inRule.length; i++) seen[r][i] = cands[inRule[i]];
+          for (let i = 0; i < inRule.length; i++) seen2[r][i] = cands[inRule[i]];
         }
       }
       return true;
@@ -675,7 +680,7 @@
     const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
     const beside = new Int32Array(cells);
     const reach = new Uint8Array(cells);
-    const seen = new Int32Array(cells);
+    const seen2 = new Int32Array(cells);
     const dist = new Int32Array(cells);
     const queue = new Int32Array(cells);
     let stamp = 0;
@@ -760,13 +765,13 @@
           const budget = k - group.length;
           stamp++;
           let end = 0;
-          for (const c of group) seen[c] = stamp, dist[c] = 0, queue[end++] = c, reach[c] = 1;
+          for (const c of group) seen2[c] = stamp, dist[c] = 0, queue[end++] = c, reach[c] = 1;
           for (let q = 0; q < end; q++) {
             const c = queue[q];
             if (dist[c] >= budget) continue;
             for (const b of near[c]) {
-              if (seen[b] === stamp || state[b] === SHADED || beside[b] !== -1 && beside[b] !== i) continue;
-              seen[b] = stamp;
+              if (seen2[b] === stamp || state[b] === SHADED || beside[b] !== -1 && beside[b] !== i) continue;
+              seen2[b] = stamp;
               dist[b] = dist[c] + 1;
               reach[b] = 1;
               queue[end++] = b;
@@ -795,7 +800,7 @@
     }
     return { near, start, settle: settler(rules), valid };
   }
-  function randomIslands(n, { most = 9, grow = 0, random = Math.random } = {}) {
+  function randomIslands(n, { most: most2 = 9, grow = 0, random = Math.random } = {}) {
     const near = sides(n);
     const state = new Array(n * n).fill(SHADED);
     const blocks = blocksOf(n);
@@ -805,26 +810,26 @@
       if (full.length === 0) return state;
       const b = full[Math.floor(random() * full.length)];
       const island = /* @__PURE__ */ new Set();
-      const seed = shuffle(four(n, b), random).find((d) => free(d, island) && canFlip(n, near, state, d, most));
+      const seed = shuffle(four(n, b), random).find((d) => free(d, island) && canFlip(n, near, state, d, most2));
       if (seed === void 0) {
-        const c = shuffle(four(n, b), random).find((d) => canFlip(n, near, state, d, most));
+        const c = shuffle(four(n, b), random).find((d) => canFlip(n, near, state, d, most2));
         if (c === void 0) return null;
         state[c] = UNSHADED;
         continue;
       }
       state[seed] = UNSHADED;
       island.add(seed);
-      const size = random() < grow ? 2 + Math.floor(random() * (most - 1)) : 1;
+      const size = random() < grow ? 2 + Math.floor(random() * (most2 - 1)) : 1;
       while (island.size < size) {
         const edge = shuffle([...new Set([...island].flatMap((c2) => near[c2]))], random);
-        const c = edge.find((d) => free(d, island) && canFlip(n, near, state, d, most));
+        const c = edge.find((d) => free(d, island) && canFlip(n, near, state, d, most2));
         if (c === void 0) break;
         state[c] = UNSHADED;
         island.add(c);
       }
     }
   }
-  function canFlip(n, near, solution, c, most) {
+  function canFlip(n, near, solution, c, most2) {
     const was = solution[c];
     solution[c] = was === SHADED ? UNSHADED : SHADED;
     let ok = joining(solution, near, SHADED).ok;
@@ -837,9 +842,9 @@
       }
     }
     if (ok && was === SHADED) {
-      const seen = /* @__PURE__ */ new Set([c]);
-      for (const d of seen) for (const b of near[d]) if (solution[b] === UNSHADED) seen.add(b);
-      ok = seen.size <= most;
+      const seen2 = /* @__PURE__ */ new Set([c]);
+      for (const d of seen2) for (const b of near[d]) if (solution[b] === UNSHADED) seen2.add(b);
+      ok = seen2.size <= most2;
     }
     solution[c] = was;
     return ok;
@@ -860,9 +865,9 @@
     }
     return clues;
   }
-  function attempt2(n, difficulty, { random, most = 9, repairs = 60, spread = 4, ones = true, grow = 0.8, moves = 0 }) {
+  function attempt2(n, difficulty, { random, most: most2 = 9, repairs = 60, spread = 4, ones = true, grow = 0.8, moves = 0 }) {
     const near = sides(n);
-    const solution = randomIslands(n, { most, grow, random });
+    const solution = randomIslands(n, { most: most2, grow, random });
     if (!solution) return null;
     let clues = cluesFor(n, near, solution, null, random);
     for (let r = 0; r <= repairs; r++) {
@@ -900,7 +905,7 @@
       const flipped = [];
       const far = (c) => flipped.every((d) => Math.abs(c % n - d % n) + Math.abs(Math.floor(c / n) - Math.floor(d / n)) > spread);
       for (const c of open) {
-        if (!far(c) || !canFlip(n, near, solution, c, most)) continue;
+        if (!far(c) || !canFlip(n, near, solution, c, most2)) continue;
         solution[c] = solution[c] === SHADED ? UNSHADED : SHADED;
         flipped.push(c);
       }
@@ -912,11 +917,11 @@
   var HEAVY = { moves: 8, polishing: 1e3 };
   var effort = (n, difficulty) => difficulty === "easy" || n <= 10 ? HEAVY : { moves: 0, polishing: 300 };
   function generateIslands(n, difficulty = "easy", { random = Math.random, time = 1500, ...options } = {}) {
-    const { most = 9, polishing, ...rest } = { ...effort(n, difficulty), ...options };
-    const { puzzle, level } = untilLevel((d) => attempt2(n, d, { random, most, ...rest }), difficulty, time);
-    return { ...level ? polish(puzzle, level, { random, most, time: polishing }) : puzzle, level };
+    const { most: most2 = 9, polishing, ...rest } = { ...effort(n, difficulty), ...options };
+    const { puzzle, level } = untilLevel((d) => attempt2(n, d, { random, most: most2, ...rest }), difficulty, time);
+    return { ...level ? polish(puzzle, level, { random, most: most2, time: polishing }) : puzzle, level };
   }
-  function polish({ n, clues, solution }, level, { random, most, time }) {
+  function polish({ n, clues, solution }, level, { random, most: most2, time }) {
     const near = sides(n);
     const until = Date.now() + time;
     const single = (c) => solution[c] === UNSHADED && near[c].every((b) => solution[b] === SHADED);
@@ -927,7 +932,7 @@
         if (Date.now() > until) break;
         if (!single(c)) continue;
         for (const b of shuffle(near[c].slice(), random)) {
-          if (!near[b].every((d) => d === c || solution[d] === SHADED) || !canFlip(n, near, solution, b, most)) continue;
+          if (!near[b].every((d) => d === c || solution[d] === SHADED) || !canFlip(n, near, solution, b, most2)) continue;
           solution[b] = UNSHADED;
           const next = cluesFor(n, near, solution, clues, random);
           if (levelOf(islandsPuzzle(n, next)) === level) {
@@ -1084,7 +1089,7 @@
     }
     return go(0, need) ? { count, shaded } : null;
   }
-  function randomRooms(n, { most = 4, least = 2, random = Math.random } = {}) {
+  function randomRooms(n, { most: most2 = 4, least: least2 = 2, random = Math.random } = {}) {
     const rooms = new Array(n * n).fill(-1);
     let count = 0;
     for (let c = 0; c < n * n; c++) {
@@ -1092,17 +1097,17 @@
       const r = Math.floor(c / n);
       const k = c % n;
       let wide = 0;
-      while (wide < most && k + wide < n && rooms[c + wide] < 0) wide++;
+      while (wide < most2 && k + wide < n && rooms[c + wide] < 0) wide++;
       const shapes = [];
       for (let w2 = 1; w2 <= wide; w2++) {
-        for (let h2 = 1; h2 <= most && r + h2 <= n; h2++) {
+        for (let h2 = 1; h2 <= most2 && r + h2 <= n; h2++) {
           let free = true;
           for (let i = 0; i < w2 && free; i++) free = rooms[(r + h2 - 1) * n + k + i] < 0;
           if (!free) break;
           if (w2 * h2 > 1) shapes.push([w2, h2]);
         }
       }
-      const big = shapes.filter(([w2, h2]) => w2 * h2 >= least);
+      const big = shapes.filter(([w2, h2]) => w2 * h2 >= least2);
       const from = big.length ? big : shapes;
       const [w, h] = from.length ? from[Math.floor(random() * from.length)] : [1, 1];
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) rooms[(r + i) * n + k + j] = count;
@@ -1174,9 +1179,9 @@
     solution.forEach((v, c) => v === SHADED && clues[rooms[c]]++);
     return clues;
   }
-  function attempt3(n, difficulty, { random, most = 5, least = 4, density = 0.3, repairs = 60, spread = 3, split = 0.25, zeros = 0.25 }) {
+  function attempt3(n, difficulty, { random, most: most2 = 5, least: least2 = 4, density = 0.3, repairs = 60, spread = 3, split = 0.25, zeros = 0.25 }) {
     const near = sides(n);
-    const rooms = randomRooms(n, { most, least, random });
+    const rooms = randomRooms(n, { most: most2, least: least2, random });
     const solution = randomShading2(n, rooms, { density, random });
     if (!solution) return null;
     let clues = countsFor(rooms, solution);
@@ -1441,6 +1446,122 @@
     return { ...puzzle, level };
   }
 
+  // src/shading/lookout.js
+  function viewsOf(n) {
+    return Array.from({ length: n * n }, (_, c) => {
+      const r = Math.floor(c / n);
+      const k = c % n;
+      return [
+        Array.from({ length: r }, (_2, i) => (r - 1 - i) * n + k),
+        Array.from({ length: n - 1 - r }, (_2, i) => (r + 1 + i) * n + k),
+        Array.from({ length: k }, (_2, i) => r * n + k - 1 - i),
+        Array.from({ length: n - 1 - k }, (_2, i) => r * n + k + 1 + i)
+      ];
+    });
+  }
+  var least = (state, line) => {
+    let i = 0;
+    while (i < line.length && state[line[i]] === UNSHADED) i++;
+    return i;
+  };
+  var most = (state, line) => {
+    let i = 0;
+    while (i < line.length && state[line[i]] !== SHADED) i++;
+    return i;
+  };
+  function seen(state, lines) {
+    let low = 1;
+    let high = 1;
+    for (const line of lines) {
+      low += least(state, line);
+      high += most(state, line);
+    }
+    return { low, high };
+  }
+  function lookoutPuzzle(n, clues) {
+    const near = sides(n);
+    const views = viewsOf(n);
+    const cells = n * n;
+    const numbered = clues.flatMap((k, c) => k ? [c] : []);
+    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
+    const rules = [
+      // (beside a shaded cell, the cells are unshaded)
+      { why: "beside", rule(state, set) {
+        for (let c = 0; c < cells; c++) {
+          if (state[c] !== SHADED) continue;
+          for (const b of near[c]) {
+            if (state[b] === SHADED) return false;
+            set(b, UNSHADED);
+          }
+        }
+      } },
+      // (a number that would see too many if a cell were unshaded: that cell is shaded, to block its view)
+      { why: "stop", rule(state, set) {
+        for (const c of numbered) {
+          const lines = views[c];
+          const { low, high } = seen(state, lines);
+          if (low > clues[c] || high < clues[c]) return false;
+          lines.forEach((line, d) => {
+            const i = least(state, line);
+            if (i === line.length || state[line[i]] !== UNKNOWN) return;
+            let j = i + 1;
+            while (j < line.length && state[line[j]] === UNSHADED) j++;
+            if (low + (j - i) > clues[c]) set(line[i], SHADED, [c]);
+          });
+        }
+      } },
+      // (a number that can only see enough by seeing at least so far along a line: the cells that far are unshaded)
+      { why: "far", rule(state, set) {
+        for (const c of numbered) {
+          const lines = views[c];
+          const highs = lines.map((line) => most(state, line));
+          const total = 1 + highs.reduce((a, b) => a + b, 0);
+          lines.forEach((line, d) => {
+            const need = clues[c] - (total - highs[d]);
+            for (let i = 0; i < need; i++) set(line[i], UNSHADED, [c]);
+          });
+        }
+      } },
+      // (the unshaded cells stay joined up)
+      { why: "joined", rule(state, set) {
+        const { ok, needed } = joining(state, near, UNSHADED);
+        if (!ok) return false;
+        for (const c of needed) set(c, UNSHADED);
+      } }
+    ];
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      for (let c = 0; c < cells; c++) if (state[c] === SHADED && near[c].some((b) => state[b] === SHADED)) return false;
+      for (const c of numbered) if (state[c] !== UNSHADED || seen(state, views[c]).low !== clues[c]) return false;
+      return groupsOf(state, near, (c) => state[c] === UNSHADED).groups.length === 1;
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function attempt5(n, difficulty, { random, density = 0.8 }) {
+    const solution = randomShading(n, { density, random });
+    const views = viewsOf(n);
+    const clues = solution.map((v, c) => v === UNSHADED ? seen(solution, views[c]).low : 0);
+    let level = levelOf(lookoutPuzzle(n, clues), { probing: false });
+    if (level !== "easy") return null;
+    const order = shuffle(clues.flatMap((k, c) => k ? [c] : []), random);
+    for (const allowed of difficulty === "easy" ? [["easy"]] : [["easy"], ["easy", "hard"]]) {
+      for (const c of order) {
+        const was = clues[c];
+        if (!was) continue;
+        clues[c] = 0;
+        const now = levelOf(lookoutPuzzle(n, clues), { probing: allowed.includes("hard") });
+        if (allowed.includes(now)) level = now;
+        else clues[c] = was;
+        if (level === "hard") break;
+      }
+    }
+    return { puzzle: { n, clues, solution }, level };
+  }
+  function generateLookout(n, difficulty = "easy", { random = Math.random, time = 1500, ...options } = {}) {
+    const { puzzle, level } = untilLevel((d) => attempt5(n, d, { random, ...options }), difficulty, time);
+    return { ...puzzle, level };
+  }
+
   // src/shading/clashes.js
   var closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
   function islandsClashes({ n, clues }, state) {
@@ -1557,6 +1678,29 @@
       }
     }
     const { groups } = groupsOf(state, around(n), (c) => state[c] !== SHADED);
+    if (groups.length > 1) {
+      const biggest = groups.reduce((a, b) => b.length > a.length ? b : a);
+      for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
+    }
+    return { clashes, done };
+  }
+  function lookoutClashes({ n, clues }, state) {
+    const near = sides(n);
+    const views = viewsOf(n);
+    const clashes = /* @__PURE__ */ new Set();
+    const done = /* @__PURE__ */ new Set();
+    for (let c = 0; c < n * n; c++) {
+      if (state[c] === SHADED) {
+        for (const b of near[c]) if (state[b] === SHADED) clashes.add(c), clashes.add(b);
+      }
+    }
+    clues.forEach((k, c) => {
+      if (!k) return;
+      const { low, high } = seen(state, views[c]);
+      if (low > k || high < k) clashes.add(c);
+      else if (low === k && high === k) done.add(c);
+    });
+    const { groups } = groupsOf(state, near, (c) => state[c] !== SHADED);
     if (groups.length > 1) {
       const biggest = groups.reduce((a, b) => b.length > a.length ? b : a);
       for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
@@ -1686,6 +1830,32 @@
         count: "a room would have more or fewer shaded cells than its number",
         span: "a straight line of unshaded cells would cross two room edges",
         fit: "a room's shaded cells couldn't fit without some side by side",
+        joined: "the unshaded cells would be cut apart"
+      }
+    },
+    lookout: {
+      name: "Lookout",
+      rules: "Lookout (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells it can see along its row and column, itself included, up to the nearest shaded cell or the edge. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+      generate: (n, difficulty) => ({ difficulty, ...generateLookout(n, difficulty) }),
+      puzzle: (p) => lookoutPuzzle(p.n, p.clues),
+      valid: (p) => validGrid(p, "clues"),
+      // (the numbers, which are unshaded from the start)
+      label: (p, c) => p.clues[c] || "",
+      fixed: (p, c) => p.clues[c] > 0,
+      details: (p) => `${p.clues.filter(Boolean).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+      clashes: lookoutClashes,
+      why: {
+        beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
+        // (naming the number it follows from, which is outlined)
+        stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} would see too many cells, so it's shaded.`,
+        far: (shaded, { about } = {}, broken, p) => `Even seeing as far as it can the other ways, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} has to see this far along this line, so this cell is unshaded.`,
+        joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
+        probe: PROBE
+      },
+      broken: {
+        beside: "two shaded cells would be side by side",
+        stop: "a number would see too many cells",
+        far: "a number couldn't see enough cells",
         joined: "the unshaded cells would be cut apart"
       }
     }
@@ -1854,11 +2024,11 @@
       for (const cell of step.cells) chain.push({ cell, value: trial[cell], why: step.why });
     }
   }
-  function untilLevel(attempt5, difficulty, time) {
+  function untilLevel(attempt6, difficulty, time) {
     const until = Date.now() + time;
     let last = null;
     for (; ; ) {
-      const made = attempt5(difficulty);
+      const made = attempt6(difficulty);
       if (made) {
         if (made.level === difficulty) return made;
         last = made;
@@ -1912,7 +2082,7 @@
       };
       if (order) note();
       const checked2 = new Int32Array(cells).fill(-1);
-      const seen = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1));
+      const seen2 = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1));
       for (let changed = true; changed; ) {
         changed = false;
         for (let cell = 0; cell < cells; cell++) {
@@ -1987,13 +2157,13 @@
         for (let r = 0; r < rules.length; r++) {
           const inRule = ruleCells[r];
           let dirty = false;
-          for (let i = 0; i < inRule.length; i++) if (cands[inRule[i]] !== seen[r][i]) dirty = true;
+          for (let i = 0; i < inRule.length; i++) if (cands[inRule[i]] !== seen2[r][i]) dirty = true;
           if (!dirty) continue;
           const result = rules[r].prune(cands);
           if (result < 0) return false;
           if (result > 0) changed = true;
           if (order && result > 0) note();
-          for (let i = 0; i < inRule.length; i++) seen[r][i] = cands[inRule[i]];
+          for (let i = 0; i < inRule.length; i++) seen2[r][i] = cands[inRule[i]];
         }
       }
       return true;
@@ -2220,7 +2390,7 @@
     const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
     const beside = new Int32Array(cells);
     const reach = new Uint8Array(cells);
-    const seen = new Int32Array(cells);
+    const seen2 = new Int32Array(cells);
     const dist = new Int32Array(cells);
     const queue = new Int32Array(cells);
     let stamp = 0;
@@ -2305,13 +2475,13 @@
           const budget = k - group.length;
           stamp++;
           let end = 0;
-          for (const c of group) seen[c] = stamp, dist[c] = 0, queue[end++] = c, reach[c] = 1;
+          for (const c of group) seen2[c] = stamp, dist[c] = 0, queue[end++] = c, reach[c] = 1;
           for (let q = 0; q < end; q++) {
             const c = queue[q];
             if (dist[c] >= budget) continue;
             for (const b of near[c]) {
-              if (seen[b] === stamp || state[b] === SHADED || beside[b] !== -1 && beside[b] !== i) continue;
-              seen[b] = stamp;
+              if (seen2[b] === stamp || state[b] === SHADED || beside[b] !== -1 && beside[b] !== i) continue;
+              seen2[b] = stamp;
               dist[b] = dist[c] + 1;
               reach[b] = 1;
               queue[end++] = b;
@@ -2340,7 +2510,7 @@
     }
     return { near, start, settle: settler(rules), valid };
   }
-  function randomIslands(n, { most = 9, grow = 0, random = Math.random } = {}) {
+  function randomIslands(n, { most: most2 = 9, grow = 0, random = Math.random } = {}) {
     const near = sides(n);
     const state = new Array(n * n).fill(SHADED);
     const blocks = blocksOf(n);
@@ -2350,26 +2520,26 @@
       if (full.length === 0) return state;
       const b = full[Math.floor(random() * full.length)];
       const island = /* @__PURE__ */ new Set();
-      const seed = shuffle(four(n, b), random).find((d) => free(d, island) && canFlip(n, near, state, d, most));
+      const seed = shuffle(four(n, b), random).find((d) => free(d, island) && canFlip(n, near, state, d, most2));
       if (seed === void 0) {
-        const c = shuffle(four(n, b), random).find((d) => canFlip(n, near, state, d, most));
+        const c = shuffle(four(n, b), random).find((d) => canFlip(n, near, state, d, most2));
         if (c === void 0) return null;
         state[c] = UNSHADED;
         continue;
       }
       state[seed] = UNSHADED;
       island.add(seed);
-      const size = random() < grow ? 2 + Math.floor(random() * (most - 1)) : 1;
+      const size = random() < grow ? 2 + Math.floor(random() * (most2 - 1)) : 1;
       while (island.size < size) {
         const edge = shuffle([...new Set([...island].flatMap((c2) => near[c2]))], random);
-        const c = edge.find((d) => free(d, island) && canFlip(n, near, state, d, most));
+        const c = edge.find((d) => free(d, island) && canFlip(n, near, state, d, most2));
         if (c === void 0) break;
         state[c] = UNSHADED;
         island.add(c);
       }
     }
   }
-  function canFlip(n, near, solution, c, most) {
+  function canFlip(n, near, solution, c, most2) {
     const was = solution[c];
     solution[c] = was === SHADED ? UNSHADED : SHADED;
     let ok = joining(solution, near, SHADED).ok;
@@ -2382,9 +2552,9 @@
       }
     }
     if (ok && was === SHADED) {
-      const seen = /* @__PURE__ */ new Set([c]);
-      for (const d of seen) for (const b of near[d]) if (solution[b] === UNSHADED) seen.add(b);
-      ok = seen.size <= most;
+      const seen2 = /* @__PURE__ */ new Set([c]);
+      for (const d of seen2) for (const b of near[d]) if (solution[b] === UNSHADED) seen2.add(b);
+      ok = seen2.size <= most2;
     }
     solution[c] = was;
     return ok;
@@ -2405,9 +2575,9 @@
     }
     return clues;
   }
-  function attempt2(n, difficulty, { random, most = 9, repairs = 60, spread = 4, ones = true, grow = 0.8, moves = 0 }) {
+  function attempt2(n, difficulty, { random, most: most2 = 9, repairs = 60, spread = 4, ones = true, grow = 0.8, moves = 0 }) {
     const near = sides(n);
-    const solution = randomIslands(n, { most, grow, random });
+    const solution = randomIslands(n, { most: most2, grow, random });
     if (!solution) return null;
     let clues = cluesFor(n, near, solution, null, random);
     for (let r = 0; r <= repairs; r++) {
@@ -2445,7 +2615,7 @@
       const flipped = [];
       const far = (c) => flipped.every((d) => Math.abs(c % n - d % n) + Math.abs(Math.floor(c / n) - Math.floor(d / n)) > spread);
       for (const c of open) {
-        if (!far(c) || !canFlip(n, near, solution, c, most)) continue;
+        if (!far(c) || !canFlip(n, near, solution, c, most2)) continue;
         solution[c] = solution[c] === SHADED ? UNSHADED : SHADED;
         flipped.push(c);
       }
@@ -2457,11 +2627,11 @@
   var HEAVY = { moves: 8, polishing: 1e3 };
   var effort = (n, difficulty) => difficulty === "easy" || n <= 10 ? HEAVY : { moves: 0, polishing: 300 };
   function generateIslands(n, difficulty = "easy", { random = Math.random, time = 1500, ...options } = {}) {
-    const { most = 9, polishing, ...rest } = { ...effort(n, difficulty), ...options };
-    const { puzzle, level } = untilLevel((d) => attempt2(n, d, { random, most, ...rest }), difficulty, time);
-    return { ...level ? polish(puzzle, level, { random, most, time: polishing }) : puzzle, level };
+    const { most: most2 = 9, polishing, ...rest } = { ...effort(n, difficulty), ...options };
+    const { puzzle, level } = untilLevel((d) => attempt2(n, d, { random, most: most2, ...rest }), difficulty, time);
+    return { ...level ? polish(puzzle, level, { random, most: most2, time: polishing }) : puzzle, level };
   }
-  function polish({ n, clues, solution }, level, { random, most, time }) {
+  function polish({ n, clues, solution }, level, { random, most: most2, time }) {
     const near = sides(n);
     const until = Date.now() + time;
     const single = (c) => solution[c] === UNSHADED && near[c].every((b) => solution[b] === SHADED);
@@ -2472,7 +2642,7 @@
         if (Date.now() > until) break;
         if (!single(c)) continue;
         for (const b of shuffle(near[c].slice(), random)) {
-          if (!near[b].every((d) => d === c || solution[d] === SHADED) || !canFlip(n, near, solution, b, most)) continue;
+          if (!near[b].every((d) => d === c || solution[d] === SHADED) || !canFlip(n, near, solution, b, most2)) continue;
           solution[b] = UNSHADED;
           const next = cluesFor(n, near, solution, clues, random);
           if (levelOf(islandsPuzzle(n, next)) === level) {
@@ -2629,7 +2799,7 @@
     }
     return go(0, need) ? { count, shaded } : null;
   }
-  function randomRooms(n, { most = 4, least = 2, random = Math.random } = {}) {
+  function randomRooms(n, { most: most2 = 4, least: least2 = 2, random = Math.random } = {}) {
     const rooms = new Array(n * n).fill(-1);
     let count = 0;
     for (let c = 0; c < n * n; c++) {
@@ -2637,17 +2807,17 @@
       const r = Math.floor(c / n);
       const k = c % n;
       let wide = 0;
-      while (wide < most && k + wide < n && rooms[c + wide] < 0) wide++;
+      while (wide < most2 && k + wide < n && rooms[c + wide] < 0) wide++;
       const shapes = [];
       for (let w2 = 1; w2 <= wide; w2++) {
-        for (let h2 = 1; h2 <= most && r + h2 <= n; h2++) {
+        for (let h2 = 1; h2 <= most2 && r + h2 <= n; h2++) {
           let free = true;
           for (let i = 0; i < w2 && free; i++) free = rooms[(r + h2 - 1) * n + k + i] < 0;
           if (!free) break;
           if (w2 * h2 > 1) shapes.push([w2, h2]);
         }
       }
-      const big = shapes.filter(([w2, h2]) => w2 * h2 >= least);
+      const big = shapes.filter(([w2, h2]) => w2 * h2 >= least2);
       const from = big.length ? big : shapes;
       const [w, h] = from.length ? from[Math.floor(random() * from.length)] : [1, 1];
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) rooms[(r + i) * n + k + j] = count;
@@ -2719,9 +2889,9 @@
     solution.forEach((v, c) => v === SHADED && clues[rooms[c]]++);
     return clues;
   }
-  function attempt3(n, difficulty, { random, most = 5, least = 4, density = 0.3, repairs = 60, spread = 3, split = 0.25, zeros = 0.25 }) {
+  function attempt3(n, difficulty, { random, most: most2 = 5, least: least2 = 4, density = 0.3, repairs = 60, spread = 3, split = 0.25, zeros = 0.25 }) {
     const near = sides(n);
-    const rooms = randomRooms(n, { most, least, random });
+    const rooms = randomRooms(n, { most: most2, least: least2, random });
     const solution = randomShading2(n, rooms, { density, random });
     if (!solution) return null;
     let clues = countsFor(rooms, solution);
@@ -2986,6 +3156,122 @@
     return { ...puzzle, level };
   }
 
+  // src/shading/lookout.js
+  function viewsOf(n) {
+    return Array.from({ length: n * n }, (_, c) => {
+      const r = Math.floor(c / n);
+      const k = c % n;
+      return [
+        Array.from({ length: r }, (_2, i) => (r - 1 - i) * n + k),
+        Array.from({ length: n - 1 - r }, (_2, i) => (r + 1 + i) * n + k),
+        Array.from({ length: k }, (_2, i) => r * n + k - 1 - i),
+        Array.from({ length: n - 1 - k }, (_2, i) => r * n + k + 1 + i)
+      ];
+    });
+  }
+  var least = (state, line) => {
+    let i = 0;
+    while (i < line.length && state[line[i]] === UNSHADED) i++;
+    return i;
+  };
+  var most = (state, line) => {
+    let i = 0;
+    while (i < line.length && state[line[i]] !== SHADED) i++;
+    return i;
+  };
+  function seen(state, lines) {
+    let low = 1;
+    let high = 1;
+    for (const line of lines) {
+      low += least(state, line);
+      high += most(state, line);
+    }
+    return { low, high };
+  }
+  function lookoutPuzzle(n, clues) {
+    const near = sides(n);
+    const views = viewsOf(n);
+    const cells = n * n;
+    const numbered = clues.flatMap((k, c) => k ? [c] : []);
+    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
+    const rules = [
+      // (beside a shaded cell, the cells are unshaded)
+      { why: "beside", rule(state, set) {
+        for (let c = 0; c < cells; c++) {
+          if (state[c] !== SHADED) continue;
+          for (const b of near[c]) {
+            if (state[b] === SHADED) return false;
+            set(b, UNSHADED);
+          }
+        }
+      } },
+      // (a number that would see too many if a cell were unshaded: that cell is shaded, to block its view)
+      { why: "stop", rule(state, set) {
+        for (const c of numbered) {
+          const lines = views[c];
+          const { low, high } = seen(state, lines);
+          if (low > clues[c] || high < clues[c]) return false;
+          lines.forEach((line, d) => {
+            const i = least(state, line);
+            if (i === line.length || state[line[i]] !== UNKNOWN) return;
+            let j = i + 1;
+            while (j < line.length && state[line[j]] === UNSHADED) j++;
+            if (low + (j - i) > clues[c]) set(line[i], SHADED, [c]);
+          });
+        }
+      } },
+      // (a number that can only see enough by seeing at least so far along a line: the cells that far are unshaded)
+      { why: "far", rule(state, set) {
+        for (const c of numbered) {
+          const lines = views[c];
+          const highs = lines.map((line) => most(state, line));
+          const total = 1 + highs.reduce((a, b) => a + b, 0);
+          lines.forEach((line, d) => {
+            const need = clues[c] - (total - highs[d]);
+            for (let i = 0; i < need; i++) set(line[i], UNSHADED, [c]);
+          });
+        }
+      } },
+      // (the unshaded cells stay joined up)
+      { why: "joined", rule(state, set) {
+        const { ok, needed } = joining(state, near, UNSHADED);
+        if (!ok) return false;
+        for (const c of needed) set(c, UNSHADED);
+      } }
+    ];
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      for (let c = 0; c < cells; c++) if (state[c] === SHADED && near[c].some((b) => state[b] === SHADED)) return false;
+      for (const c of numbered) if (state[c] !== UNSHADED || seen(state, views[c]).low !== clues[c]) return false;
+      return groupsOf(state, near, (c) => state[c] === UNSHADED).groups.length === 1;
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function attempt5(n, difficulty, { random, density = 0.8 }) {
+    const solution = randomShading(n, { density, random });
+    const views = viewsOf(n);
+    const clues = solution.map((v, c) => v === UNSHADED ? seen(solution, views[c]).low : 0);
+    let level = levelOf(lookoutPuzzle(n, clues), { probing: false });
+    if (level !== "easy") return null;
+    const order = shuffle(clues.flatMap((k, c) => k ? [c] : []), random);
+    for (const allowed of difficulty === "easy" ? [["easy"]] : [["easy"], ["easy", "hard"]]) {
+      for (const c of order) {
+        const was = clues[c];
+        if (!was) continue;
+        clues[c] = 0;
+        const now = levelOf(lookoutPuzzle(n, clues), { probing: allowed.includes("hard") });
+        if (allowed.includes(now)) level = now;
+        else clues[c] = was;
+        if (level === "hard") break;
+      }
+    }
+    return { puzzle: { n, clues, solution }, level };
+  }
+  function generateLookout(n, difficulty = "easy", { random = Math.random, time = 1500, ...options } = {}) {
+    const { puzzle, level } = untilLevel((d) => attempt5(n, d, { random, ...options }), difficulty, time);
+    return { ...puzzle, level };
+  }
+
   // src/shading/clashes.js
   var closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
   function islandsClashes({ n, clues }, state) {
@@ -3102,6 +3388,29 @@
       }
     }
     const { groups } = groupsOf(state, around(n), (c) => state[c] !== SHADED);
+    if (groups.length > 1) {
+      const biggest = groups.reduce((a, b) => b.length > a.length ? b : a);
+      for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
+    }
+    return { clashes, done };
+  }
+  function lookoutClashes({ n, clues }, state) {
+    const near = sides(n);
+    const views = viewsOf(n);
+    const clashes = /* @__PURE__ */ new Set();
+    const done = /* @__PURE__ */ new Set();
+    for (let c = 0; c < n * n; c++) {
+      if (state[c] === SHADED) {
+        for (const b of near[c]) if (state[b] === SHADED) clashes.add(c), clashes.add(b);
+      }
+    }
+    clues.forEach((k, c) => {
+      if (!k) return;
+      const { low, high } = seen(state, views[c]);
+      if (low > k || high < k) clashes.add(c);
+      else if (low === k && high === k) done.add(c);
+    });
+    const { groups } = groupsOf(state, near, (c) => state[c] !== SHADED);
     if (groups.length > 1) {
       const biggest = groups.reduce((a, b) => b.length > a.length ? b : a);
       for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
@@ -3232,6 +3541,32 @@
         count: "a room would have more or fewer shaded cells than its number",
         span: "a straight line of unshaded cells would cross two room edges",
         fit: "a room's shaded cells couldn't fit without some side by side",
+        joined: "the unshaded cells would be cut apart"
+      }
+    },
+    lookout: {
+      name: "Lookout",
+      rules: "Lookout (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells it can see along its row and column, itself included, up to the nearest shaded cell or the edge. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+      generate: (n, difficulty) => ({ difficulty, ...generateLookout(n, difficulty) }),
+      puzzle: (p) => lookoutPuzzle(p.n, p.clues),
+      valid: (p) => validGrid(p, "clues"),
+      // (the numbers, which are unshaded from the start)
+      label: (p, c) => p.clues[c] || "",
+      fixed: (p, c) => p.clues[c] > 0,
+      details: (p) => `${p.clues.filter(Boolean).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+      clashes: lookoutClashes,
+      why: {
+        beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
+        // (naming the number it follows from, which is outlined)
+        stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} would see too many cells, so it's shaded.`,
+        far: (shaded, { about } = {}, broken, p) => `Even seeing as far as it can the other ways, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} has to see this far along this line, so this cell is unshaded.`,
+        joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
+        probe: PROBE
+      },
+      broken: {
+        beside: "two shaded cells would be side by side",
+        stop: "a number would see too many cells",
+        far: "a number couldn't see enough cells",
         joined: "the unshaded cells would be cut apart"
       }
     }
