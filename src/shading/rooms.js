@@ -71,8 +71,9 @@ export function roomsPuzzle(n, rooms, clues) {
         }
         if (shaded > clues[room] || shaded + open < clues[room]) return false;
         if (!open) continue;
-        if (shaded === clues[room]) for (const c of members[room]) set(c, UNSHADED);
-        else if (shaded + open === clues[room]) for (const c of members[room]) set(c, SHADED);
+        // (said to be because of the room)
+        if (shaded === clues[room]) for (const c of members[room]) set(c, UNSHADED, members[room]);
+        else if (shaded + open === clues[room]) for (const c of members[room]) set(c, SHADED, members[room]);
       }
     } },
     // (a cell that would join unshaded cells into a line crossing two room edges is shaded)
@@ -83,7 +84,11 @@ export function roomsPuzzle(n, rooms, clues) {
           if (state[c] === UNSHADED) {
             // (a line of unshaded cells already crossing two edges, checked from its first cell)
             if ((i === 0 || state[line[i - 1]] !== UNSHADED) && crossings(line, i, reach(state, line, i, 1)) >= 2) return false;
-          } else if (state[c] === UNKNOWN && crossings(line, reach(state, line, i, -1), reach(state, line, i, 1)) >= 2) set(c, SHADED);
+          } else if (state[c] === UNKNOWN) {
+            const [from, to] = [reach(state, line, i, -1), reach(state, line, i, 1)];
+            // (said to be because of the line of unshaded cells it would join)
+            if (crossings(line, from, to) >= 2) set(c, SHADED, line.slice(from, to + 1).filter((d) => d !== c));
+          }
         }
       }
     } },
@@ -104,7 +109,7 @@ export function roomsPuzzle(n, rooms, clues) {
           fitted.set(key, found);
         }
         if (found === false) return false;
-        for (const [c, v] of found) set(c, v);
+        for (const [c, v] of found) set(c, v, cells);
       }
     } },
     // (the unshaded cells stay joined up)
