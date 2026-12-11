@@ -153,7 +153,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Shading</b>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="tapa">Runs</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="strips">Strips</button><button type="button" class="tab" role="tab" data-tab="tapa">Runs</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve shading puzzles, generated at the size and difficulty you pick.</p>
@@ -319,11 +319,11 @@
     if (!probing) return null;
     return probe(puzzle, state) && !state.includes(UNKNOWN) ? "hard" : null;
   }
-  function untilLevel(attempt7, difficulty, time) {
+  function untilLevel(attempt8, difficulty, time) {
     const until = Date.now() + time;
     let last = null;
     for (; ; ) {
-      const made = attempt7(difficulty);
+      const made = attempt8(difficulty);
       if (made) {
         if (made.level === difficulty) return made;
         last = made;
@@ -680,9 +680,22 @@
   function islandsPuzzle(n, clues) {
     const near = sides(n);
     const blocks = blocksOf(n);
+    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
+    const rules = islandRules(n, clues);
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      if (blocks.some((b) => four(n, b).every((c) => state[c] === SHADED))) return false;
+      if (groupsOf(state, near, (c) => state[c] === SHADED).groups.length > 1) return false;
+      const { groups, number } = islandsOf(state, near, clues);
+      return groups.every((group, i) => number[i] === group.length);
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function islandRules(n, clues) {
+    const near = sides(n);
+    const blocks = blocksOf(n);
     const cells = n * n;
     const total = clues.reduce((a, b) => a + b, 0);
-    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
     const beside = new Int32Array(cells);
     const reach = new Uint8Array(cells);
     const seen2 = new Int32Array(cells);
@@ -796,14 +809,7 @@
         for (const c of needed) set(c, SHADED);
       } }
     ];
-    function valid(state) {
-      if (state.includes(UNKNOWN)) return false;
-      if (blocks.some((b) => four(n, b).every((c) => state[c] === SHADED))) return false;
-      if (groupsOf(state, near, (c) => state[c] === SHADED).groups.length > 1) return false;
-      const { groups, number } = islandsOf(state, near, clues);
-      return groups.every((group, i) => number[i] === group.length);
-    }
-    return { near, start, settle: settler(rules), valid };
+    return rules;
   }
   function randomIslands(n, { most: most2 = 9, grow = 0, random = Math.random } = {}) {
     const near = sides(n);
@@ -1073,7 +1079,7 @@
     let count = 0;
     let steps = 0;
     const index = new Map(open.map((c, i) => [c, i]));
-    const touching = open.map((c) => near[c].map((b) => index.get(b)).filter((j) => j !== void 0));
+    const touching2 = open.map((c) => near[c].map((b) => index.get(b)).filter((j) => j !== void 0));
     const blocked = new Int32Array(open.length);
     function go(from, left) {
       if (++steps > MOST_STEPS) return false;
@@ -1086,7 +1092,7 @@
       for (let i = from; i < open.length; i++) {
         if (blocked[i]) continue;
         chosen.push(i);
-        const touched = touching[i];
+        const touched = touching2[i];
         for (const j of touched) blocked[j]++;
         const ok = go(i + 1, left - 1);
         for (const j of touched) blocked[j]--;
@@ -1709,6 +1715,171 @@
     return { ...puzzle, level };
   }
 
+  // src/shading/strips.js
+  function neighboursOf(n) {
+    return Array.from({ length: n * n }, (_, c) => {
+      const r = Math.floor(c / n);
+      const k = c % n;
+      const at = (dr, dk) => r + dr >= 0 && r + dr < n && k + dk >= 0 && k + dk < n ? (r + dr) * n + k + dk : -1;
+      return {
+        across: [at(0, -1), at(0, 1)],
+        down: [at(-1, 0), at(1, 0)],
+        // (each corner with the two cells between it and this one)
+        corners: [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([dr, dk]) => [at(dr, dk), at(dr, 0), at(0, dk)])
+      };
+    });
+  }
+  function stripsOf(state, near, around2) {
+    const { label, groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+    const straight = groups.map((g) => g.every((c) => !(around2[c].across.some((b) => b >= 0 && state[b] === SHADED) && around2[c].down.some((b) => b >= 0 && state[b] === SHADED))));
+    const ends = groups.map((g, i) => {
+      if (!straight[i]) return [];
+      const lines = g.length === 1 ? ["across", "down"] : around2[g[0]].across.some((b) => b >= 0 && label[b] === i) ? ["across"] : ["down"];
+      const out = /* @__PURE__ */ new Set();
+      for (const c of g) for (const line of lines) for (const b of around2[c][line]) if (b >= 0 && state[b] === UNKNOWN) out.add(b);
+      return [...out];
+    });
+    return { label, groups, straight, ends, finished: ends.map((e) => e.length === 0) };
+  }
+  function touching(state, around2, label) {
+    const pairs = /* @__PURE__ */ new Set();
+    state.forEach((v, c) => {
+      if (v !== SHADED) return;
+      for (const [d] of around2[c].corners) {
+        if (d >= 0 && state[d] === SHADED && label[d] !== label[c]) pairs.add(Math.min(label[c], label[d]) * 1e4 + Math.max(label[c], label[d]));
+      }
+    });
+    return [...pairs].map((p) => [Math.floor(p / 1e4), p % 1e4]);
+  }
+  function stripsPuzzle(n, clues, { areas = true, most: most2 = 0 } = {}) {
+    const near = sides(n);
+    const around2 = neighboursOf(n);
+    const cells = n * n;
+    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
+    const islands = !areas ? [] : islandRules(n, clues).filter((r) => ["count", "complete", "join", "exit", "reach"].includes(r.why));
+    const rules = [
+      // (a shaded cell with a shaded cell across from it has none above or below, and the other way round; two shaded
+      // cells at each other's corners have none between them; and a cell with both would bend a strip)
+      { why: "straight", rule(state, set) {
+        for (let c = 0; c < cells; c++) {
+          if (state[c] === UNSHADED) continue;
+          const { across, down, corners } = around2[c];
+          const a = across.some((b) => b >= 0 && state[b] === SHADED);
+          const d = down.some((b) => b >= 0 && state[b] === SHADED);
+          if (state[c] === UNKNOWN) {
+            if (a && d) set(c, UNSHADED);
+            continue;
+          }
+          if (a && d) return false;
+          if (a) {
+            for (const b of down) if (b >= 0) set(b, UNSHADED);
+          }
+          if (d) {
+            for (const b of across) if (b >= 0) set(b, UNSHADED);
+          }
+          for (const [e, x, y] of corners) {
+            if (e < 0 || state[e] !== SHADED) continue;
+            set(x, UNSHADED);
+            set(y, UNSHADED);
+          }
+        }
+      } },
+      ...islands,
+      // (no island bigger than most: one that big is walled in)
+      ...!most2 ? [] : [{ why: "most", rule(state, set) {
+        for (const group of groupsOf(state, near, (c) => state[c] === UNSHADED).groups) {
+          if (group.length > most2) return false;
+          if (group.length === most2) for (const c of group) for (const b of near[c]) set(b, SHADED);
+        }
+      } }],
+      // (a strip as long as a finished one at its corner has to grow, so if it has one way to, it does)
+      { why: "lengths", rule(state, set) {
+        const { label, groups, straight, ends, finished } = stripsOf(state, near, around2);
+        if (straight.includes(false)) return false;
+        for (const [i, j] of touching(state, around2, label)) {
+          if (groups[i].length !== groups[j].length) continue;
+          if (finished[i] && finished[j]) return false;
+          for (const [a, b] of [[i, j], [j, i]]) if (finished[a] && ends[b].length === 1) set(ends[b][0], SHADED, groups[a]);
+        }
+      } }
+    ];
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      const { label, groups, straight } = stripsOf(state, near, around2);
+      if (straight.includes(false)) return false;
+      if (touching(state, around2, label).some(([i, j]) => groups[i].length === groups[j].length)) return false;
+      const { groups: areas2, number } = islandsOf(state, near, clues);
+      return areas2.every((group, i) => number[i] === group.length);
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function fine(state, near, around2, most2) {
+    const { label, groups, straight } = stripsOf(state, near, around2);
+    if (straight.includes(false)) return false;
+    if (touching(state, around2, label).some(([i, j]) => groups[i].length === groups[j].length)) return false;
+    return groupsOf(state, near, (c) => state[c] === UNSHADED).groups.every((g) => g.length <= most2);
+  }
+  function randomStrips(n, { most: most2 = 8, density = 0.5, random = Math.random, budget = 3e3 } = {}) {
+    const near = sides(n);
+    const around2 = neighboursOf(n);
+    const puzzle = stripsPuzzle(n, new Array(n * n).fill(0), { areas: false, most: most2 });
+    let tries = 0;
+    function search(state2) {
+      const c = state2.indexOf(UNKNOWN);
+      if (c < 0) return fine(state2, near, around2, most2) ? state2 : null;
+      const first = random() < density ? SHADED : UNSHADED;
+      for (const v of [first, first === SHADED ? UNSHADED : SHADED]) {
+        if (++tries > budget) return null;
+        const next = state2.slice();
+        next[c] = v;
+        if (!puzzle.settle(next)) continue;
+        const found = search(next);
+        if (found) return found;
+      }
+      return null;
+    }
+    const state = puzzle.start();
+    return puzzle.settle(state) ? search(state) : null;
+  }
+  function cluesFor3(n, near, solution, old, random) {
+    const clues = new Array(n * n).fill(0);
+    for (const group of groupsOf(solution, near, (c) => solution[c] === UNSHADED).groups) {
+      const kept = old ? group.filter((c) => old[c]) : [];
+      const at = kept.length ? kept[Math.floor(random() * kept.length)] : group[Math.floor(random() * group.length)];
+      clues[at] = group.length;
+    }
+    return clues;
+  }
+  function attempt7(n, difficulty, { random, most: most2 = 7, density = 0.5, repairs = 60, spread = 3 }) {
+    const near = sides(n);
+    const around2 = neighboursOf(n);
+    const solution = randomStrips(n, { most: most2, density, random });
+    if (!solution) return null;
+    let clues = cluesFor3(n, near, solution, null, random);
+    for (let r = 0; r <= repairs; r++) {
+      const puzzle = stripsPuzzle(n, clues);
+      const state = puzzle.start();
+      if (!puzzle.settle(state) || difficulty !== "easy" && !probe(puzzle, state)) return null;
+      if (!state.includes(UNKNOWN)) return { puzzle: { n, clues, solution }, level: levelOf(puzzle) };
+      const open = shuffle(state.flatMap((v, c) => v === UNKNOWN ? [c] : []), random);
+      const flipped = [];
+      const far = (c) => flipped.every((d) => Math.abs(c % n - d % n) + Math.abs(Math.floor(c / n) - Math.floor(d / n)) > spread);
+      for (const c of open) {
+        if (!far(c)) continue;
+        solution[c] = solution[c] === SHADED ? UNSHADED : SHADED;
+        if (fine(solution, near, around2, most2)) flipped.push(c);
+        else solution[c] = solution[c] === SHADED ? UNSHADED : SHADED;
+      }
+      if (flipped.length === 0) return null;
+      clues = cluesFor3(n, near, solution, clues, random);
+    }
+    return null;
+  }
+  function generateStrips(n, difficulty = "easy", { random = Math.random, time = 1500, ...options } = {}) {
+    const { puzzle, level } = untilLevel((d) => attempt7(n, d, { random, ...options }), difficulty, time);
+    return { ...puzzle, level };
+  }
+
   // src/shading/clashes.js
   var closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
   function islandsClashes({ n, clues }, state) {
@@ -1876,6 +2047,43 @@
     }
     return { clashes, done };
   }
+  function stripsClashes({ n, clues }, state) {
+    const near = sides(n);
+    const clashes = /* @__PURE__ */ new Set();
+    const done = /* @__PURE__ */ new Set();
+    const at = (r, k) => r >= 0 && r < n && k >= 0 && k < n ? state[r * n + k] : 0;
+    for (let c = 0; c < n * n; c++) {
+      if (state[c] !== SHADED) continue;
+      const r = Math.floor(c / n);
+      const k = c % n;
+      const across = [[r, k - 1], [r, k + 1]].filter(([a, b]) => at(a, b) === SHADED);
+      const down = [[r - 1, k], [r + 1, k]].filter(([a, b]) => at(a, b) === SHADED);
+      if (across.length && down.length) for (const [a, b] of [[r, k], ...across, ...down]) clashes.add(a * n + b);
+    }
+    const { label, groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+    const finished = groups.map((g) => closed(g, state, near));
+    for (let c = 0; c < n * n; c++) {
+      if (state[c] !== SHADED) continue;
+      const r = Math.floor(c / n);
+      const k = c % n;
+      for (const [dr, dk] of [[1, -1], [1, 1]]) {
+        if (at(r + dr, k + dk) !== SHADED) continue;
+        const [i, j] = [label[c], label[(r + dr) * n + k + dk]];
+        if (i !== j && finished[i] && finished[j] && groups[i].length === groups[j].length) for (const d of [...groups[i], ...groups[j]]) clashes.add(d);
+      }
+    }
+    for (const group of groupsOf(state, near, (c) => state[c] === UNSHADED).groups) {
+      const numbers = group.filter((c) => clues[c]);
+      const shut = closed(group, state, near);
+      if (numbers.length > 1) for (const c of numbers) clashes.add(c);
+      else if (numbers.length === 1) {
+        const [c] = numbers;
+        if (group.length > clues[c] || shut && group.length < clues[c]) clashes.add(c);
+        else if (shut) done.add(c);
+      } else if (shut) for (const c of group) clashes.add(c);
+    }
+    return { clashes, done };
+  }
 
   // src/shading/kinds.js
   var SIZES = [6, 8, 10, 12, 14];
@@ -1944,6 +2152,37 @@
         corner: "the unshaded cells wouldn't make a rectangle",
         fit: "a number couldn't make its rectangle",
         joined: "the unshaded cells would be cut apart"
+      }
+    },
+    strips: {
+      name: "Strips",
+      rules: "Strips (similar to Nuribou): shade and unshade cells so that each number is in a group of that many unshaded cells (an island), with one number to an island. The shaded cells make straight strips one cell wide, and strips that touch at a corner must differ in length.",
+      generate: (n, difficulty) => ({ difficulty, ...generateStrips(n, difficulty) }),
+      puzzle: (p) => stripsPuzzle(p.n, p.clues),
+      valid: (p) => validGrid(p, "clues"),
+      // (the numbers, which are unshaded from the start)
+      label: (p, c) => p.clues[c] || "",
+      fixed: (p, c) => p.clues[c] > 0,
+      details: (p) => `${p.clues.filter(Boolean).length} islands`,
+      clashes: stripsClashes,
+      why: {
+        straight: () => "Shading this cell would bend a strip (or make one wider), so it's unshaded.",
+        count: (shaded) => shaded ? "The numbers add up to as many cells as are already unshaded, so the rest, this one included, are shaded." : "The numbers leave room for only as many shaded cells as there are already, so the rest, this one included, are unshaded.",
+        complete: () => "An island next to this cell already has as many cells as its number, so this cell is shaded.",
+        join: () => "Unshading this cell would join two islands with numbers, or make an island bigger than its number, so it's shaded.",
+        exit: () => "An island next to this cell still has to grow (or reach a number), and this cell is its only way out, so it's unshaded.",
+        reach: () => "No numbered island can reach this cell with the cells its number allows, so it's shaded.",
+        // (naming the finished strip it follows from, which is picked out in purple)
+        lengths: (shaded, { about } = {}) => `This strip is as long as the finished strip${about?.length ? " picked out" : ""} at its corner, and strips touching at a corner must differ in length, so it carries on here, and this cell is shaded.`,
+        probe: PROBE
+      },
+      broken: {
+        straight: "a strip would bend",
+        count: "there would be more shaded or unshaded cells than the numbers allow",
+        complete: "an island would have two numbers, or be bigger than its number",
+        exit: "an island would be walled in before it reached its number",
+        reach: "a cell marked unshaded couldn't be reached by any island",
+        lengths: "two strips of the same length would touch at a corner"
       }
     },
     tapa: {
@@ -2236,11 +2475,11 @@
       for (const cell of step.cells) chain.push({ cell, value: trial[cell], why: step.why });
     }
   }
-  function untilLevel(attempt7, difficulty, time) {
+  function untilLevel(attempt8, difficulty, time) {
     const until = Date.now() + time;
     let last = null;
     for (; ; ) {
-      const made = attempt7(difficulty);
+      const made = attempt8(difficulty);
       if (made) {
         if (made.level === difficulty) return made;
         last = made;
@@ -2597,9 +2836,22 @@
   function islandsPuzzle(n, clues) {
     const near = sides(n);
     const blocks = blocksOf(n);
+    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
+    const rules = islandRules(n, clues);
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      if (blocks.some((b) => four(n, b).every((c) => state[c] === SHADED))) return false;
+      if (groupsOf(state, near, (c) => state[c] === SHADED).groups.length > 1) return false;
+      const { groups, number } = islandsOf(state, near, clues);
+      return groups.every((group, i) => number[i] === group.length);
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function islandRules(n, clues) {
+    const near = sides(n);
+    const blocks = blocksOf(n);
     const cells = n * n;
     const total = clues.reduce((a, b) => a + b, 0);
-    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
     const beside = new Int32Array(cells);
     const reach = new Uint8Array(cells);
     const seen2 = new Int32Array(cells);
@@ -2713,14 +2965,7 @@
         for (const c of needed) set(c, SHADED);
       } }
     ];
-    function valid(state) {
-      if (state.includes(UNKNOWN)) return false;
-      if (blocks.some((b) => four(n, b).every((c) => state[c] === SHADED))) return false;
-      if (groupsOf(state, near, (c) => state[c] === SHADED).groups.length > 1) return false;
-      const { groups, number } = islandsOf(state, near, clues);
-      return groups.every((group, i) => number[i] === group.length);
-    }
-    return { near, start, settle: settler(rules), valid };
+    return rules;
   }
   function randomIslands(n, { most: most2 = 9, grow = 0, random = Math.random } = {}) {
     const near = sides(n);
@@ -2990,7 +3235,7 @@
     let count = 0;
     let steps = 0;
     const index = new Map(open.map((c, i) => [c, i]));
-    const touching = open.map((c) => near[c].map((b) => index.get(b)).filter((j) => j !== void 0));
+    const touching2 = open.map((c) => near[c].map((b) => index.get(b)).filter((j) => j !== void 0));
     const blocked = new Int32Array(open.length);
     function go(from, left) {
       if (++steps > MOST_STEPS) return false;
@@ -3003,7 +3248,7 @@
       for (let i = from; i < open.length; i++) {
         if (blocked[i]) continue;
         chosen.push(i);
-        const touched2 = touching[i];
+        const touched2 = touching2[i];
         for (const j of touched2) blocked[j]++;
         const ok = go(i + 1, left - 1);
         for (const j of touched2) blocked[j]--;
@@ -3626,6 +3871,171 @@
     return { ...puzzle, level };
   }
 
+  // src/shading/strips.js
+  function neighboursOf(n) {
+    return Array.from({ length: n * n }, (_, c) => {
+      const r = Math.floor(c / n);
+      const k = c % n;
+      const at = (dr, dk) => r + dr >= 0 && r + dr < n && k + dk >= 0 && k + dk < n ? (r + dr) * n + k + dk : -1;
+      return {
+        across: [at(0, -1), at(0, 1)],
+        down: [at(-1, 0), at(1, 0)],
+        // (each corner with the two cells between it and this one)
+        corners: [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([dr, dk]) => [at(dr, dk), at(dr, 0), at(0, dk)])
+      };
+    });
+  }
+  function stripsOf(state, near, around2) {
+    const { label, groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+    const straight = groups.map((g) => g.every((c) => !(around2[c].across.some((b) => b >= 0 && state[b] === SHADED) && around2[c].down.some((b) => b >= 0 && state[b] === SHADED))));
+    const ends = groups.map((g, i) => {
+      if (!straight[i]) return [];
+      const lines = g.length === 1 ? ["across", "down"] : around2[g[0]].across.some((b) => b >= 0 && label[b] === i) ? ["across"] : ["down"];
+      const out = /* @__PURE__ */ new Set();
+      for (const c of g) for (const line of lines) for (const b of around2[c][line]) if (b >= 0 && state[b] === UNKNOWN) out.add(b);
+      return [...out];
+    });
+    return { label, groups, straight, ends, finished: ends.map((e) => e.length === 0) };
+  }
+  function touching(state, around2, label) {
+    const pairs = /* @__PURE__ */ new Set();
+    state.forEach((v, c) => {
+      if (v !== SHADED) return;
+      for (const [d] of around2[c].corners) {
+        if (d >= 0 && state[d] === SHADED && label[d] !== label[c]) pairs.add(Math.min(label[c], label[d]) * 1e4 + Math.max(label[c], label[d]));
+      }
+    });
+    return [...pairs].map((p) => [Math.floor(p / 1e4), p % 1e4]);
+  }
+  function stripsPuzzle(n, clues, { areas = true, most: most2 = 0 } = {}) {
+    const near = sides(n);
+    const around2 = neighboursOf(n);
+    const cells = n * n;
+    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
+    const islands = !areas ? [] : islandRules(n, clues).filter((r) => ["count", "complete", "join", "exit", "reach"].includes(r.why));
+    const rules = [
+      // (a shaded cell with a shaded cell across from it has none above or below, and the other way round; two shaded
+      // cells at each other's corners have none between them; and a cell with both would bend a strip)
+      { why: "straight", rule(state, set) {
+        for (let c = 0; c < cells; c++) {
+          if (state[c] === UNSHADED) continue;
+          const { across, down, corners } = around2[c];
+          const a = across.some((b) => b >= 0 && state[b] === SHADED);
+          const d = down.some((b) => b >= 0 && state[b] === SHADED);
+          if (state[c] === UNKNOWN) {
+            if (a && d) set(c, UNSHADED);
+            continue;
+          }
+          if (a && d) return false;
+          if (a) {
+            for (const b of down) if (b >= 0) set(b, UNSHADED);
+          }
+          if (d) {
+            for (const b of across) if (b >= 0) set(b, UNSHADED);
+          }
+          for (const [e, x, y] of corners) {
+            if (e < 0 || state[e] !== SHADED) continue;
+            set(x, UNSHADED);
+            set(y, UNSHADED);
+          }
+        }
+      } },
+      ...islands,
+      // (no island bigger than most: one that big is walled in)
+      ...!most2 ? [] : [{ why: "most", rule(state, set) {
+        for (const group of groupsOf(state, near, (c) => state[c] === UNSHADED).groups) {
+          if (group.length > most2) return false;
+          if (group.length === most2) for (const c of group) for (const b of near[c]) set(b, SHADED);
+        }
+      } }],
+      // (a strip as long as a finished one at its corner has to grow, so if it has one way to, it does)
+      { why: "lengths", rule(state, set) {
+        const { label, groups, straight, ends, finished } = stripsOf(state, near, around2);
+        if (straight.includes(false)) return false;
+        for (const [i, j] of touching(state, around2, label)) {
+          if (groups[i].length !== groups[j].length) continue;
+          if (finished[i] && finished[j]) return false;
+          for (const [a, b] of [[i, j], [j, i]]) if (finished[a] && ends[b].length === 1) set(ends[b][0], SHADED, groups[a]);
+        }
+      } }
+    ];
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      const { label, groups, straight } = stripsOf(state, near, around2);
+      if (straight.includes(false)) return false;
+      if (touching(state, around2, label).some(([i, j]) => groups[i].length === groups[j].length)) return false;
+      const { groups: areas2, number } = islandsOf(state, near, clues);
+      return areas2.every((group, i) => number[i] === group.length);
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function fine(state, near, around2, most2) {
+    const { label, groups, straight } = stripsOf(state, near, around2);
+    if (straight.includes(false)) return false;
+    if (touching(state, around2, label).some(([i, j]) => groups[i].length === groups[j].length)) return false;
+    return groupsOf(state, near, (c) => state[c] === UNSHADED).groups.every((g) => g.length <= most2);
+  }
+  function randomStrips(n, { most: most2 = 8, density = 0.5, random = Math.random, budget = 3e3 } = {}) {
+    const near = sides(n);
+    const around2 = neighboursOf(n);
+    const puzzle = stripsPuzzle(n, new Array(n * n).fill(0), { areas: false, most: most2 });
+    let tries = 0;
+    function search(state2) {
+      const c = state2.indexOf(UNKNOWN);
+      if (c < 0) return fine(state2, near, around2, most2) ? state2 : null;
+      const first = random() < density ? SHADED : UNSHADED;
+      for (const v of [first, first === SHADED ? UNSHADED : SHADED]) {
+        if (++tries > budget) return null;
+        const next = state2.slice();
+        next[c] = v;
+        if (!puzzle.settle(next)) continue;
+        const found = search(next);
+        if (found) return found;
+      }
+      return null;
+    }
+    const state = puzzle.start();
+    return puzzle.settle(state) ? search(state) : null;
+  }
+  function cluesFor3(n, near, solution, old, random) {
+    const clues = new Array(n * n).fill(0);
+    for (const group of groupsOf(solution, near, (c) => solution[c] === UNSHADED).groups) {
+      const kept = old ? group.filter((c) => old[c]) : [];
+      const at = kept.length ? kept[Math.floor(random() * kept.length)] : group[Math.floor(random() * group.length)];
+      clues[at] = group.length;
+    }
+    return clues;
+  }
+  function attempt7(n, difficulty, { random, most: most2 = 7, density = 0.5, repairs = 60, spread = 3 }) {
+    const near = sides(n);
+    const around2 = neighboursOf(n);
+    const solution = randomStrips(n, { most: most2, density, random });
+    if (!solution) return null;
+    let clues = cluesFor3(n, near, solution, null, random);
+    for (let r = 0; r <= repairs; r++) {
+      const puzzle = stripsPuzzle(n, clues);
+      const state = puzzle.start();
+      if (!puzzle.settle(state) || difficulty !== "easy" && !probe(puzzle, state)) return null;
+      if (!state.includes(UNKNOWN)) return { puzzle: { n, clues, solution }, level: levelOf(puzzle) };
+      const open = shuffle(state.flatMap((v, c) => v === UNKNOWN ? [c] : []), random);
+      const flipped = [];
+      const far = (c) => flipped.every((d) => Math.abs(c % n - d % n) + Math.abs(Math.floor(c / n) - Math.floor(d / n)) > spread);
+      for (const c of open) {
+        if (!far(c)) continue;
+        solution[c] = solution[c] === SHADED ? UNSHADED : SHADED;
+        if (fine(solution, near, around2, most2)) flipped.push(c);
+        else solution[c] = solution[c] === SHADED ? UNSHADED : SHADED;
+      }
+      if (flipped.length === 0) return null;
+      clues = cluesFor3(n, near, solution, clues, random);
+    }
+    return null;
+  }
+  function generateStrips(n, difficulty = "easy", { random = Math.random, time = 1500, ...options } = {}) {
+    const { puzzle, level } = untilLevel((d) => attempt7(n, d, { random, ...options }), difficulty, time);
+    return { ...puzzle, level };
+  }
+
   // src/shading/clashes.js
   var closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
   function islandsClashes({ n, clues }, state) {
@@ -3793,6 +4203,43 @@
     }
     return { clashes, done };
   }
+  function stripsClashes({ n, clues }, state) {
+    const near = sides(n);
+    const clashes = /* @__PURE__ */ new Set();
+    const done = /* @__PURE__ */ new Set();
+    const at = (r, k) => r >= 0 && r < n && k >= 0 && k < n ? state[r * n + k] : 0;
+    for (let c = 0; c < n * n; c++) {
+      if (state[c] !== SHADED) continue;
+      const r = Math.floor(c / n);
+      const k = c % n;
+      const across = [[r, k - 1], [r, k + 1]].filter(([a, b]) => at(a, b) === SHADED);
+      const down = [[r - 1, k], [r + 1, k]].filter(([a, b]) => at(a, b) === SHADED);
+      if (across.length && down.length) for (const [a, b] of [[r, k], ...across, ...down]) clashes.add(a * n + b);
+    }
+    const { label, groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+    const finished = groups.map((g) => closed(g, state, near));
+    for (let c = 0; c < n * n; c++) {
+      if (state[c] !== SHADED) continue;
+      const r = Math.floor(c / n);
+      const k = c % n;
+      for (const [dr, dk] of [[1, -1], [1, 1]]) {
+        if (at(r + dr, k + dk) !== SHADED) continue;
+        const [i, j] = [label[c], label[(r + dr) * n + k + dk]];
+        if (i !== j && finished[i] && finished[j] && groups[i].length === groups[j].length) for (const d of [...groups[i], ...groups[j]]) clashes.add(d);
+      }
+    }
+    for (const group of groupsOf(state, near, (c) => state[c] === UNSHADED).groups) {
+      const numbers = group.filter((c) => clues[c]);
+      const shut = closed(group, state, near);
+      if (numbers.length > 1) for (const c of numbers) clashes.add(c);
+      else if (numbers.length === 1) {
+        const [c] = numbers;
+        if (group.length > clues[c] || shut && group.length < clues[c]) clashes.add(c);
+        else if (shut) done.add(c);
+      } else if (shut) for (const c of group) clashes.add(c);
+    }
+    return { clashes, done };
+  }
 
   // src/shading/kinds.js
   var SIZES = [6, 8, 10, 12, 14];
@@ -3862,6 +4309,37 @@
         corner: "the unshaded cells wouldn't make a rectangle",
         fit: "a number couldn't make its rectangle",
         joined: "the unshaded cells would be cut apart"
+      }
+    },
+    strips: {
+      name: "Strips",
+      rules: "Strips (similar to Nuribou): shade and unshade cells so that each number is in a group of that many unshaded cells (an island), with one number to an island. The shaded cells make straight strips one cell wide, and strips that touch at a corner must differ in length.",
+      generate: (n, difficulty) => ({ difficulty, ...generateStrips(n, difficulty) }),
+      puzzle: (p) => stripsPuzzle(p.n, p.clues),
+      valid: (p) => validGrid(p, "clues"),
+      // (the numbers, which are unshaded from the start)
+      label: (p, c) => p.clues[c] || "",
+      fixed: (p, c) => p.clues[c] > 0,
+      details: (p) => `${p.clues.filter(Boolean).length} islands`,
+      clashes: stripsClashes,
+      why: {
+        straight: () => "Shading this cell would bend a strip (or make one wider), so it's unshaded.",
+        count: (shaded) => shaded ? "The numbers add up to as many cells as are already unshaded, so the rest, this one included, are shaded." : "The numbers leave room for only as many shaded cells as there are already, so the rest, this one included, are unshaded.",
+        complete: () => "An island next to this cell already has as many cells as its number, so this cell is shaded.",
+        join: () => "Unshading this cell would join two islands with numbers, or make an island bigger than its number, so it's shaded.",
+        exit: () => "An island next to this cell still has to grow (or reach a number), and this cell is its only way out, so it's unshaded.",
+        reach: () => "No numbered island can reach this cell with the cells its number allows, so it's shaded.",
+        // (naming the finished strip it follows from, which is picked out in purple)
+        lengths: (shaded, { about } = {}) => `This strip is as long as the finished strip${about?.length ? " picked out" : ""} at its corner, and strips touching at a corner must differ in length, so it carries on here, and this cell is shaded.`,
+        probe: PROBE
+      },
+      broken: {
+        straight: "a strip would bend",
+        count: "there would be more shaded or unshaded cells than the numbers allow",
+        complete: "an island would have two numbers, or be bigger than its number",
+        exit: "an island would be walled in before it reached its number",
+        reach: "a cell marked unshaded couldn't be reached by any island",
+        lengths: "two strips of the same length would touch at a corner"
       }
     },
     tapa: {
