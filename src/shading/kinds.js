@@ -1,13 +1,14 @@
 // The kinds of puzzle on the Shading page (a tab each): how to make one, its rules for the solver, what it shows in
 // each cell, and the words for its rules and hints. A puzzle (as stored) is { n, difficulty, level, solution } and
-// the kind's clues; see islands.js, duplicates.js, rooms.js and rectangles.js.
+// the kind's clues; see islands.js, rectangles.js, duplicates.js, rooms.js and lookout.js.
 
 import { SHADED } from "./grid.js";
 import { duplicatesPuzzle, generateDuplicates } from "./duplicates.js";
 import { generateIslands, islandsPuzzle } from "./islands.js";
 import { generateRooms, roomsPuzzle } from "./rooms.js";
 import { generateRectangles, rectanglesPuzzle } from "./rectangles.js";
-import { duplicatesClashes, islandsClashes, rectanglesClashes, roomCorners, roomsClashes } from "./clashes.js";
+import { generateLookout, lookoutPuzzle } from "./lookout.js";
+import { duplicatesClashes, islandsClashes, lookoutClashes, rectanglesClashes, roomCorners, roomsClashes } from "./clashes.js";
 
 export const SIZES = [6, 8, 10, 12, 14];
 export const DIFFICULTIES = ["easy", "hard"];
@@ -142,6 +143,32 @@ export const KINDS = {
       count: "a room would have more or fewer shaded cells than its number",
       span: "a straight line of unshaded cells would cross two room edges",
       fit: "a room's shaded cells couldn't fit without some side by side",
+      joined: "the unshaded cells would be cut apart",
+    },
+  },
+  lookout: {
+    name: "Lookout",
+    rules: "Lookout (similar to Kuromasu): shade and unshade cells so that each number counts the unshaded cells it can see along its row and column, itself included, up to the nearest shaded cell or the edge. Numbered cells are unshaded, shaded cells can't be side by side, and the unshaded cells must all be joined up.",
+    generate: (n, difficulty) => ({ difficulty, ...generateLookout(n, difficulty) }),
+    puzzle: (p) => lookoutPuzzle(p.n, p.clues),
+    valid: (p) => validGrid(p, "clues"),
+    // (the numbers, which are unshaded from the start)
+    label: (p, c) => p.clues[c] || "",
+    fixed: (p, c) => p.clues[c] > 0,
+    details: (p) => `${p.clues.filter(Boolean).length} numbers, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+    clashes: lookoutClashes,
+    why: {
+      beside: () => "A cell next to this one is shaded, and shaded cells can't be side by side, so it's unshaded.",
+      // (naming the number it follows from, which is outlined)
+      stop: (shaded, { about } = {}, broken, p) => `If this cell were unshaded, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} would see too many cells, so it's shaded.`,
+      far: (shaded, { about } = {}, broken, p) => `Even seeing as far as it can the other ways, ${about && p ? `the ${p.clues[about[0]]} (outlined)` : "a number"} has to see this far along this line, so this cell is unshaded.`,
+      joined: () => "The unshaded cells must all be joined up, and some can only join the rest through this cell, so it's unshaded.",
+      probe: PROBE,
+    },
+    broken: {
+      beside: "two shaded cells would be side by side",
+      stop: "a number would see too many cells",
+      far: "a number couldn't see enough cells",
       joined: "the unshaded cells would be cut apart",
     },
   },

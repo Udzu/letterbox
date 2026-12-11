@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SHADED, UNKNOWN, UNSHADED, findOther, levelOf, nextStep, probe } from "../src/shading/grid.js";
-import { duplicatesClashes, islandsClashes, rectanglesClashes, roomsClashes } from "../src/shading/clashes.js";
+import { duplicatesClashes, islandsClashes, lookoutClashes, rectanglesClashes, roomsClashes } from "../src/shading/clashes.js";
 import { generateIslands, islandsPuzzle } from "../src/shading/islands.js";
 import { generateDuplicates, duplicatesPuzzle } from "../src/shading/duplicates.js";
 import { generateRooms, roomsPuzzle } from "../src/shading/rooms.js";
 import { generateRectangles, rectanglesPuzzle } from "../src/shading/rectangles.js";
+import { generateLookout, lookoutPuzzle } from "../src/shading/lookout.js";
 import { DIFFICULTIES, KINDS, SIZES } from "../src/shading/kinds.js";
 
 const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -15,6 +16,7 @@ const MAKERS = [
   ["duplicates", (n, d, random) => generateDuplicates(n, d, { random }), (p) => duplicatesPuzzle(p.n, p.numbers)],
   ["rooms", (n, d, random) => generateRooms(n, d, { random }), (p) => roomsPuzzle(p.n, p.rooms, p.clues)],
   ["rectangles", (n, d, random) => generateRectangles(n, d, { random }), (p) => rectanglesPuzzle(p.n, p.clues)],
+  ["lookout", (n, d, random) => generateLookout(n, d, { random }), (p) => lookoutPuzzle(p.n, p.clues)],
 ];
 
 test("generated puzzles have one solution, at the difficulty asked for", () => {
@@ -154,4 +156,20 @@ test("clashes in rectangles", () => {
   const random = seeded(4);
   const r = generateRectangles(8, "easy", { random });
   assert.equal(rectanglesClashes(r, r.solution).clashes.size, 0);
+});
+
+test("clashes in lookout", () => {
+  const S = SHADED;
+  const U = UNSHADED;
+  const _ = UNKNOWN;
+  // (a 2 in the corner of a 3 × 3 grid)
+  const clues = [2, 0, 0, 0, 0, 0, 0, 0, 0];
+  // (seeing three already, or at most one)
+  assert.deepEqual([...lookoutClashes({ n: 3, clues }, [U, U, U, _, _, _, _, _, _]).clashes], [0]);
+  assert.deepEqual([...lookoutClashes({ n: 3, clues }, [U, S, _, S, _, _, _, _, _]).clashes], [0]);
+  // (seeing just two, either way, is done)
+  assert.deepEqual([...lookoutClashes({ n: 3, clues }, [U, U, S, S, _, _, _, _, _]).done], [0]);
+  const random = seeded(3);
+  const r = generateLookout(8, "easy", { random });
+  assert.equal(lookoutClashes(r, r.solution).clashes.size, 0);
 });

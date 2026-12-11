@@ -5,6 +5,7 @@
 
 import { SHADED, UNKNOWN, UNSHADED, groupsOf, sides } from "./grid.js";
 import { around } from "./rectangles.js";
+import { seen, viewsOf } from "./lookout.js";
 
 // (a group of cells with nothing undecided beside it: it can't grow)
 const closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
@@ -137,6 +138,32 @@ export function rectanglesClashes({ n, clues }, state) {
   }
   // (unshaded cells cut off from the rest, even through corners, by shaded ones: all but the biggest group)
   const { groups } = groupsOf(state, around(n), (c) => state[c] !== SHADED);
+  if (groups.length > 1) {
+    const biggest = groups.reduce((a, b) => (b.length > a.length ? b : a));
+    for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
+  }
+  return { clashes, done };
+}
+
+export function lookoutClashes({ n, clues }, state) {
+  const near = sides(n);
+  const views = viewsOf(n);
+  const clashes = new Set();
+  const done = new Set();
+  // (shaded cells side by side)
+  for (let c = 0; c < n * n; c++) {
+    if (state[c] === SHADED) for (const b of near[c]) if (state[b] === SHADED) clashes.add(c), clashes.add(b);
+  }
+  // (a number seeing too many, even if every blank cell were shaded, or too few, even if every one were unshaded;
+  // one seeing just enough either way is done)
+  clues.forEach((k, c) => {
+    if (!k) return;
+    const { low, high } = seen(state, views[c]);
+    if (low > k || high < k) clashes.add(c);
+    else if (low === k && high === k) done.add(c);
+  });
+  // (unshaded cells cut off from the rest by shaded ones: all but the biggest group)
+  const { groups } = groupsOf(state, near, (c) => state[c] !== SHADED);
   if (groups.length > 1) {
     const biggest = groups.reduce((a, b) => (b.length > a.length ? b : a));
     for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
