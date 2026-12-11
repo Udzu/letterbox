@@ -1,6 +1,6 @@
 // The kinds of puzzle on the Shading page (a tab each): how to make one, its rules for the solver, what it shows in
 // each cell, and the words for its rules and hints. A puzzle (as stored) is { n, difficulty, level, solution } and
-// the kind's clues; see islands.js, rectangles.js, duplicates.js, rooms.js and lookout.js.
+// the kind's clues; see islands.js, rectangles.js, tapa.js, duplicates.js, rooms.js and lookout.js.
 
 import { SHADED } from "./grid.js";
 import { duplicatesPuzzle, generateDuplicates } from "./duplicates.js";
@@ -8,7 +8,8 @@ import { generateIslands, islandsPuzzle } from "./islands.js";
 import { generateRooms, roomsPuzzle } from "./rooms.js";
 import { generateRectangles, rectanglesPuzzle } from "./rectangles.js";
 import { generateLookout, lookoutPuzzle } from "./lookout.js";
-import { duplicatesClashes, islandsClashes, lookoutClashes, rectanglesClashes, roomCorners, roomsClashes } from "./clashes.js";
+import { clueText, generateTapa, tapaPuzzle } from "./tapa.js";
+import { duplicatesClashes, islandsClashes, lookoutClashes, tapaClashes, rectanglesClashes, roomCorners, roomsClashes } from "./clashes.js";
 
 export const SIZES = [6, 8, 10, 12, 14];
 export const DIFFICULTIES = ["easy", "hard"];
@@ -86,6 +87,34 @@ export const KINDS = {
       corner: "the unshaded cells wouldn't make a rectangle",
       fit: "a number couldn't make its rectangle",
       joined: "the unshaded cells would be cut apart",
+    },
+  },
+  tapa: {
+    name: "Runs",
+    rules: "Runs (similar to Tapa): shade and unshade cells so that each clue lists the lengths of the runs of shaded cells in the eight cells around it, in any order. Clue cells are unshaded, the shaded cells must all be joined up, and no 2 × 2 block can be shaded.",
+    generate: (n, difficulty) => ({ difficulty, ...generateTapa(n, difficulty) }),
+    puzzle: (p) => tapaPuzzle(p.n, p.clues),
+    valid: (p) => validGrid(p, "clues") && p.clues.every((k) => k === null || (Array.isArray(k) && k.length && k.every(Number.isInteger))),
+    // (the clues, which are unshaded from the start)
+    label: (p, c) => (p.clues[c] ? clueText(p.clues[c]) : ""),
+    fixed: (p, c) => !!p.clues[c],
+    details: (p) => `${p.clues.filter(Boolean).length} clues, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+    clashes: tapaClashes,
+    why: {
+      block: () => "The three other cells in a 2 × 2 block with this one are shaded, so it's unshaded.",
+      // (naming the clue it follows from, which is outlined)
+      ring: (shaded, { about } = {}, broken, p) => {
+        const clue = about && p ? `the ${clueText(p.clues[about[0]])} (outlined)` : "a clue nearby";
+        return shaded ? `Every way of shading the cells around ${clue} to match it shades this cell, so it's shaded.`
+          : `No way of shading the cells around ${clue} to match it shades this cell, so it's unshaded.`;
+      },
+      joined: () => "The shaded cells must all be joined up, and some can only join the rest through this cell, so it's shaded.",
+      probe: PROBE,
+    },
+    broken: {
+      block: "a 2 × 2 block would be shaded",
+      ring: "the cells around a clue couldn't match it",
+      joined: "the shaded cells would be cut apart",
     },
   },
   duplicates: {

@@ -6,6 +6,7 @@
 import { SHADED, UNKNOWN, UNSHADED, groupsOf, sides } from "./grid.js";
 import { around } from "./rectangles.js";
 import { seen, viewsOf } from "./lookout.js";
+import { fitting, ringsOf } from "./tapa.js";
 
 // (a group of cells with nothing undecided beside it: it can't grow)
 const closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
@@ -168,5 +169,30 @@ export function lookoutClashes({ n, clues }, state) {
     const biggest = groups.reduce((a, b) => (b.length > a.length ? b : a));
     for (const group of groups) if (group !== biggest) for (const c of group) clashes.add(c);
   }
+  return { clashes, done };
+}
+
+export function tapaClashes({ n, clues }, state) {
+  const near = sides(n);
+  const rings = ringsOf(n);
+  const clashes = new Set();
+  const done = new Set();
+  // (a 2 × 2 block of shaded cells)
+  for (let r = 0; r < n - 1; r++) {
+    for (let k = 0; k < n - 1; k++) {
+      const four = [r * n + k, r * n + k + 1, (r + 1) * n + k, (r + 1) * n + k + 1];
+      if (four.every((c) => state[c] === SHADED)) for (const c of four) clashes.add(c);
+    }
+  }
+  // (a clue that no way of shading the blank cells around it can match; one whose cells are all decided and match is
+  // done)
+  clues.forEach((clue, c) => {
+    if (!clue) return;
+    if (!fitting(state, rings[c], clue).length) clashes.add(c);
+    else if (rings[c].every((d) => d < 0 || state[d] !== UNKNOWN)) done.add(c);
+  });
+  // (shaded cells walled off from the other shaded cells)
+  const { groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+  if (groups.length > 1) for (const group of groups) if (closed(group, state, near)) for (const c of group) clashes.add(c);
   return { clashes, done };
 }

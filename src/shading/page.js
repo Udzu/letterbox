@@ -105,7 +105,12 @@ function build() {
     el.dataset.cell = c;
     const label = k.label(tab.puzzle, c);
     if (label) {
-      el.textContent = label;
+      // (several numbers, as for a clue that lists runs, each in a span)
+      const parts = String(label).split(" ");
+      if (parts.length > 1) {
+        el.classList.add("many");
+        for (const part of parts) el.append(Object.assign(document.createElement("span"), { textContent: part }));
+      } else el.textContent = label;
       el.classList.add("number");
     }
     if (k.fixed(tab.puzzle, c)) el.classList.add("clue");

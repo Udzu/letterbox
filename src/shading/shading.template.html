@@ -97,6 +97,9 @@
   .cell { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; font-size: calc(var(--cell) * 0.55); line-height: 1; }
   .cell.shaded { background: #2b2b2b; color: #8a8a8a; }
   .cell.clue { font-weight: 600; cursor: default; }
+  /* (a clue of several numbers: two side by side, three or four in two rows) */
+  .cell.many { display: grid; grid-template-columns: auto auto; align-content: center; justify-content: center; justify-items: center; gap: 0.05em 0.3em; font-size: calc(var(--cell) * 0.38); }
+  .cell.many span:last-child:nth-child(3) { grid-column: 1 / 3; }
   .cell.dot:not(.number)::after { content: ""; width: 22%; height: 22%; border-radius: 50%; background: #888; }
   .cell.dot.number::after { content: ""; position: absolute; inset: 10%; border: 2px solid #777; border-radius: 50%; }
   /* Show clashes: what breaks the rules in red; numbers whose islands are done in grey */
@@ -149,7 +152,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Shading</b>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="tapa">Runs</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve shading puzzles, generated at the size and difficulty you pick.</p>

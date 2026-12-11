@@ -98,6 +98,9 @@
   .cell { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; font-size: calc(var(--cell) * 0.55); line-height: 1; }
   .cell.shaded { background: #2b2b2b; color: #8a8a8a; }
   .cell.clue { font-weight: 600; cursor: default; }
+  /* (a clue of several numbers: two side by side, three or four in two rows) */
+  .cell.many { display: grid; grid-template-columns: auto auto; align-content: center; justify-content: center; justify-items: center; gap: 0.05em 0.3em; font-size: calc(var(--cell) * 0.38); }
+  .cell.many span:last-child:nth-child(3) { grid-column: 1 / 3; }
   .cell.dot:not(.number)::after { content: ""; width: 22%; height: 22%; border-radius: 50%; background: #888; }
   .cell.dot.number::after { content: ""; position: absolute; inset: 10%; border: 2px solid #777; border-radius: 50%; }
   /* Show clashes: what breaks the rules in red; numbers whose islands are done in grey */
@@ -150,7 +153,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Shading</b>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="tapa">Runs</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve shading puzzles, generated at the size and difficulty you pick.</p>
@@ -316,11 +319,11 @@
     if (!probing) return null;
     return probe(puzzle, state) && !state.includes(UNKNOWN) ? "hard" : null;
   }
-  function untilLevel(attempt6, difficulty, time) {
+  function untilLevel(attempt7, difficulty, time) {
     const until = Date.now() + time;
     let last = null;
     for (; ; ) {
-      const made = attempt6(difficulty);
+      const made = attempt7(difficulty);
       if (made) {
         if (made.level === difficulty) return made;
         last = made;
@@ -1567,6 +1570,145 @@
     return { ...puzzle, level };
   }
 
+  // src/shading/tapa.js
+  var STEPS = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]];
+  function ringsOf(n) {
+    return Array.from({ length: n * n }, (_, c) => {
+      const r = Math.floor(c / n);
+      const k = c % n;
+      return STEPS.map(([dr, dk]) => r + dr >= 0 && r + dr < n && k + dk >= 0 && k + dk < n ? (r + dr) * n + k + dk : -1);
+    });
+  }
+  function clueOf(bits) {
+    if (bits === 0) return [0];
+    if (bits === 255) return [8];
+    let start = 0;
+    while (bits & 1 << start) start++;
+    const runs = [];
+    let run = 0;
+    for (let i = 1; i <= 8; i++) {
+      if (bits & 1 << (start + i) % 8) run++;
+      else if (run) runs.push(run), run = 0;
+    }
+    return runs.sort((a, b) => a - b);
+  }
+  var KEYS = Array.from({ length: 256 }, (_, bits) => clueOf(bits).join(" "));
+  var PATTERNS = /* @__PURE__ */ new Map();
+  KEYS.forEach((key, bits) => PATTERNS.set(key, [...PATTERNS.get(key) ?? [], bits]));
+  var clueText = (clue) => clue.join(" ");
+  function fitting(state, ring, clue) {
+    let on = 0;
+    let off = 0;
+    ring.forEach((d, i) => {
+      if (d < 0 || state[d] === UNSHADED) off |= 1 << i;
+      else if (state[d] === SHADED) on |= 1 << i;
+    });
+    return (PATTERNS.get(clueText(clue)) ?? []).filter((bits) => (bits & off) === 0 && (bits & on) === on);
+  }
+  var blocksOf2 = (n) => Array.from({ length: (n - 1) * (n - 1) }, (_, i) => {
+    const b = Math.floor(i / (n - 1)) * n + i % (n - 1);
+    return [b, b + 1, b + n, b + n + 1];
+  });
+  function tapaPuzzle(n, clues) {
+    const near = sides(n);
+    const rings = ringsOf(n);
+    const blocks = blocksOf2(n);
+    const cells = n * n;
+    const clued = clues.flatMap((k, c) => k ? [c] : []);
+    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
+    const rules = [
+      // (no 2 × 2 block shaded: three shaded leave the fourth unshaded)
+      { why: "block", rule(state, set) {
+        for (const four2 of blocks) {
+          const count = four2.filter((c) => state[c] === SHADED).length;
+          if (count === 4) return false;
+          if (count === 3) for (const c of four2) set(c, UNSHADED);
+        }
+      } },
+      // (the cells around a clue that every way of matching it shades, or none does)
+      { why: "ring", rule(state, set) {
+        for (const c of clued) {
+          const ring = rings[c];
+          if (ring.every((d) => d < 0 || state[d] !== UNKNOWN)) {
+            if (!fitting(state, ring, clues[c]).length) return false;
+            continue;
+          }
+          const fits2 = fitting(state, ring, clues[c]);
+          if (!fits2.length) return false;
+          let all = 255;
+          let any = 0;
+          for (const bits of fits2) all &= bits, any |= bits;
+          ring.forEach((d, i) => {
+            if (d < 0 || state[d] !== UNKNOWN) return;
+            if (all & 1 << i) set(d, SHADED, [c]);
+            else if (!(any & 1 << i)) set(d, UNSHADED, [c]);
+          });
+        }
+      } },
+      // (the shaded cells stay joined up)
+      { why: "joined", rule(state, set) {
+        const { ok, needed } = joining(state, near, SHADED);
+        if (!ok) return false;
+        for (const c of needed) set(c, SHADED);
+      } }
+    ];
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      if (blocks.some((four2) => four2.every((c) => state[c] === SHADED))) return false;
+      for (const c of clued) if (state[c] !== UNSHADED || !fitting(state, rings[c], clues[c]).length) return false;
+      return groupsOf(state, near, (c) => state[c] === SHADED).groups.length === 1;
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function randomShading3(n, { density = 0.65, random = Math.random } = {}) {
+    const puzzle = tapaPuzzle(n, new Array(n * n).fill(null));
+    let state = puzzle.start();
+    for (const c of shuffle([...state.keys()], random)) {
+      if (state[c] !== UNKNOWN) continue;
+      const first = random() < density ? SHADED : UNSHADED;
+      const tried = [first, first === SHADED ? UNSHADED : SHADED].map((v) => {
+        const next = state.slice();
+        next[c] = v;
+        return puzzle.settle(next) ? next : null;
+      }).find(Boolean);
+      if (!tried) return null;
+      state = tried;
+    }
+    return state;
+  }
+  function attempt6(n, difficulty, { random, density }) {
+    const solution = randomShading3(n, { density, random });
+    if (!solution) return null;
+    const rings = ringsOf(n);
+    const clues = solution.map((v, c) => {
+      if (v !== UNSHADED) return null;
+      let bits = 0;
+      rings[c].forEach((d, i) => {
+        if (d >= 0 && solution[d] === SHADED) bits |= 1 << i;
+      });
+      return clueOf(bits);
+    });
+    let level = levelOf(tapaPuzzle(n, clues), { probing: false });
+    if (level !== "easy") return null;
+    const order = shuffle(clues.flatMap((k, c) => k ? [c] : []), random).sort((a, b) => clues[a].length - clues[b].length);
+    for (const allowed of difficulty === "easy" ? [["easy"]] : [["easy"], ["easy", "hard"]]) {
+      for (const c of order) {
+        const was = clues[c];
+        if (!was) continue;
+        clues[c] = null;
+        const now = levelOf(tapaPuzzle(n, clues), { probing: allowed.includes("hard") });
+        if (allowed.includes(now)) level = now;
+        else clues[c] = was;
+        if (level === "hard") break;
+      }
+    }
+    return { puzzle: { n, clues, solution }, level };
+  }
+  function generateTapa(n, difficulty = "easy", { random = Math.random, time = 1500, density = 0.65 } = {}) {
+    const { puzzle, level } = untilLevel((d) => attempt6(n, d, { random, density }), difficulty, time);
+    return { ...puzzle, level };
+  }
+
   // src/shading/clashes.js
   var closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
   function islandsClashes({ n, clues }, state) {
@@ -1712,6 +1854,28 @@
     }
     return { clashes, done };
   }
+  function tapaClashes({ n, clues }, state) {
+    const near = sides(n);
+    const rings = ringsOf(n);
+    const clashes = /* @__PURE__ */ new Set();
+    const done = /* @__PURE__ */ new Set();
+    for (let r = 0; r < n - 1; r++) {
+      for (let k = 0; k < n - 1; k++) {
+        const four2 = [r * n + k, r * n + k + 1, (r + 1) * n + k, (r + 1) * n + k + 1];
+        if (four2.every((c) => state[c] === SHADED)) for (const c of four2) clashes.add(c);
+      }
+    }
+    clues.forEach((clue, c) => {
+      if (!clue) return;
+      if (!fitting(state, rings[c], clue).length) clashes.add(c);
+      else if (rings[c].every((d) => d < 0 || state[d] !== UNKNOWN)) done.add(c);
+    });
+    const { groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+    if (groups.length > 1) {
+      for (const group of groups) if (closed(group, state, near)) for (const c of group) clashes.add(c);
+    }
+    return { clashes, done };
+  }
 
   // src/shading/kinds.js
   var SIZES = [6, 8, 10, 12, 14];
@@ -1780,6 +1944,33 @@
         corner: "the unshaded cells wouldn't make a rectangle",
         fit: "a number couldn't make its rectangle",
         joined: "the unshaded cells would be cut apart"
+      }
+    },
+    tapa: {
+      name: "Runs",
+      rules: "Runs (similar to Tapa): shade and unshade cells so that each clue lists the lengths of the runs of shaded cells in the eight cells around it, in any order. Clue cells are unshaded, the shaded cells must all be joined up, and no 2 \xD7 2 block can be shaded.",
+      generate: (n, difficulty) => ({ difficulty, ...generateTapa(n, difficulty) }),
+      puzzle: (p) => tapaPuzzle(p.n, p.clues),
+      valid: (p) => validGrid(p, "clues") && p.clues.every((k) => k === null || Array.isArray(k) && k.length && k.every(Number.isInteger)),
+      // (the clues, which are unshaded from the start)
+      label: (p, c) => p.clues[c] ? clueText(p.clues[c]) : "",
+      fixed: (p, c) => !!p.clues[c],
+      details: (p) => `${p.clues.filter(Boolean).length} clues, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+      clashes: tapaClashes,
+      why: {
+        block: () => "The three other cells in a 2 \xD7 2 block with this one are shaded, so it's unshaded.",
+        // (naming the clue it follows from, which is outlined)
+        ring: (shaded, { about } = {}, broken, p) => {
+          const clue = about && p ? `the ${clueText(p.clues[about[0]])} (outlined)` : "a clue nearby";
+          return shaded ? `Every way of shading the cells around ${clue} to match it shades this cell, so it's shaded.` : `No way of shading the cells around ${clue} to match it shades this cell, so it's unshaded.`;
+        },
+        joined: () => "The shaded cells must all be joined up, and some can only join the rest through this cell, so it's shaded.",
+        probe: PROBE
+      },
+      broken: {
+        block: "a 2 \xD7 2 block would be shaded",
+        ring: "the cells around a clue couldn't match it",
+        joined: "the shaded cells would be cut apart"
       }
     },
     duplicates: {
@@ -2045,11 +2236,11 @@
       for (const cell of step.cells) chain.push({ cell, value: trial[cell], why: step.why });
     }
   }
-  function untilLevel(attempt6, difficulty, time) {
+  function untilLevel(attempt7, difficulty, time) {
     const until = Date.now() + time;
     let last = null;
     for (; ; ) {
-      const made = attempt6(difficulty);
+      const made = attempt7(difficulty);
       if (made) {
         if (made.level === difficulty) return made;
         last = made;
@@ -3296,6 +3487,145 @@
     return { ...puzzle, level };
   }
 
+  // src/shading/tapa.js
+  var STEPS = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]];
+  function ringsOf(n) {
+    return Array.from({ length: n * n }, (_, c) => {
+      const r = Math.floor(c / n);
+      const k = c % n;
+      return STEPS.map(([dr, dk]) => r + dr >= 0 && r + dr < n && k + dk >= 0 && k + dk < n ? (r + dr) * n + k + dk : -1);
+    });
+  }
+  function clueOf(bits) {
+    if (bits === 0) return [0];
+    if (bits === 255) return [8];
+    let start = 0;
+    while (bits & 1 << start) start++;
+    const runs = [];
+    let run = 0;
+    for (let i = 1; i <= 8; i++) {
+      if (bits & 1 << (start + i) % 8) run++;
+      else if (run) runs.push(run), run = 0;
+    }
+    return runs.sort((a, b) => a - b);
+  }
+  var KEYS = Array.from({ length: 256 }, (_, bits) => clueOf(bits).join(" "));
+  var PATTERNS = /* @__PURE__ */ new Map();
+  KEYS.forEach((key, bits) => PATTERNS.set(key, [...PATTERNS.get(key) ?? [], bits]));
+  var clueText = (clue) => clue.join(" ");
+  function fitting(state, ring, clue) {
+    let on = 0;
+    let off = 0;
+    ring.forEach((d, i) => {
+      if (d < 0 || state[d] === UNSHADED) off |= 1 << i;
+      else if (state[d] === SHADED) on |= 1 << i;
+    });
+    return (PATTERNS.get(clueText(clue)) ?? []).filter((bits) => (bits & off) === 0 && (bits & on) === on);
+  }
+  var blocksOf2 = (n) => Array.from({ length: (n - 1) * (n - 1) }, (_, i) => {
+    const b = Math.floor(i / (n - 1)) * n + i % (n - 1);
+    return [b, b + 1, b + n, b + n + 1];
+  });
+  function tapaPuzzle(n, clues) {
+    const near = sides(n);
+    const rings = ringsOf(n);
+    const blocks = blocksOf2(n);
+    const cells = n * n;
+    const clued = clues.flatMap((k, c) => k ? [c] : []);
+    const start = () => clues.map((k) => k ? UNSHADED : UNKNOWN);
+    const rules = [
+      // (no 2 × 2 block shaded: three shaded leave the fourth unshaded)
+      { why: "block", rule(state, set) {
+        for (const four2 of blocks) {
+          const count = four2.filter((c) => state[c] === SHADED).length;
+          if (count === 4) return false;
+          if (count === 3) for (const c of four2) set(c, UNSHADED);
+        }
+      } },
+      // (the cells around a clue that every way of matching it shades, or none does)
+      { why: "ring", rule(state, set) {
+        for (const c of clued) {
+          const ring = rings[c];
+          if (ring.every((d) => d < 0 || state[d] !== UNKNOWN)) {
+            if (!fitting(state, ring, clues[c]).length) return false;
+            continue;
+          }
+          const fits2 = fitting(state, ring, clues[c]);
+          if (!fits2.length) return false;
+          let all = 255;
+          let any = 0;
+          for (const bits of fits2) all &= bits, any |= bits;
+          ring.forEach((d, i) => {
+            if (d < 0 || state[d] !== UNKNOWN) return;
+            if (all & 1 << i) set(d, SHADED, [c]);
+            else if (!(any & 1 << i)) set(d, UNSHADED, [c]);
+          });
+        }
+      } },
+      // (the shaded cells stay joined up)
+      { why: "joined", rule(state, set) {
+        const { ok, needed } = joining(state, near, SHADED);
+        if (!ok) return false;
+        for (const c of needed) set(c, SHADED);
+      } }
+    ];
+    function valid(state) {
+      if (state.includes(UNKNOWN)) return false;
+      if (blocks.some((four2) => four2.every((c) => state[c] === SHADED))) return false;
+      for (const c of clued) if (state[c] !== UNSHADED || !fitting(state, rings[c], clues[c]).length) return false;
+      return groupsOf(state, near, (c) => state[c] === SHADED).groups.length === 1;
+    }
+    return { near, start, settle: settler(rules), valid };
+  }
+  function randomShading3(n, { density = 0.65, random = Math.random } = {}) {
+    const puzzle = tapaPuzzle(n, new Array(n * n).fill(null));
+    let state = puzzle.start();
+    for (const c of shuffle([...state.keys()], random)) {
+      if (state[c] !== UNKNOWN) continue;
+      const first = random() < density ? SHADED : UNSHADED;
+      const tried = [first, first === SHADED ? UNSHADED : SHADED].map((v) => {
+        const next = state.slice();
+        next[c] = v;
+        return puzzle.settle(next) ? next : null;
+      }).find(Boolean);
+      if (!tried) return null;
+      state = tried;
+    }
+    return state;
+  }
+  function attempt6(n, difficulty, { random, density }) {
+    const solution = randomShading3(n, { density, random });
+    if (!solution) return null;
+    const rings = ringsOf(n);
+    const clues = solution.map((v, c) => {
+      if (v !== UNSHADED) return null;
+      let bits = 0;
+      rings[c].forEach((d, i) => {
+        if (d >= 0 && solution[d] === SHADED) bits |= 1 << i;
+      });
+      return clueOf(bits);
+    });
+    let level = levelOf(tapaPuzzle(n, clues), { probing: false });
+    if (level !== "easy") return null;
+    const order = shuffle(clues.flatMap((k, c) => k ? [c] : []), random).sort((a, b) => clues[a].length - clues[b].length);
+    for (const allowed of difficulty === "easy" ? [["easy"]] : [["easy"], ["easy", "hard"]]) {
+      for (const c of order) {
+        const was = clues[c];
+        if (!was) continue;
+        clues[c] = null;
+        const now = levelOf(tapaPuzzle(n, clues), { probing: allowed.includes("hard") });
+        if (allowed.includes(now)) level = now;
+        else clues[c] = was;
+        if (level === "hard") break;
+      }
+    }
+    return { puzzle: { n, clues, solution }, level };
+  }
+  function generateTapa(n, difficulty = "easy", { random = Math.random, time = 1500, density = 0.65 } = {}) {
+    const { puzzle, level } = untilLevel((d) => attempt6(n, d, { random, density }), difficulty, time);
+    return { ...puzzle, level };
+  }
+
   // src/shading/clashes.js
   var closed = (group, state, near) => group.every((c) => near[c].every((b) => state[b] !== UNKNOWN));
   function islandsClashes({ n, clues }, state) {
@@ -3441,6 +3771,28 @@
     }
     return { clashes, done };
   }
+  function tapaClashes({ n, clues }, state) {
+    const near = sides(n);
+    const rings = ringsOf(n);
+    const clashes = /* @__PURE__ */ new Set();
+    const done = /* @__PURE__ */ new Set();
+    for (let r = 0; r < n - 1; r++) {
+      for (let k = 0; k < n - 1; k++) {
+        const four2 = [r * n + k, r * n + k + 1, (r + 1) * n + k, (r + 1) * n + k + 1];
+        if (four2.every((c) => state[c] === SHADED)) for (const c of four2) clashes.add(c);
+      }
+    }
+    clues.forEach((clue, c) => {
+      if (!clue) return;
+      if (!fitting(state, rings[c], clue).length) clashes.add(c);
+      else if (rings[c].every((d) => d < 0 || state[d] !== UNKNOWN)) done.add(c);
+    });
+    const { groups } = groupsOf(state, near, (c) => state[c] === SHADED);
+    if (groups.length > 1) {
+      for (const group of groups) if (closed(group, state, near)) for (const c of group) clashes.add(c);
+    }
+    return { clashes, done };
+  }
 
   // src/shading/kinds.js
   var SIZES = [6, 8, 10, 12, 14];
@@ -3510,6 +3862,33 @@
         corner: "the unshaded cells wouldn't make a rectangle",
         fit: "a number couldn't make its rectangle",
         joined: "the unshaded cells would be cut apart"
+      }
+    },
+    tapa: {
+      name: "Runs",
+      rules: "Runs (similar to Tapa): shade and unshade cells so that each clue lists the lengths of the runs of shaded cells in the eight cells around it, in any order. Clue cells are unshaded, the shaded cells must all be joined up, and no 2 \xD7 2 block can be shaded.",
+      generate: (n, difficulty) => ({ difficulty, ...generateTapa(n, difficulty) }),
+      puzzle: (p) => tapaPuzzle(p.n, p.clues),
+      valid: (p) => validGrid(p, "clues") && p.clues.every((k) => k === null || Array.isArray(k) && k.length && k.every(Number.isInteger)),
+      // (the clues, which are unshaded from the start)
+      label: (p, c) => p.clues[c] ? clueText(p.clues[c]) : "",
+      fixed: (p, c) => !!p.clues[c],
+      details: (p) => `${p.clues.filter(Boolean).length} clues, ${p.solution.filter((v) => v === SHADED).length} cells to shade`,
+      clashes: tapaClashes,
+      why: {
+        block: () => "The three other cells in a 2 \xD7 2 block with this one are shaded, so it's unshaded.",
+        // (naming the clue it follows from, which is outlined)
+        ring: (shaded, { about } = {}, broken, p) => {
+          const clue = about && p ? `the ${clueText(p.clues[about[0]])} (outlined)` : "a clue nearby";
+          return shaded ? `Every way of shading the cells around ${clue} to match it shades this cell, so it's shaded.` : `No way of shading the cells around ${clue} to match it shades this cell, so it's unshaded.`;
+        },
+        joined: () => "The shaded cells must all be joined up, and some can only join the rest through this cell, so it's shaded.",
+        probe: PROBE
+      },
+      broken: {
+        block: "a 2 \xD7 2 block would be shaded",
+        ring: "the cells around a clue couldn't match it",
+        joined: "the shaded cells would be cut apart"
       }
     },
     duplicates: {
@@ -3693,7 +4072,11 @@
       el.dataset.cell = c;
       const label = k.label(tab.puzzle, c);
       if (label) {
-        el.textContent = label;
+        const parts = String(label).split(" ");
+        if (parts.length > 1) {
+          el.classList.add("many");
+          for (const part of parts) el.append(Object.assign(document.createElement("span"), { textContent: part }));
+        } else el.textContent = label;
         el.classList.add("number");
       }
       if (k.fixed(tab.puzzle, c)) el.classList.add("clue");

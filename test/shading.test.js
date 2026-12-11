@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SHADED, UNKNOWN, UNSHADED, findOther, levelOf, nextStep, probe } from "../src/shading/grid.js";
-import { duplicatesClashes, islandsClashes, lookoutClashes, rectanglesClashes, roomsClashes } from "../src/shading/clashes.js";
+import { duplicatesClashes, islandsClashes, lookoutClashes, tapaClashes, rectanglesClashes, roomsClashes } from "../src/shading/clashes.js";
 import { generateIslands, islandsPuzzle } from "../src/shading/islands.js";
 import { generateDuplicates, duplicatesPuzzle } from "../src/shading/duplicates.js";
 import { generateRooms, roomsPuzzle } from "../src/shading/rooms.js";
 import { generateRectangles, rectanglesPuzzle } from "../src/shading/rectangles.js";
 import { generateLookout, lookoutPuzzle } from "../src/shading/lookout.js";
+import { clueOf, generateTapa, tapaPuzzle } from "../src/shading/tapa.js";
 import { DIFFICULTIES, KINDS, SIZES } from "../src/shading/kinds.js";
 
 const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -17,6 +18,7 @@ const MAKERS = [
   ["rooms", (n, d, random) => generateRooms(n, d, { random }), (p) => roomsPuzzle(p.n, p.rooms, p.clues)],
   ["rectangles", (n, d, random) => generateRectangles(n, d, { random }), (p) => rectanglesPuzzle(p.n, p.clues)],
   ["lookout", (n, d, random) => generateLookout(n, d, { random }), (p) => lookoutPuzzle(p.n, p.clues)],
+  ["tapa", (n, d, random) => generateTapa(n, d, { random }), (p) => tapaPuzzle(p.n, p.clues)],
 ];
 
 test("generated puzzles have one solution, at the difficulty asked for", () => {
@@ -172,4 +174,28 @@ test("clashes in lookout", () => {
   const random = seeded(3);
   const r = generateLookout(8, "easy", { random });
   assert.equal(lookoutClashes(r, r.solution).clashes.size, 0);
+});
+
+test("runs clues", () => {
+  assert.deepEqual(clueOf(0), [0]);
+  assert.deepEqual(clueOf(255), [8]);
+  // (a run wrapping round from the last cell to the first, and one of 2)
+  assert.deepEqual(clueOf(0b10011001), [2, 2]);
+  assert.deepEqual(clueOf(0b00100101), [1, 1, 1]);
+});
+
+test("clashes in runs", () => {
+  const S = SHADED;
+  const U = UNSHADED;
+  const _ = UNKNOWN;
+  // (a 3 in the middle of a 3 × 3 grid)
+  const clues = [null, null, null, null, [3], null, null, null, null];
+  // (four shaded already, or the cells around all unshaded but two)
+  assert.deepEqual([...tapaClashes({ n: 3, clues }, [S, S, S, S, U, _, _, _, _]).clashes], [4]);
+  assert.deepEqual([...tapaClashes({ n: 3, clues }, [U, U, U, U, U, U, _, _, U]).clashes], [4]);
+  // (just three in a row, all decided, is done)
+  assert.deepEqual([...tapaClashes({ n: 3, clues }, [S, S, S, U, U, U, U, U, U]).done], [4]);
+  const random = seeded(3);
+  const r = generateTapa(8, "easy", { random });
+  assert.equal(tapaClashes(r, r.solution).clashes.size, 0);
 });
