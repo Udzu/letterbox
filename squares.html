@@ -3647,12 +3647,12 @@ colours:
       if (handled) e.preventDefault();
     });
     return {
-      // Show a new puzzle, with the entries given (or none). With record, it can be undone.
+      // Show a new puzzle, with the entries given (or none). With record, it can be undone; without, the undo history
+      // starts afresh (it may be another tab's).
       load(newPuzzle2, newEntries = null, { record = false } = {}) {
-        if (record && puzzle) {
-          undoStack.push({ puzzle, entries: copyEntries(entries) });
-          redoStack = [];
-        }
+        if (record && puzzle) undoStack.push({ puzzle, entries: copyEntries(entries) });
+        else undoStack = [];
+        redoStack = [];
         puzzle = newPuzzle2;
         hint = null;
         trial = null;
@@ -3877,6 +3877,45 @@ colours:
       }
       if (area.length && single(cands)) return { rule: "signs", cell: cell2, value: digitOf2(cands), area, why: { above, below, candidates: basic[cell2] } };
     }
+    if (less.length) {
+      const low = basic.map((m) => digitOf2(m & -m));
+      const high = basic.map((m) => 32 - Math.clz32(m));
+      const lowFrom = new Array(cells).fill(-1);
+      const highFrom = new Array(cells).fill(-1);
+      for (let round = 0, changed = true; changed && round < cells; round++) {
+        changed = false;
+        for (const [a2, b] of less) {
+          if (low[a2] + 1 > low[b]) [low[b], lowFrom[b], changed] = [low[a2] + 1, a2, true];
+          if (high[b] - 1 < high[a2]) [high[a2], highFrom[a2], changed] = [high[b] - 1, b, true];
+        }
+      }
+      const chain2 = (c, from) => {
+        const path = [c];
+        while (from[path.at(-1)] >= 0) path.push(from[path.at(-1)]);
+        return path;
+      };
+      for (let cell2 = 0; cell2 < cells; cell2++) {
+        if (!empty(cell2)) continue;
+        let [above, below, down, up] = [0, n + 1, null, null];
+        for (const [a2, b] of less) {
+          if (b === cell2 && low[a2] > above) [above, down] = [low[a2], a2];
+          if (a2 === cell2 && high[b] < below) [below, up] = [high[b], b];
+        }
+        const cands = basic[cell2] & (1 << below - 1) - 1 & ~((1 << above) - 1);
+        if (!single(cands)) continue;
+        const lower = down === null ? [] : chain2(down, lowFrom);
+        const upper = up === null ? [] : chain2(up, highFrom);
+        const end = (path, bound) => path.length ? { cell: path.at(-1), value: grid[path.at(-1)], bound: bound[path.at(-1)] } : null;
+        return {
+          rule: "chains",
+          cell: cell2,
+          value: digitOf2(cands),
+          area: [...lower, ...upper],
+          why: { above, below, lower, upper, lowEnd: end(lower, low), highEnd: end(upper, high), candidates: basic[cell2] },
+          marked: [lower.at(-1), upper.at(-1)].filter((c) => c !== void 0 && grid[c])
+        };
+      }
+    }
     const dots = cages.filter((cage) => cage.kind === "dot");
     for (let cell2 = 0; cell2 < cells; cell2++) {
       if (!empty(cell2) || !dots.length) continue;
@@ -4012,6 +4051,18 @@ colours:
       const need = [above > 0 && `more than ${above}`, below <= n && `less than ${below}`].filter(Boolean);
       const between = Array.from({ length: Math.max(0, below - above - 1) }, (_, i) => above + 1 + i);
       return `The signs, with what the cells next to it can hold, need it ${join(need)}` + (between.length > 1 ? `, and of those only ${value} isn't already in its row or column.` : ".");
+    }
+    if (rule === "chains") {
+      const { above, below, lower, upper, lowEnd, highEnd } = why;
+      const at = (c) => `row ${row(c)}, column ${col(c)}`;
+      const side = (path, end, more) => {
+        const [word, bound] = more ? ["more", above] : ["less", below];
+        const what = end.value ? `the ${end.value} in ${at(end.cell)}` : end.bound === (more ? 1 : n) ? at(end.cell) : `${at(end.cell)}, which ${more ? `can't be less than ${end.bound}` : `can't be more than ${end.bound}`}`;
+        return path.length === 1 ? `it's ${word} than ${what}` : `a chain of ${path.length} signs goes ${more ? "down" : "up"} from it to ${what}, so it's ${word} than ${bound}`;
+      };
+      const clauses = [lower.length && side(lower, lowEnd, true), upper.length && side(upper, highEnd, false)].filter(Boolean);
+      const between = Array.from({ length: Math.max(0, below - above - 1) }, (_, i) => above + 1 + i);
+      return `${capital(join(clauses))}` + (between.length > 1 ? `, and of the numbers that leaves only ${value} isn't already in its row or column.` : `, leaving only ${value}.`);
     }
     if (rule === "dots") {
       const side = (other) => other === cell - n ? "above" : other === cell + n ? "below" : other === cell - 1 ? "to its left" : "to its right";
@@ -5484,6 +5535,7 @@ ${puzzle.author.trim()}`;
       cage: ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
       clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
       signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
+      chains: ["Look at the chains of signs from the selected cell: with what the cells at their far ends can hold, they leave only one number.", `The chains of signs leave only ${value} here.`],
       dots: ["Look at the dots by the selected cell, and where there are none: with what the cells next to it can hold, they leave only one number.", `The dots, and the missing dots, leave only ${value} here.`],
       capture: ["Look at this piece: with what the cells it attacks can hold, only one number in the selected cell gives it the right count.", `Only ${value} here gives the piece the right count.`],
       steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
