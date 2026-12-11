@@ -60,6 +60,11 @@
   #tabs { display: flex; gap: 6px; max-width: 1100px; margin: 0 auto 16px; border-bottom: 1px solid #ccd; }
   .tab { font: inherit; font-size: 1.05rem; padding: 6px 14px; margin-bottom: -1px; border: 1px solid #ccd; border-radius: 6px 6px 0 0; background: #f4f4f8; color: #333; cursor: pointer; }
   .tab[aria-selected="true"] { background: #fff; border-bottom-color: #fff; color: #000; font-weight: 600; }
+  /* (a gold corner on what's made for this site: whole for a puzzle, an outline where only an option is) */
+  .ours, .part-ours { position: relative; overflow: hidden; }
+  .ours::after, .part-ours::after { content: ""; position: absolute; top: 0; right: 0; width: 12px; height: 12px; background: #d4a017; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+  .part-ours::after { clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 0, 5px 2.5px, calc(100% - 2.5px) 2.5px, calc(100% - 2.5px) calc(100% - 5px), 5px 2.5px); }
+  label.ours { padding: 2px 16px 2px 0; }
   /* on narrower screens, smaller tabs, scrolling sideways if they still don't fit (as on Squares) */
   @media (max-width: 1000px) {
     #tabs { gap: 3px; overflow-x: auto; scrollbar-width: none; }
@@ -154,7 +159,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <b>Shading</b>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="strips">Strips</button><button type="button" class="tab" role="tab" data-tab="tapa">Runs</button><button type="button" class="tab" role="tab" data-tab="kurotto">Clusters</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab" role="tab" data-tab="lookout">Lookout</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="islands">Islands</button><button type="button" class="tab" role="tab" data-tab="rectangles">Rectangles</button><button type="button" class="tab" role="tab" data-tab="strips">Strips</button><button type="button" class="tab" role="tab" data-tab="tapa">Runs</button><button type="button" class="tab" role="tab" data-tab="kurotto">Clusters</button><button type="button" class="tab" role="tab" data-tab="duplicates">Duplicates</button><button type="button" class="tab" role="tab" data-tab="rooms">Rooms</button><button type="button" class="tab part-ours" role="tab" data-tab="lookout" title="Lookout has a Chess pieces option made for this site">Lookout</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve shading puzzles, generated at the size and difficulty you pick.</p>

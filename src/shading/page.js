@@ -399,7 +399,8 @@ function show(kind) {
   optionBoxEl.hidden = !option;
   if (option) {
     optionLabelEl.textContent = option.label;
-    optionBoxEl.title = option.title;
+    optionBoxEl.title = option.ours ? `${option.title} (made for this site)` : option.title;
+    optionBoxEl.classList.toggle("ours", Boolean(option.ours));
     optionEl.checked = tab.settings[option.key];
   }
   checked = null;
