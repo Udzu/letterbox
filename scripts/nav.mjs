@@ -15,7 +15,7 @@ export const CATEGORIES = [
   { page: "letters.html", name: "Letters", pages: [
     ["anagrams.html", "Anagrams"], ["format.html", "Format"], ["lipograms.html", "Lipograms"], ["palindromes.html", "Palindromes"], ["pangrams.html", "Pangrams"],
     ["patterns.html", "Patterns"], ["rhymes.html", "Rhymes"], ["tidy.html", "Tidy"], ["unicode.html", "Unicode"], ["wordlists.html", "Wordlists"],
-    ["ladders.html", "Ladders", "game"], ["words.html", "Words", "game"]] },
+    ["ladders.html", "Ladders", "game"], ["search.html", "Search", "game"], ["words.html", "Words", "game"]] },
   { page: "maths.html", name: "Maths", pages: [
     ["automata.html", "Automata"], ["dates.html", "Dates"], ["dice.html", "Dice"], ["lsystems.html", "L-Systems"], ["numbers.html", "Numbers", "game"], ["shading.html", "Shading", "game"], ["squares.html", "Squares", "game"], ["toggles.html", "Toggles", "game"]] },
   { page: "playlists.html", name: "Playlists", pages: [
