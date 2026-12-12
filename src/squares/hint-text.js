@@ -3,6 +3,7 @@
 // some kinds, what the reasons refer to (Chesudoku's pieces, Renzoku's dots). Gives null for hints with no why.
 
 import { PIECE_NAMES } from "./chesudoku.js";
+import { clueText, fitsClue } from "./futoshiki.js";
 
 const join = (items, word = "and") => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}`);
 const numbersIn = (mask) => Array.from({ length: 31 }, (_, i) => i + 1).filter((d) => mask & (1 << (d - 1)));
@@ -88,6 +89,18 @@ export function explainHint(hint, puzzle) {
     return `With what its cells can hold, the only numbers that fit this cage are ${sets.join(", or ")}, and every way of fitting them in puts ${value} here.`;
   }
 
+  if (rule === "arithmetic") {
+    const { clue: { op, k }, other } = why;
+    const theirs = numbersIn(why.otherCandidates);
+    const fractions = { 3: "a third", 4: "a quarter", 5: "a fifth", 6: "a sixth", 7: "a seventh", 8: "an eighth", 9: "a ninth" };
+    const relation = op === "+" ? `${k} more or less than` : op === "|" ? "a multiple or a factor of" : k === 2 ? "twice or half" : `${k} times or ${fractions[k] ?? `1/${k}`} of`;
+    // (the numbers the clue allows here, before what its row and column already have)
+    const allowed = Array.from({ length: n }, (_, i) => i + 1).filter((x) => theirs.some((y) => fitsClue(why.clue, x, y)));
+    const symbol = clueText(why.clue);
+    return `The ${symbol} between it and row ${row(other)}, column ${col(other)} needs it ${relation} that cell's number, which ${theirs.length === 1 ? `must be ${theirs[0]}` : `can only be ${join(theirs, "or")}`}`
+      + (allowed.length > 1 ? `: of ${join(allowed, "and")}, only ${value} isn't already in its row or column.` : `, leaving only ${value}.`);
+  }
+
   if (rule === "clue") {
     const across = row(hint.area[0]) === row(hint.area[1]);
     const orders = why.fits.map((t) => t.join(" "));
@@ -104,6 +117,26 @@ export function explainHint(hint, puzzle) {
     const between = Array.from({ length: Math.max(0, below - above - 1) }, (_, i) => above + 1 + i);
     return `The signs, with what the cells next to it can hold, need it ${join(need)}`
       + (between.length > 1 ? `, and of those only ${value} isn't already in its row or column.` : ".");
+  }
+
+  if (rule === "chains") {
+    const { above, below, lower, upper, lowEnd, highEnd } = why;
+    const at = (c) => `row ${row(c)}, column ${col(c)}`;
+    // (one side: the cell next to it, or a chain of signs to a far end, and what that end could hold)
+    const side = (path, end, more) => {
+      const [word, bound] = more ? ["more", above] : ["less", below];
+      // (an empty far end: what rules out its smallest or largest numbers, unless it could hold any)
+      const what = end.value ? `the ${end.value} in ${at(end.cell)}`
+        : end.bound === (more ? 1 : n) ? at(end.cell)
+        : `${at(end.cell)}, which ${more ? `can't be less than ${end.bound}` : `can't be more than ${end.bound}`}`;
+      return path.length === 1
+        ? `it's ${word} than ${what}`
+        : `a chain of ${path.length} signs goes ${more ? "down" : "up"} from it to ${what}, so it's ${word} than ${bound}`;
+    };
+    const clauses = [lower.length && side(lower, lowEnd, true), upper.length && side(upper, highEnd, false)].filter(Boolean);
+    const between = Array.from({ length: Math.max(0, below - above - 1) }, (_, i) => above + 1 + i);
+    return `${capital(join(clauses))}`
+      + (between.length > 1 ? `, and of the numbers that leaves only ${value} isn't already in its row or column.` : `, leaving only ${value}.`);
   }
 
   if (rule === "dots") {

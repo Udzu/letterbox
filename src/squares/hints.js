@@ -5,7 +5,10 @@
 // - "single": a cell with only one number left, the others all being in its groups;
 // - "cage": a cell of a cage where only one number lets the cage make its target (Calcudoku), or "clue", of a row
 //   or column where only one number fits the clues at its ends (Skyscrapers: cages of kind "clue");
-// - "signs": a cell where the signs next to it leave only one number (Futoshiki), or "dots", where the dots (and
+// - "arithmetic": a cell where an arithmetic clue between it and a neighbour (Futoshiki's ±k and ×k: cages of kind
+//   "arithmetic") leaves only one number;
+// - "signs": a cell where the signs next to it leave only one number (Futoshiki), or "chains", where the chains of
+//   signs going up and down from it do (each step adding one to what the cell at the far end allows), or "dots", where the dots (and
 //   missing dots) between it and its neighbours do (Renzoku: cages of kind "dot");
 // - "capture": a cell where a Chesudoku Capture piece's count leaves only one number (rules of kind "capture");
 // - "steps": a cell with only one number left once all those rules have been used over and over (the one
@@ -18,7 +21,12 @@
 //   at cell at;
 // - "single": out, for each other number, { value, group, at }: a group of the cell's with it at cell at;
 // - "cage" and "clue": fits, the tuples (numbers in the order of the cells, in area) that fit what the cells can hold;
+// - "arithmetic": clue ({ op, k }), other (the other cell) and otherCandidates (what it can hold, a bit mask);
 // - "signs": above and below, the number it must be more than and less than (0 and n + 1 for none);
+// - "chains": above and below as for "signs", lower and upper, the chains of cells (from next to the cell to the far
+//   end) that set them (empty for none), and lowEnd and highEnd, their far ends { cell, value (0 if empty), bound }
+//   (null for none), with bound the smallest number the end of the chain going down could hold, and the largest
+//   for the one going up;
 // - "dots": next, for each neighbour whose dot (or missing dot) rules out some of its numbers, { cell, allowed }
 //   (a bit mask);
 // - "capture": piece, the piece's cell, and counts, for each number ruled out, { value, least, most }: the fewest
@@ -84,6 +92,11 @@ export function findHint({ n, groups, cages = [], less = [], rules = [], solutio
     const fits = tuples.filter((t) => t.every((d, i) => basic[inCage[i]] & (1 << (d - 1))));
     for (const t of fits) t.forEach((d, i) => (masks[i] |= 1 << (d - 1)));
     const i = inCage.findIndex((c, i) => empty(c) && single(masks[i]));
+    if (i >= 0 && kind === "arithmetic") {
+      // (an arithmetic clue between two cells: what the other cell can hold)
+      const other = inCage[1 - i];
+      return { rule: "arithmetic", cell: inCage[i], value: digitOf(masks[i]), area: inCage, why: { clue: cages.find((c) => c.cells === inCage).clue, other, otherCandidates: basic[other], candidates: basic[inCage[i]] } };
+    }
     if (i >= 0) {
       return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf(masks[i]), area: inCage, why: { fits, candidates: basic[inCage[i]] } };
     }
@@ -105,6 +118,46 @@ export function findHint({ n, groups, cages = [], less = [], rules = [], solutio
       area.push(a === cell ? b : a);
     }
     if (area.length && single(cands)) return { rule: "signs", cell, value: digitOf(cands), area, why: { above, below, candidates: basic[cell] } };
+  }
+  // (chains of signs: a cell is more than the smallest number at the far end of any chain of signs going down from
+  // it, plus one for each step, and less than the largest at the far end of a chain going up, less one for each)
+  if (less.length) {
+    const low = basic.map((m) => digitOf(m & -m));
+    const high = basic.map((m) => 32 - Math.clz32(m));
+    const lowFrom = new Array(cells).fill(-1);
+    const highFrom = new Array(cells).fill(-1);
+    for (let round = 0, changed = true; changed && round < cells; round++) {
+      changed = false;
+      for (const [a, b] of less) {
+        if (low[a] + 1 > low[b]) [low[b], lowFrom[b], changed] = [low[a] + 1, a, true];
+        if (high[b] - 1 < high[a]) [high[a], highFrom[a], changed] = [high[b] - 1, b, true];
+      }
+    }
+    // (the chain from a cell to its far end)
+    const chain = (c, from) => {
+      const path = [c];
+      while (from[path.at(-1)] >= 0) path.push(from[path.at(-1)]);
+      return path;
+    };
+    for (let cell = 0; cell < cells; cell++) {
+      if (!empty(cell)) continue;
+      let [above, below, down, up] = [0, n + 1, null, null];
+      for (const [a, b] of less) {
+        if (b === cell && low[a] > above) [above, down] = [low[a], a];
+        if (a === cell && high[b] < below) [below, up] = [high[b], b];
+      }
+      const cands = basic[cell] & ((1 << (below - 1)) - 1) & ~((1 << above) - 1);
+      if (!single(cands)) continue;
+      const lower = down === null ? [] : chain(down, lowFrom);
+      const upper = up === null ? [] : chain(up, highFrom);
+      // (what the far ends could hold: the smallest for the chain going down, the largest for the one going up)
+      const end = (path, bound) => (path.length ? { cell: path.at(-1), value: grid[path.at(-1)], bound: bound[path.at(-1)] } : null);
+      return {
+        rule: "chains", cell, value: digitOf(cands), area: [...lower, ...upper],
+        why: { above, below, lower, upper, lowEnd: end(lower, low), highEnd: end(upper, high), candidates: basic[cell] },
+        marked: [lower.at(-1), upper.at(-1)].filter((c) => c !== undefined && grid[c]),
+      };
+    }
   }
   // (the dots: each neighbour's candidates allow only the numbers next to them, or only those not next to them)
   const dots = cages.filter((cage) => cage.kind === "dot");

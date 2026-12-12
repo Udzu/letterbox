@@ -667,12 +667,12 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   // ---- the outside view
 
   return {
-    // Show a new puzzle, with the entries given (or none). With record, it can be undone.
+    // Show a new puzzle, with the entries given (or none). With record, it can be undone; without, the undo history
+    // starts afresh (it may be another tab's).
     load(newPuzzle, newEntries = null, { record = false } = {}) {
-      if (record && puzzle) {
-        undoStack.push({ puzzle, entries: copyEntries(entries) });
-        redoStack = [];
-      }
+      if (record && puzzle) undoStack.push({ puzzle, entries: copyEntries(entries) });
+      else undoStack = [];
+      redoStack = [];
       puzzle = newPuzzle;
       hint = null;
       trial = null;

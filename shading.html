@@ -384,7 +384,7 @@
         step++;
       };
       if (order) note();
-      const checked = new Int32Array(cells).fill(-1);
+      const checked = cageBits.map(({ cells: inCage }) => new Int32Array(inCage.length).fill(-1));
       const seen2 = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1));
       for (let changed = true; changed; ) {
         changed = false;
@@ -418,10 +418,12 @@
             }
           }
         }
-        for (const { cells: inCage, bits } of cageBits) {
+        for (let c = 0; c < cageBits.length; c++) {
+          const { cells: inCage, bits } = cageBits[c];
+          const was = checked[c];
           const k = inCage.length;
           let dirty = false;
-          for (let i = 0; i < k; i++) if (cands[inCage[i]] !== checked[inCage[i]]) dirty = true;
+          for (let i = 0; i < k; i++) if (cands[inCage[i]] !== was[i]) dirty = true;
           if (!dirty) continue;
           masks.fill(0);
           let fits2 = false;
@@ -439,8 +441,8 @@
               cands[cell] &= masks[i];
               changed = true;
             }
-            checked[cell] = cands[cell];
           }
+          for (let i = 0; i < k; i++) was[i] = cands[inCage[i]];
           if (order) note();
         }
         for (const [a, b] of less) {
@@ -2774,7 +2776,7 @@
         step++;
       };
       if (order) note();
-      const checked2 = new Int32Array(cells).fill(-1);
+      const checked2 = cageBits.map(({ cells: inCage }) => new Int32Array(inCage.length).fill(-1));
       const seen2 = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1));
       for (let changed = true; changed; ) {
         changed = false;
@@ -2808,10 +2810,12 @@
             }
           }
         }
-        for (const { cells: inCage, bits } of cageBits) {
+        for (let c = 0; c < cageBits.length; c++) {
+          const { cells: inCage, bits } = cageBits[c];
+          const was = checked2[c];
           const k = inCage.length;
           let dirty = false;
-          for (let i = 0; i < k; i++) if (cands[inCage[i]] !== checked2[inCage[i]]) dirty = true;
+          for (let i = 0; i < k; i++) if (cands[inCage[i]] !== was[i]) dirty = true;
           if (!dirty) continue;
           masks.fill(0);
           let fits2 = false;
@@ -2829,8 +2833,8 @@
               cands[cell] &= masks[i];
               changed = true;
             }
-            checked2[cell] = cands[cell];
           }
+          for (let i = 0; i < k; i++) was[i] = cands[inCage[i]];
           if (order) note();
         }
         for (const [a, b] of less) {

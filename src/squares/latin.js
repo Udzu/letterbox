@@ -77,7 +77,8 @@ export function solver(n, groups, cages = [], less = [], rules = []) {
       step++;
     };
     if (order) note();
-    const checked = new Int32Array(cells).fill(-1); // each cell's candidates when its cage was last checked
+    // each cage's cells' candidates when it was last checked (per cage, as cages may share cells)
+    const checked = cageBits.map(({ cells: inCage }) => new Int32Array(inCage.length).fill(-1));
     const seen = ruleCells.map((inRule) => new Int32Array(inRule.length).fill(-1)); // each rule's, when last used
     for (let changed = true; changed; ) {
       changed = false;
@@ -112,10 +113,12 @@ export function solver(n, groups, cages = [], less = [], rules = []) {
         }
       }
       // (a cage is checked again only when its cells' candidates have changed since it was last checked)
-      for (const { cells: inCage, bits } of cageBits) {
+      for (let c = 0; c < cageBits.length; c++) {
+        const { cells: inCage, bits } = cageBits[c];
+        const was = checked[c];
         const k = inCage.length;
         let dirty = false;
-        for (let i = 0; i < k; i++) if (cands[inCage[i]] !== checked[inCage[i]]) dirty = true;
+        for (let i = 0; i < k; i++) if (cands[inCage[i]] !== was[i]) dirty = true;
         if (!dirty) continue;
         masks.fill(0);
         let fits = false;
@@ -133,8 +136,8 @@ export function solver(n, groups, cages = [], less = [], rules = []) {
             cands[cell] &= masks[i];
             changed = true;
           }
-          checked[cell] = cands[cell];
         }
+        for (let i = 0; i < k; i++) was[i] = cands[inCage[i]];
         if (order) note();
       }
       for (const [a, b] of less) {
