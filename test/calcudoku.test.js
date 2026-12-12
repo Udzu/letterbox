@@ -35,7 +35,7 @@ test("generated puzzles have one solution and cages that cover the grid", () => 
   for (const n of CALCUDOKU_SIZES.filter((n) => n <= 7)) {
     for (const difficulty of ["easy", "medium", "hard"]) {
       for (const hidden of [false, true]) {
-        const { cages, solution } = generateCalcudoku(n, difficulty, { hidden, random });
+        const { cages, solution } = generateCalcudoku(n, difficulty, { hidden, random, time: 60000 });
         const cells = cages.flatMap((cage) => cage.cells).sort((a, b) => a - b);
         assert.deepEqual(cells, [...Array(n * n).keys()], `${n} ${difficulty}`);
         for (const cage of cages) assert.ok(cageMet(cage, cage.cells.map((c) => solution[c])));

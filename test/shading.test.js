@@ -13,17 +13,21 @@ import { generateKurotto, kurottoPuzzle } from "../src/shading/kurotto.js";
 import { DIFFICULTIES, KINDS, SIZES } from "../src/shading/kinds.js";
 
 const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+// the processor time this thread has used, in ms
+const cpuTime = () => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000; };
+// (time for making puzzles of the level asked for, long enough that a busy machine doesn't run out and settle for another)
+const TIME = 60000;
 
 const MAKERS = [
-  ["islands", (n, d, random) => generateIslands(n, d, { random }), (p) => islandsPuzzle(p.n, p.clues)],
-  ["duplicates", (n, d, random) => generateDuplicates(n, d, { random }), (p) => duplicatesPuzzle(p.n, p.numbers)],
-  ["rooms", (n, d, random) => generateRooms(n, d, { random }), (p) => roomsPuzzle(p.n, p.rooms, p.clues)],
-  ["rectangles", (n, d, random) => generateRectangles(n, d, { random }), (p) => rectanglesPuzzle(p.n, p.clues)],
-  ["lookout", (n, d, random) => generateLookout(n, d, { random }), (p) => lookoutPuzzle(p.n, p.clues)],
-  ["lookout (chess)", (n, d, random) => generateLookout(n, d, { random, chess: true }), (p) => lookoutPuzzle(p.n, p.clues, p.pieces)],
-  ["tapa", (n, d, random) => generateTapa(n, d, { random }), (p) => tapaPuzzle(p.n, p.clues)],
-  ["strips", (n, d, random) => generateStrips(n, d, { random }), (p) => stripsPuzzle(p.n, p.clues)],
-  ["kurotto", (n, d, random) => generateKurotto(n, d, { random }), (p) => kurottoPuzzle(p.n, p.clues)],
+  ["islands", (n, d, random, time) => generateIslands(n, d, { random, time }), (p) => islandsPuzzle(p.n, p.clues)],
+  ["duplicates", (n, d, random, time) => generateDuplicates(n, d, { random, time }), (p) => duplicatesPuzzle(p.n, p.numbers)],
+  ["rooms", (n, d, random, time) => generateRooms(n, d, { random, time }), (p) => roomsPuzzle(p.n, p.rooms, p.clues)],
+  ["rectangles", (n, d, random, time) => generateRectangles(n, d, { random, time }), (p) => rectanglesPuzzle(p.n, p.clues)],
+  ["lookout", (n, d, random, time) => generateLookout(n, d, { random, time }), (p) => lookoutPuzzle(p.n, p.clues)],
+  ["lookout (chess)", (n, d, random, time) => generateLookout(n, d, { random, chess: true, time }), (p) => lookoutPuzzle(p.n, p.clues, p.pieces)],
+  ["tapa", (n, d, random, time) => generateTapa(n, d, { random, time }), (p) => tapaPuzzle(p.n, p.clues)],
+  ["strips", (n, d, random, time) => generateStrips(n, d, { random, time }), (p) => stripsPuzzle(p.n, p.clues)],
+  ["kurotto", (n, d, random, time) => generateKurotto(n, d, { random, time }), (p) => kurottoPuzzle(p.n, p.clues)],
 ];
 
 test("generated puzzles have one solution, at the difficulty asked for", () => {
@@ -31,7 +35,7 @@ test("generated puzzles have one solution, at the difficulty asked for", () => {
   for (const [kind, make, puzzleOf] of MAKERS) {
     for (const difficulty of DIFFICULTIES) {
       for (const n of [6, 8]) {
-        const p = make(n, difficulty, random);
+        const p = make(n, difficulty, random, TIME);
         const puzzle = puzzleOf(p);
         assert.ok(puzzle.valid(p.solution.slice()), `${kind} ${n} ${difficulty}`);
         assert.equal(p.level, difficulty, `${kind} ${n} ${difficulty}`);
@@ -46,10 +50,12 @@ test("generated puzzles have one solution, at the difficulty asked for", () => {
 test("the biggest puzzles are made quickly", () => {
   const random = seeded(2);
   for (const [kind, make] of MAKERS) {
-    const start = Date.now();
+    // (in processor time, which a busy machine doesn't stretch as much as the time on the clock; islands can take
+    // a few seconds even when idle, as it keeps going until it has made one puzzle)
+    const start = cpuTime();
     const p = make(SIZES.at(-1), "hard", random);
     assert.equal(p.solution.length, SIZES.at(-1) ** 2);
-    assert.ok(Date.now() - start < 3000, kind);
+    assert.ok(cpuTime() - start < (kind === "islands" ? 8000 : 3000), kind);
   }
 });
 

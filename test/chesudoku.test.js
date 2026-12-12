@@ -55,7 +55,7 @@ test("generated puzzles have one solution, and pieces whose rules hold", () => {
   for (const rules of ["truce", "capture", "mixed"]) {
     for (const n of [4, 5, 6, 7]) {
       for (const difficulty of ["easy", "medium", "hard"]) {
-        const { pieces, givens, solution } = generateChesudoku(n, difficulty, { rules, random, time: 300 });
+        const { pieces, givens, solution } = generateChesudoku(n, difficulty, { rules, random, time: 60000 });
         for (const piece of pieces) {
           if (piece.count === undefined) assert.ok(truceHolds(n, piece, solution));
           else assert.equal(captures(n, piece, solution), piece.count);

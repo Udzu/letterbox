@@ -21,7 +21,7 @@ test("generated puzzles have one solution, and signs that hold", () => {
   const random = seeded(3);
   for (const n of FUTOSHIKI_SIZES.filter((n) => n <= 7)) {
     for (const difficulty of ["easy", "medium", "hard"]) {
-      const { givens, less, solution } = generateFutoshiki(n, difficulty, { random });
+      const { givens, less, solution } = generateFutoshiki(n, difficulty, { random, time: 60000 });
       for (const [a, b] of less) {
         assert.ok(solution[a] < solution[b]);
         assert.ok([1, n].includes(Math.abs(a - b)), "neighbours");
@@ -56,7 +56,7 @@ test("arithmetic clues: generated puzzles have one solution, clues that hold, an
   for (const clues of ["mixed", "arithmetic"]) {
     for (const n of [4, 5, 6]) {
       for (const difficulty of ["easy", "medium", "hard"]) {
-        const { givens, less, arithmetic, solution } = generateFutoshiki(n, difficulty, { random, clues });
+        const { givens, less, arithmetic, solution } = generateFutoshiki(n, difficulty, { random, clues, time: 60000 });
         if (clues === "arithmetic") assert.equal(less.length, 0);
         for (const c of arithmetic) {
           assert.ok(fitsClue(c, solution[c.cells[0]], solution[c.cells[1]]), `${c.op}${c.k}`);

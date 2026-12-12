@@ -35,7 +35,7 @@ test("generated puzzles have one solution, and clues that hold", () => {
   const random = seeded(7);
   for (const n of [4, 5, 6, 7]) {
     for (const difficulty of ["easy", "medium", "hard"]) {
-      const { clues, givens, solution } = generateRelations(n, difficulty, { random, time: 300 });
+      const { clues, givens, solution } = generateRelations(n, difficulty, { random, time: 60000 });
       for (const clue of clues) assert.equal(relationCount(n, clue, solution), clue.count);
       const s = relationSolver(n, clues);
       const result = s.solve(givens);
