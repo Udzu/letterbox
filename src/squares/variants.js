@@ -22,6 +22,7 @@ import { JIGSAW_SIZES, joined, makeJigsaw } from "./jigsaw.js";
 import { cageOutlines, generateKiller, killerCages } from "./killer.js";
 import { fitGroups } from "./regions.js";
 import { SIDES, SKYSCRAPERS_SIZES, brokenClues, clueCages, generateSkyscrapers } from "./skyscrapers.js";
+import { RELATIONS_SIZES, RELS, REL_GLYPHS, brokenRelations, generateRelations, neighbours, relationRules } from "./relations.js";
 import { CAPTURE_KINDS, CHESUDOKU_SIZES, RULES, TRUCE_KINDS, brokenCounts, captureRules, generateChesudoku, glyph, leaps, slides, truceGroups } from "./chesudoku.js";
 
 const givenCount = (givens) => {
@@ -351,4 +352,35 @@ const chesudoku = {
     && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length,
 };
 
-export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };
+// Relations, stored with clues ({ cell, rel, count }), shown in the cells' corners as the relation and the count.
+const relations = {
+  name: "Relations",
+  sizes: RELATIONS_SIZES,
+  size: 6,
+  generate({ n, difficulty }) {
+    return { n, difficulty, ...generateRelations(n, difficulty) };
+  },
+  layout(stored) {
+    const { n, clues } = stored;
+    return {
+      ...stored,
+      groups: rowsAndColumns(n),
+      groupNames: groupNames(n),
+      regions: new Array(n * n).fill(0),
+      labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
+      labelSize: 0.26,
+      broken: (values) => brokenRelations(n, clues, values),
+    };
+  },
+  logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
+  rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, `
+    + "sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, | divides, "
+    + "⊥ coprime with (no common factor but 1), ≡ the same parity as (both odd or both even).",
+  details: ({ n, difficulty, givens, clues }) => `${n} × ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
+  valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues)
+    && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel)
+      && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours(p.n, c.cell).length)
+    && new Set(p.clues.map((c) => c.cell)).size === p.clues.length,
+};
+
+export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku, relations };

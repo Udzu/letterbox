@@ -10,7 +10,8 @@
 // - "signs": a cell where the signs next to it leave only one number (Futoshiki), or "chains", where the chains of
 //   signs going up and down from it do (each step adding one to what the cell at the far end allows), or "dots", where the dots (and
 //   missing dots) between it and its neighbours do (Renzoku: cages of kind "dot");
-// - "capture": a cell where a Chesudoku Capture piece's count leaves only one number (rules of kind "capture");
+// - "capture": a cell where a Chesudoku Capture piece's count leaves only one number (rules of kind "capture"), or
+//   "relation", a Relations clue's count (rules of kind "relation");
 // - "steps": a cell with only one number left once all those rules have been used over and over (the one
 //   settled soonest);
 // - "none": no step those rules find, so just a cell with as few numbers left as any, to fill in.
@@ -29,8 +30,9 @@
 //   for the one going up;
 // - "dots": next, for each neighbour whose dot (or missing dot) rules out some of its numbers, { cell, allowed }
 //   (a bit mask);
-// - "capture": piece, the piece's cell, and counts, for each number ruled out, { value, least, most }: the fewest
-//   and most it could capture with that number here (least null if it can't at all);
+// - "capture" and "relation": piece, the piece's (or clue's) cell, and counts, for each number ruled out, { value,
+//   least, most, note }: the fewest and most it could capture (or count) with that number here (null if it can't at
+//   all), and for Relations, any row or column of the clue's neighbours that rules the count out (see relations.js);
 // and candidates, the cell's numbers its groups allow (a bit mask). marked is the cells whose numbers rule the
 // others out ("place" and "single"), to pick out.
 
@@ -192,8 +194,8 @@ export function findHint({ n, groups, cages = [], less = [], rules = [], solutio
       if (v === value || !(basic[cell] & (1 << (v - 1)))) continue;
       const trial = basic.slice();
       trial[cell] = 1 << (v - 1);
-      const [least, most] = rule.range?.(trial) ?? [null, null];
-      counts.push({ value: v, least, most });
+      const [least, most, note = null] = rule.range?.(trial) ?? [null, null];
+      counts.push({ value: v, least, most, note });
     }
     return { rule: rule.kind, cell, value, area: rule.cells, why: { piece: rule.cells[0], counts, candidates: basic[cell] } };
   }

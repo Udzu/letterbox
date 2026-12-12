@@ -84,7 +84,7 @@ test("every hint's explanation reads as a sentence", () => {
   for (const [kind, settings] of [["sudoku", { n: 6, difficulty: "medium", killer: true }], ["sudoku", { n: 6, difficulty: "medium", x: true }],
     ["chain", { n: 6, difficulty: "medium" }], ["calcudoku", { n: 5, difficulty: "medium" }], ["futoshiki", { n: 5, difficulty: "medium" }],
     ["renzoku", { n: 6, difficulty: "medium", kropki: true }], ["skyscrapers", { n: 5, difficulty: "medium" }],
-    ["chesudoku", { n: 6, difficulty: "medium", rules: "mixed" }], ["chesudoku", { n: 6, difficulty: "medium", rules: "capture" }]]) {
+    ["chesudoku", { n: 6, difficulty: "medium", rules: "mixed" }], ["chesudoku", { n: 6, difficulty: "medium", rules: "capture" }], ["relations", { n: 6, difficulty: "medium" }]]) {
     const variant = VARIANTS[kind];
     const stored = variant.generate(settings);
     const puzzle = variant.layout(stored);
