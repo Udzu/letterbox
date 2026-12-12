@@ -79,6 +79,9 @@
   }
   .board .cells { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); touch-action: none; cursor: pointer; }
   /* clues outside the grid, in a ring round it (in the editor, its places can be selected) */
+  /* (a touch lands on the cell itself, not what's in it, which each redraw replaces: a touch whose element has gone
+     never reaches the board, which cancels a double-tap's zoom) */
+  .board .cells > div * { pointer-events: none; }
   .board .outside { position: absolute; inset: 0; pointer-events: none; }
   .board .slot { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; }
   .board .slot.top { align-items: flex-end; padding-bottom: calc(var(--cell) * 0.08); }
