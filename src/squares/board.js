@@ -43,6 +43,8 @@ export const MODES = [
   ["centre", "Centre", "C"],
   ["colour", "Colour", "V"],
 ];
+// how soon a second tap counts as a double-tap (ms)
+const DOUBLE_TAP = 400;
 const KINDS = ["values", "corner", "centre", "colours", "revealed", "hinted", "hints"];
 
 export const emptyEntries = (cells) => ({
@@ -495,6 +497,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
   // cell with the same number
 
   let dragging = null; // while dragging: whether cells are being added (or taken away), and the last cell
+  let lastTap = null; // the last touch on a cell ({ cell, time }), for double-taps
   // the cell under a pointer (or -1), and where in it, from 0 to 1 across and down
   // (or, when an editor lets them be selected, the place in the ring of clues outside the grid)
   const pointAt = (e) => {
@@ -532,6 +535,12 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     const cell = cellAt(e);
     if (cell < 0) return;
     e.preventDefault();
+    // (a second tap on the same cell soon after the first is a double-tap, as phones don't send a double-click: see
+    // touchend below)
+    const tap = e.pointerType === "touch" ? { cell, time: e.timeStamp } : null;
+    const double = tap && lastTap && lastTap.cell === cell && tap.time - lastTap.time < DOUBLE_TAP;
+    lastTap = double ? null : tap;
+    if (double && !editor && selectSame(cell)) return;
     // (preventing the default keeps the focus where it was, so a text box loses it here, letting keys reach the board)
     const focused = document.activeElement;
     if (focused && focused !== document.body && !focused.contains(cellsEl)) focused.blur();
@@ -595,14 +604,23 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     selected = new Set();
     render();
   });
-  cellsEl.addEventListener("dblclick", (e) => {
-    if (!puzzle) return;
-    const cell = cellAt(e);
+  // Double-click (or double-tap) a number to select every cell with it. (On the board, not its cells: the pointer is
+  // captured by the board on each press, so the double-click lands there.) Whether there was a number to select.
+  function selectSame(cell) {
     const value = cell >= 0 && (puzzle.givens[cell] || entries.values[cell]);
-    if (!value) return;
+    if (!value) return false;
     selected = new Set(puzzle.givens.map((g, c) => (g || entries.values[c]) === value ? c : -1).filter((c) => c >= 0));
+    dragging = null;
     render();
-  });
+    return true;
+  }
+  root.addEventListener("dblclick", (e) => puzzle && selectSame(cellAt(e)));
+  // (no double-tap zoom: iOS zooms on a quick second tap even with touch-action, unless its touchend is cancelled)
+  let lastTouchEnd = -Infinity;
+  root.addEventListener("touchend", (e) => {
+    if (e.timeStamp - lastTouchEnd < DOUBLE_TAP) e.preventDefault();
+    lastTouchEnd = e.timeStamp;
+  }, { passive: false });
 
   // ---- the keyboard
 
