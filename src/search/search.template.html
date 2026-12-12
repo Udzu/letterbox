@@ -53,11 +53,15 @@
   .list-row .note { grid-column: 1 / -1; margin: 0 0 4px; contain: inline-size; }
   .list-name { color: #444; }
   #lists-help, #counts { margin: 6px 0 0; }
+  #counts.error { color: #c00; }
   a { color: #06c; }
 
   /* game */
   #top-line { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
   #new-game { font-size: 1.15rem; font-weight: 600; padding: 8px 18px; }
+  #new-game.unsaved { background: #1757c2; border-color: #1757c2; color: #fff; }
+  .next-puzzle { margin: -4px 0 10px; font-size: 0.9rem; color: #1757c2; }
+  .next-puzzle:empty { display: none; }
   #message { min-height: 1.5em; margin: 0 0 8px; }
   #message.win { color: #070; font-weight: 600; }
   #message.error { color: #c00; }
@@ -76,7 +80,7 @@
   .cell.hint { animation: pulse 1s ease-in-out 3; box-shadow: inset 0 0 0 3px #a050d0; }
   @keyframes pulse { 50% { background: #e8cdf7; } }
   #marks { position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); pointer-events: none; }
-  #marks line { stroke-linecap: round; stroke-width: 0.78; }
+  #marks polyline { stroke-linecap: round; stroke-linejoin: round; stroke-width: 0.78; fill: none; }
   #marks .found { stroke-opacity: 0.35; }
   #marks .missed { stroke: #888; stroke-opacity: 0.25; }
   #marks .picking { stroke: #3a7bd5; stroke-opacity: 0.3; }
@@ -87,6 +91,7 @@
   #clue-list li.found { color: #888; text-decoration: line-through; }
   #clue-list li.missed { color: #a50; }
   #clue-count { margin: 0 0 6px; color: #444; }
+  #extra { margin: 10px 0 0; }
   #details { color: #888; font-size: 0.85rem; margin: 8px 0 0; }
 
   nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #eef4fb; box-shadow: 0 0 0 100vmax #eef4fb, 0 1px 0 100vmax #cddcee; clip-path: inset(0 -100vmax -1px); }
@@ -99,7 +104,7 @@
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <a href="format.html">Format</a>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="tidy.html">Tidy</a>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <a href="wordlists.html">Wordlists</a>&nbsp;&nbsp;|&nbsp; <a href="ladders.html">Ladders</a>&nbsp;· <b>Search</b>&nbsp;· <a href="words.html">Words</a></div></nav>
 <main>
   <section id="setup">
-    <p class="intro">Find the words hidden in a grid of letters, running in straight lines in any direction. Drag across a word, or tap its first and last letters.</p>
+    <p class="intro">Find the words hidden in a grid of letters. Drag across a word, or tap its first and last letters (or with bent words, each letter in turn).</p>
     <fieldset id="lists-set">
       <legend>Lists</legend>
       <div class="list-row">
@@ -115,12 +120,13 @@
       <legend>Puzzle</legend>
       <div class="row">
         <label for="difficulty">Difficulty</label>
-        <select id="difficulty" title="Easy: the words are shown, none backwards. Medium: only their first and last letters. Hard: only their lengths, with near misses in the grid. Expert: only how many there are">
+        <select id="difficulty">
           <option value="easy">Easy</option>
           <option value="medium">Medium</option>
           <option value="hard">Hard</option>
           <option value="expert">Expert</option>
         </select>
+        <span id="difficulty-note" class="note"></span>
       </div>
       <div class="row">
         <span class="nowrap"><input type="number" id="size" min="5" max="20" step="1" required aria-label="Grid size"> <label for="size">× <span id="size-echo"></span> grid</label></span>
@@ -132,6 +138,11 @@
         <label title="Hidden words can have capital letters, as names do"><input type="checkbox" id="capitals"> capitals</label>
         <label title="Hidden words can be phrases, using only their letters, so “New York” is NEWYORK"><input type="checkbox" id="phrases"> phrases</label>
       </div>
+      <div class="row">
+        <span class="group-name">Words:</span>
+        <label title="Words can run diagonally as well as across and down"><input type="checkbox" id="diagonals"> diagonal</label>
+        <label title="A word can turn between letters, though it never uses a letter twice: drag through its letters, or tap them in turn"><input type="checkbox" id="bent"> bent</label>
+      </div>
       <p id="counts" class="note" aria-live="polite"></p>
     </fieldset>
   </section>
@@ -142,6 +153,7 @@
       <button type="button" id="hint" disabled title="Point out the first letter of a word still to find">Hint</button>
       <button type="button" id="give-up" disabled>Give up</button>
     </div>
+    <p id="next-puzzle" class="next-puzzle" aria-live="polite"></p>
     <div id="message" aria-live="polite"></div>
     <div id="play" hidden>
       <div id="grid-wrap">
@@ -151,6 +163,7 @@
       <div id="clues">
         <p id="clue-count"></p>
         <ul id="clue-list"></ul>
+        <p id="extra" class="note" hidden></p>
       </div>
     </div>
     <p id="details"></p>
