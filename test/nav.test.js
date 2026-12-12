@@ -14,7 +14,7 @@ test("the nav has the categories, bolds the current page, and lists the current 
   assert.match(nav("stage.html"), /<a href="letters.html">Letters<\/a>/);
   assert.match(nav("playlists.html"), /<b>Playlists<\/b>.*<div class="pages"[^>]*><a href="aatozz.html">/);
   assert.equal(nav("index.html"), '<nav><img src="icons/icon.svg" alt="Letterbox" title="Letterbox"> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></nav>');
-  assert.match(nav("tidy.html"), /Wordlists<\/a>&nbsp;&nbsp;\|&nbsp; <a href="ladders.html">Ladders<\/a>&nbsp;· <a href="words.html">/);
+  assert.match(nav("tidy.html"), /Wordlists<\/a>&nbsp;&nbsp;\|&nbsp; <a href="ladders.html">Ladders<\/a>&nbsp;· <a href="search.html">Search<\/a>&nbsp;· <a href="words.html">/);
   assert.match(nav("dice.html"), /L-Systems<\/a>&nbsp;&nbsp;\|&nbsp; <a href="numbers.html">/);
   assert.doesNotMatch(nav("stage.html"), /<div class="pages".*\|/);
   assert.throws(() => nav("nowhere.html"));
