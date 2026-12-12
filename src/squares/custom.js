@@ -7,6 +7,7 @@
 //   rules: Fill each row and column with 1 to 4. Each sign points to the smaller number.
 //   size: 4x4                 (width x height)
 //   symbols: A B C D          (the symbols players can enter, if the solution doesn't use them all)
+//   latin: yes                (the solution is a Latin square: each symbol once in each row and column)
 //
 //   solution:                 (a symbol for each cell: any single character)
 //   1 3 4 2
@@ -27,12 +28,14 @@
 //
 // As an object, a puzzle is { title, author, rules, width, height, solution (a string for each cell, "" for
 // none), given (true for each cell given), lines (thick lines, as pairs of neighbouring cells [a, b], a < b),
-// symbols (more symbols players can enter, besides those in the solution), edges ([{ a, b, text }]), labels ({ cell: text }),
+// symbols (more symbols players can enter, besides those in the solution), latin (true if the solution is meant to
+// be a Latin square, or missing), edges ([{ a, b, text }]), labels ({ cell: text }),
 // outside ({ top, bottom, left, right }: text for each column or row, "" for none; see outsideOf), colours (an array of colours for each cell), cages
 // (arrays of cells), extra (the
 // lines of sections it doesn't know) }. Cells are numbered across the rows from 0.
 
 import { cageOutlines } from "./killer.js";
+import { rowsAndColumns, solver } from "./latin.js";
 
 export const MAX_SIZE = 16;
 const COLOUR_COUNT = 9;
@@ -162,6 +165,7 @@ export function formatPuzzle(puzzle) {
   for (const key of ["title", "author"]) if (puzzle[key]) out.push(`${key}: ${puzzle[key]}`);
   if (puzzle.rules) out.push(`rules: ${puzzle.rules.replace(/\n\s*\n/g, "\n")}`);
   out.push(`size: ${width}x${height}`);
+  if (puzzle.latin) out.push("latin: yes");
   const extraSymbols = (puzzle.symbols ?? []).filter((x) => !puzzle.solution.includes(x));
   if (extraSymbols.length) out.push(`symbols: ${[...new Set([...puzzle.solution.filter(Boolean), ...extraSymbols])].sort().join(" ")}`);
   const grid = (name, items) => {
@@ -192,7 +196,7 @@ export function formatPuzzle(puzzle) {
 
 // ---- reading
 
-const KNOWN = new Set(["title", "author", "rules", "size", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "outside", "colours", "cages"]);
+const KNOWN = new Set(["title", "author", "rules", "size", "latin", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "outside", "colours", "cages"]);
 
 // A puzzle from text (see the top of this file): { puzzle, errors }, with errors a list of problems (each a
 // message with a line number), and puzzle null if it has no size.
@@ -258,6 +262,10 @@ export function parsePuzzle(text) {
     }
     if (key === "size") continue;
     if (key === "title" || key === "author") puzzle[key] = section.value;
+    else if (key === "latin") {
+      if (/^(yes|true)$/i.test(section.value.trim())) puzzle.latin = true;
+      else if (!/^(no|false)$/i.test(section.value.trim())) errors.push(`Line ${section.at}: expected “latin: yes” or “latin: no”`);
+    }
     else if (key === "symbols") {
       const tokens = section.value.split(/\s+/).filter(Boolean);
       for (const t of tokens) if ([...t].length > 1) errors.push(`Line ${section.at}: “${t}” isn't a single character`);
@@ -379,6 +387,51 @@ export function checkPuzzle(puzzle) {
   return { missing, repeats, playable: missing === 0 };
 }
 
+// ---- Latin squares
+
+// What a Latin square solution needs (see latinCount and latinFill): { n, symbols, grid, problems, short }, with
+// symbols the n it uses (1 to n, or with anySymbols those in the solution and on the pad), grid the solution as
+// numbers (the place of each symbol in symbols, from 1, and 0 for none), problems what rules a Latin square out
+// (null n and grid if it isn't square), and short how many more symbols the pad needs (with anySymbols).
+export function latinOf(puzzle, anySymbols) {
+  const { width, height, solution } = puzzle;
+  if (width !== height) return { n: null, symbols: [], grid: null, problems: ["a Latin square needs a square grid"], short: 0 };
+  const n = width;
+  const problems = [];
+  let symbols;
+  if (anySymbols) {
+    symbols = symbolsOf(puzzle, true);
+    if (symbols.length > n) problems.push(`the solution and pad have ${symbols.length} symbols, but a ${n} × ${n} Latin square has ${n}`);
+  } else {
+    symbols = [..."123456789"].slice(0, n);
+    const over = [...solution.keys()].filter((c) => solution[c] && !symbols.includes(solution[c]));
+    if (over.length) {
+      const where = over.slice(0, 3).map((c) => `${cellName(width, c)} has ${solution[c]}`).join(", ") + (over.length > 3 ? `, and ${over.length - 3} more` : "");
+      problems.push(`${where}, but a ${n} × ${n} Latin square has only 1 to ${n}`);
+    }
+  }
+  const grid = problems.length ? null : solution.map((s) => symbols.indexOf(s) + 1);
+  return { n, symbols, grid, problems, short: Math.max(0, n - symbols.length) };
+}
+
+// The ways to finish a Latin square solution: { count, gaveUp }, counting up to limit, and giving up after trying
+// steps cells (null with problems, see latinOf).
+export function latinCount(puzzle, anySymbols, { limit = 101, steps = 20000 } = {}) {
+  const { n, grid } = latinOf(puzzle, anySymbols);
+  if (!grid) return null;
+  const { count, gaveUp } = solver(n, rowsAndColumns(n)).solve(grid, { limit, steps });
+  return { count, gaveUp };
+}
+
+// A Latin square solution, finished at random (the symbol for each cell), or null if there's no way to (or none was
+// found within steps), or the pad doesn't have enough symbols.
+export function latinFill(puzzle, anySymbols, { random = Math.random, steps = 50000 } = {}) {
+  const { n, symbols, grid, short } = latinOf(puzzle, anySymbols);
+  if (!grid || short) return null;
+  const { solution } = solver(n, rowsAndColumns(n)).solve(grid, { limit: 1, random, steps });
+  return solution && solution.map((d) => symbols[d - 1]);
+}
+
 // ---- changing
 
 // A puzzle at a new size, keeping what's in the cells (and edges) both sizes have.
@@ -427,6 +480,9 @@ export function layoutCustom(puzzle, { editing = false, anySymbols = usesOtherSy
   }
   return {
     width, height, n: Math.max(width, height), symbols,
+    // (a Latin square, with its solution complete, n symbols and no repeats: hints can work it out step by step)
+    latin: Boolean(puzzle.latin) && !editing && width === height && symbols.length === width && solution.every(Boolean)
+      && !checkPuzzle(puzzle).repeats.length,
     givens: puzzle.given.map((g, c) => (g ? solution[c] : 0)),
     solution,
     groups,

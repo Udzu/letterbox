@@ -265,6 +265,7 @@
       <label>Author <input type="text" id="custom-author" size="12"></label>
       <label title="Width and height, up to 16">Size <input type="number" id="custom-width" min="1" max="16" style="width: 3.2em"> × <input type="number" id="custom-height" min="1" max="16" style="width: 3.2em"></label>
       <label title="Let the solution use any characters, not just 1 to 9"><input type="checkbox" id="custom-any"> Any symbols</label>
+      <label title="The solution is a Latin square: each symbol once in each row and column. The editor says how many ways there are to finish it, and can fill in the rest"><input type="checkbox" id="custom-latin"> Latin square</label>
     </div>
     <label class="rules-field">Rules <textarea id="custom-rules" rows="2" placeholder="e.g. Fill each row and column with 1 to 6."></textarea></label>
     <div class="row save-row">
@@ -4156,6 +4157,7 @@ colours:
     for (const key2 of ["title", "author"]) if (puzzle[key2]) out.push(`${key2}: ${puzzle[key2]}`);
     if (puzzle.rules) out.push(`rules: ${puzzle.rules.replace(/\n\s*\n/g, "\n")}`);
     out.push(`size: ${width}x${height}`);
+    if (puzzle.latin) out.push("latin: yes");
     const extraSymbols = (puzzle.symbols ?? []).filter((x) => !puzzle.solution.includes(x));
     if (extraSymbols.length) out.push(`symbols: ${[.../* @__PURE__ */ new Set([...puzzle.solution.filter(Boolean), ...extraSymbols])].sort().join(" ")}`);
     const grid = (name, items) => {
@@ -4182,7 +4184,7 @@ colours:
     return `${out.join("\n")}
 `;
   }
-  var KNOWN = /* @__PURE__ */ new Set(["title", "author", "rules", "size", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "outside", "colours", "cages"]);
+  var KNOWN = /* @__PURE__ */ new Set(["title", "author", "rules", "size", "latin", "symbols", "solution", "given", "regions", "lines", "edges", "labels", "outside", "colours", "cages"]);
   function parsePuzzle(text) {
     const errors = [];
     const lines = text.replace(/\r/g, "").split("\n");
@@ -4240,7 +4242,10 @@ colours:
       }
       if (key2 === "size") continue;
       if (key2 === "title" || key2 === "author") puzzle[key2] = section.value;
-      else if (key2 === "symbols") {
+      else if (key2 === "latin") {
+        if (/^(yes|true)$/i.test(section.value.trim())) puzzle.latin = true;
+        else if (!/^(no|false)$/i.test(section.value.trim())) errors.push(`Line ${section.at}: expected \u201Clatin: yes\u201D or \u201Clatin: no\u201D`);
+      } else if (key2 === "symbols") {
         const tokens = section.value.split(/\s+/).filter(Boolean);
         for (const t of tokens) if ([...t].length > 1) errors.push(`Line ${section.at}: \u201C${t}\u201D isn't a single character`);
         puzzle.symbols = [...new Set(tokens.map((t) => [...t][0]))];
@@ -4344,6 +4349,38 @@ colours:
     }
     return { missing, repeats, playable: missing === 0 };
   }
+  function latinOf(puzzle, anySymbols) {
+    const { width, height, solution } = puzzle;
+    if (width !== height) return { n: null, symbols: [], grid: null, problems: ["a Latin square needs a square grid"], short: 0 };
+    const n = width;
+    const problems = [];
+    let symbols;
+    if (anySymbols) {
+      symbols = symbolsOf(puzzle, true);
+      if (symbols.length > n) problems.push(`the solution and pad have ${symbols.length} symbols, but a ${n} \xD7 ${n} Latin square has ${n}`);
+    } else {
+      symbols = [..."123456789"].slice(0, n);
+      const over = [...solution.keys()].filter((c) => solution[c] && !symbols.includes(solution[c]));
+      if (over.length) {
+        const where = over.slice(0, 3).map((c) => `${cellName(width, c)} has ${solution[c]}`).join(", ") + (over.length > 3 ? `, and ${over.length - 3} more` : "");
+        problems.push(`${where}, but a ${n} \xD7 ${n} Latin square has only 1 to ${n}`);
+      }
+    }
+    const grid = problems.length ? null : solution.map((s) => symbols.indexOf(s) + 1);
+    return { n, symbols, grid, problems, short: Math.max(0, n - symbols.length) };
+  }
+  function latinCount(puzzle, anySymbols, { limit = 101, steps = 2e4 } = {}) {
+    const { n, grid } = latinOf(puzzle, anySymbols);
+    if (!grid) return null;
+    const { count: count2, gaveUp } = solver(n, rowsAndColumns(n)).solve(grid, { limit, steps });
+    return { count: count2, gaveUp };
+  }
+  function latinFill(puzzle, anySymbols, { random = Math.random, steps = 5e4 } = {}) {
+    const { n, symbols, grid, short } = latinOf(puzzle, anySymbols);
+    if (!grid || short) return null;
+    const { solution } = solver(n, rowsAndColumns(n)).solve(grid, { limit: 1, random, steps });
+    return solution && solution.map((d) => symbols[d - 1]);
+  }
   function resizePuzzle(puzzle, width, height) {
     const resized = { ...blankPuzzle(width, height), title: puzzle.title, author: puzzle.author, rules: puzzle.rules, symbols: puzzle.symbols ?? [], extra: puzzle.extra };
     const at = (cell) => {
@@ -4383,6 +4420,8 @@ colours:
       height,
       n: Math.max(width, height),
       symbols,
+      // (a Latin square, with its solution complete, n symbols and no repeats: hints can work it out step by step)
+      latin: Boolean(puzzle.latin) && !editing && width === height && symbols.length === width && solution.every(Boolean) && !checkPuzzle(puzzle).repeats.length,
       givens: puzzle.given.map((g, c) => g ? solution[c] : 0),
       solution,
       groups,
@@ -4542,6 +4581,8 @@ colours:
     ["cages", "Cages", "Draw dashed cages round cells"]
   ];
   var CLEARS = { solution: "solution", given: "givens", label: "labels", colour: "colours", lines: "lines", edges: "edges", cages: "cages" };
+  var FILL_TITLE = "Fill in the rest of the solution with a random Latin square (it doesn't take the other clues into account)";
+  var capital2 = (text) => text[0].toUpperCase() + text.slice(1);
   var SIDES3 = [["\u2191", "top", 0, -1], ["\u2192", "right", 1, 0], ["\u2193", "bottom", 0, 1], ["\u2190", "left", -1, 0]];
   function createEditor(board2, { onPlay }) {
     let draft = loadDraft();
@@ -4615,8 +4656,8 @@ colours:
       const entries = emptyEntries(puzzle.width * puzzle.height);
       entries.values = layout.solution.map((v, c) => puzzle.given[c] ? 0 : v);
       board2.refresh(layout, entries);
-      showStatus();
       showPanel();
+      showStatus();
     }
     const editor2 = {
       key(e) {
@@ -4778,10 +4819,12 @@ colours:
       const sideButtons = () => el("div", { className: "sides" }, ...SIDES3.map(([arrow, name, dx, dy]) => button(arrow, `The ${name} side of the selected cells`, () => side(dx, dy))));
       const parts = {
         solution: () => {
-          const symbols = draft.anySymbols ? symbolsOf(puzzle, true) : [..."123456789"];
+          const fill = puzzle.latin && el("div", { className: "row" }, button("Fill", FILL_TITLE, fillLatin, { id: "latin-fill" }));
+          const digits = puzzle.latin && puzzle.width === puzzle.height ? Math.min(9, puzzle.width) : 9;
+          const symbols = draft.anySymbols ? symbolsOf(puzzle, true) : [..."123456789"].slice(0, digits);
           const unused = draft.anySymbols ? symbols.filter((x) => !puzzle.solution.includes(x)) : [];
           const pad = el("div", { className: "editor-pad" }, ...symbols.map((x) => button(x, `Put ${x} in the selected cells${unused.includes(x) ? " (the solution doesn't use it yet)" : ""}`, () => setSolution(x), { className: unused.includes(x) ? "unused" : "" })));
-          if (!draft.anySymbols) return [pad, el("p", { className: "editor-note" }, "Type 1 to 9 into the selected cells.")];
+          if (!draft.anySymbols) return [pad, fill, el("p", { className: "editor-note" }, `Type 1 to ${symbols.length} into the selected cells.`)].filter(Boolean);
           const input = el("input", { type: "text", id: "symbol-text", size: 4, placeholder: "e.g. A" });
           const take = (f) => {
             const symbol = [...input.value.trim()][0];
@@ -4794,6 +4837,7 @@ colours:
           input.addEventListener("keydown", (e) => e.key === "Enter" && put());
           return [
             pad,
+            fill,
             el(
               "div",
               { className: "row" },
@@ -4803,7 +4847,7 @@ colours:
               unused.length > 0 && button("Take off unused", "Take the symbols the solution doesn't use off the pad", () => edit((p) => p.symbols = (p.symbols ?? []).filter((x) => p.solution.includes(x))))
             ),
             el("p", { className: "editor-note" }, "Type any character into the selected cells, or put one in the box. The pad shows the symbols the solution uses, and any added to it (dashed, until the solution uses them).")
-          ];
+          ].filter(Boolean);
         },
         given: () => [
           el("p", { className: "editor-note" }, "Click or tap a cell to show its solution at the start (or not), or drag across several. Given cells are in black; the rest are faded.")
@@ -4878,15 +4922,65 @@ colours:
     $2("editor-redo").onclick = redo;
     $2("editor-delete").onclick = () => clear();
     $2("editor-clear").onclick = () => clear(true);
-    function showStatus() {
-      const { missing, repeats } = checkPuzzle(draft.puzzle);
-      const total = draft.puzzle.width * draft.puzzle.height;
+    let counted = { key: null, result: null };
+    let countTimer = null;
+    const countKey = () => JSON.stringify([draft.puzzle.solution, draft.puzzle.symbols, draft.anySymbols]);
+    function waysText({ count: count2, gaveUp }) {
+      const ways = (k) => `${k.toLocaleString()} ${k === 1 ? "way" : "ways"}`;
+      if (count2 > 100) return "over 100 ways to finish it as a Latin square";
+      if (gaveUp) return count2 ? `at least ${ways(count2)} to finish it as a Latin square` : "couldn't tell whether it can be finished as a Latin square";
+      return count2 ? `${ways(count2)} to finish it as a Latin square` : "no way to finish it as a Latin square";
+    }
+    function showStatus(note2 = "") {
+      const { puzzle } = draft;
+      const { missing, repeats } = checkPuzzle(puzzle);
+      const total = puzzle.width * puzzle.height;
       const parts = [missing ? `Solution: ${(total - missing).toLocaleString()} of ${total.toLocaleString()} cells` : "Solution complete"];
-      const { width, height } = draft.puzzle;
+      const { width, height } = puzzle;
       const clipped = board2.clippedLabels.map((c) => c < width * height ? cellName(width, c) : outsideName(...outsideSlots(width, height)[c - width * height]));
       if (clipped.length) parts.push(`the label${clipped.length > 1 ? "s" : ""} in ${clipped.join(", ")} ${clipped.length > 1 ? "are" : "is"} too long to show in full`);
       if (repeats.length) parts.push(repeats.slice(0, 3).join(", ") + (repeats.length > 3 ? `, and ${repeats.length - 3} more` : ""));
-      $2("editor-status").textContent = parts.join(" \xB7 ");
+      clearTimeout(countTimer);
+      let unfillable = null;
+      if (puzzle.latin) {
+        const { problems, short } = latinOf(puzzle, draft.anySymbols);
+        parts.push(...problems);
+        if (problems.length) unfillable = capital2(problems[0]);
+        else if (repeats.length) unfillable = `The solution repeats a symbol (${repeats[0]})`;
+        else if (!missing) {
+          parts[0] = "Solution complete: a Latin square";
+          unfillable = "The solution is already complete";
+        } else {
+          if (counted.key === countKey()) {
+            parts.push(waysText(counted.result));
+            if (!counted.result.count && !counted.result.gaveUp) unfillable = "There's no way to finish it as a Latin square";
+          } else {
+            countTimer = setTimeout(() => {
+              counted = { key: countKey(), result: latinCount(puzzle, draft.anySymbols) };
+              showStatus(note2);
+            }, 300);
+          }
+          if (short) {
+            parts.push(`Fill needs ${puzzle.width} symbols: add ${short} more to the pad`);
+            unfillable = `Fill needs ${puzzle.width} symbols: add ${short} more to the pad first`;
+          }
+        }
+      }
+      const fillEl = $2("latin-fill");
+      if (fillEl) {
+        fillEl.disabled = Boolean(unfillable);
+        fillEl.title = unfillable ? `${unfillable}.` : FILL_TITLE;
+      }
+      $2("editor-status").textContent = [note2, ...parts].filter(Boolean).join(" \xB7 ");
+    }
+    function fillLatin() {
+      const result = counted.key === countKey() ? counted.result : null;
+      const filled = latinFill(draft.puzzle, draft.anySymbols);
+      if (!filled) return showStatus("Couldn't find a way to finish it as a Latin square");
+      const before = draft.puzzle.solution.filter((s) => !s).length;
+      edit((p) => p.solution = filled);
+      const ways = result && (result.count > 100 ? "of over 100 ways" : result.gaveUp ? "" : `of ${result.count.toLocaleString()} ${result.count === 1 ? "way" : "ways"}`);
+      showStatus(`Filled in ${before.toLocaleString()} ${before === 1 ? "cell" : "cells"}${ways ? ` (one ${ways})` : ""}`);
     }
     function showFields() {
       const { puzzle } = draft;
@@ -4896,6 +4990,7 @@ colours:
       $2("custom-width").value = puzzle.width;
       $2("custom-height").value = puzzle.height;
       $2("custom-any").checked = draft.anySymbols;
+      $2("custom-latin").checked = Boolean(puzzle.latin);
     }
     for (const field of ["title", "author", "rules"]) {
       $2(`custom-${field}`).addEventListener("input", (e) => {
@@ -4916,6 +5011,12 @@ colours:
         replace({ ...draft, puzzle: resizePuzzle(draft.puzzle, width, height) });
       });
     }
+    $2("custom-latin").addEventListener("change", (e) => {
+      edit((p) => {
+        if (e.target.checked) p.latin = true;
+        else delete p.latin;
+      });
+    });
     $2("custom-any").addEventListener("change", (e) => {
       if (!e.target.checked && usesOtherSymbols(draft.puzzle)) {
         e.target.checked = true;
@@ -5507,7 +5608,7 @@ ${puzzle.author.trim()}`;
       checked = messageEl.textContent = "The selected number is wrong: fix it first.";
       return;
     }
-    if (active === "custom") {
+    if (active === "custom" && !puzzle.latin) {
       const empty = puzzle.givens.map((g, c) => g || values[c] || !puzzle.solution[c] ? -1 : c).filter((c) => c >= 0);
       const chosen = board.selected.length === 1 && empty.includes(board.selected[0]) ? board.selected[0] : empty[Math.floor(Math.random() * empty.length)];
       if (chosen === void 0) {
@@ -5521,10 +5622,12 @@ ${puzzle.author.trim()}`;
       return;
     }
     const grid = puzzle.givens.map((g, c) => g || values[c]);
-    const hint = findHint({ ...puzzle, ...tabs[active].variant.logic?.(puzzle) }, grid);
-    const [before, after] = hintText(hint, puzzle);
+    const n = puzzle.n;
+    const rules = active === "custom" ? { groups: rowsAndColumns(n), groupNames: [...new Array(n).fill("row"), ...new Array(n).fill("column")] } : tabs[active].variant.logic?.(puzzle);
+    const hint = findHint({ ...puzzle, ...rules }, grid);
+    const [before, after] = hintText(hint, { ...puzzle, ...rules });
     board.showHint(hint.cell, hint.area);
-    pending = { cell: hint.cell, value: hint.value, text: explainHint(hint, puzzle) ?? after, area: hint.area, marked: hint.marked ?? [] };
+    pending = { cell: hint.cell, value: hint.value, text: explainHint(hint, { ...puzzle, ...rules }) ?? after, area: hint.area, marked: hint.marked ?? [] };
     checked = messageEl.textContent = `${before} Click Hint again to fill it in.`;
   });
   var tryEl = $3("try");

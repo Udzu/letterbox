@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blankPuzzle, checkPuzzle, formatPuzzle, groupsOf, parsePuzzle, regionsOf, symbolsOf, usesOtherSymbols } from "../src/squares/custom.js";
+import { blankPuzzle, checkPuzzle, formatPuzzle, groupsOf, latinCount, latinFill, latinOf, parsePuzzle, regionsOf, symbolsOf, usesOtherSymbols } from "../src/squares/custom.js";
 
 const EXAMPLE = `Squares puzzle
 title: Little Futoshiki
@@ -147,4 +147,28 @@ test("the format's example on the page reads without problems", async () => {
   assert.ok(checkPuzzle(puzzle).playable);
   assert.deepEqual(checkPuzzle(puzzle).repeats, []);
   assert.equal(groupsOf(puzzle).filter(([name]) => name === "region").length, 4);
+});
+
+test("Latin squares: the setting is kept, checked, counted and filled in", () => {
+  const text = "Squares puzzle\nsize: 3x3\nlatin: yes\n\nsolution:\n1 2 3\n. . .\n. . .\n";
+  const { puzzle, errors } = parsePuzzle(text);
+  assert.deepEqual(errors, []);
+  assert.equal(puzzle.latin, true);
+  assert.equal(formatPuzzle(puzzle), text);
+  assert.equal(parsePuzzle("size: 2x2\nlatin: no").puzzle.latin, undefined);
+  assert.match(parsePuzzle("size: 2x2\nlatin: maybe").errors[0], /latin: yes/);
+  // a first row of 3 leaves two ways to finish (the second row a shift either way)
+  assert.deepEqual(latinCount(puzzle, false), { count: 2, gaveUp: false });
+  const filled = latinFill(puzzle, false, { random: () => 0.5 });
+  assert.deepEqual(filled.slice(0, 3), ["1", "2", "3"]);
+  assert.deepEqual(checkPuzzle({ ...puzzle, solution: filled }), { missing: 0, repeats: [], playable: true });
+  // what rules one out: not square, a digit past n, too many symbols; and a dead end has no way to finish
+  assert.deepEqual(latinOf(blankPuzzle(3, 2), false).problems, ["a Latin square needs a square grid"]);
+  assert.match(latinOf(parsePuzzle("size: 2x2\nsolution:\n1 3").puzzle, false).problems[0], /^r1c2 has 3, but a 2 × 2 Latin square has only 1 to 2$/);
+  assert.match(latinOf(parsePuzzle("size: 2x2\nsolution:\nA B\nC .").puzzle, true).problems[0], /3 symbols/);
+  assert.equal(latinOf(parsePuzzle("size: 3x3\nsolution:\nA B").puzzle, true).short, 1);
+  assert.equal(latinFill(parsePuzzle("size: 3x3\nsolution:\nA B").puzzle, true), null);
+  const dead = parsePuzzle("size: 3x3\nsolution:\n1 2 .\n. . 3").puzzle; // (r1c3 needs the 3 its column has)
+  assert.deepEqual(latinCount(dead, false), { count: 0, gaveUp: false });
+  assert.equal(latinFill(dead, false), null);
 });

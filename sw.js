@@ -25,7 +25,7 @@ const FILES = {
   "playlists.html": "106060d153a0",
   "rhymes.html": "39ff3b7b3496",
   "shading.html": "2f9fdaec3684",
-  "squares.html": "0ed6d21cc861",
+  "squares.html": "4fd7b3386640",
   "stage.html": "ac240965db82",
   "tidy.html": "8d9eda68181d",
   "toggles.html": "d2b3e0f68682",
