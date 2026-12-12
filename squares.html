@@ -832,18 +832,20 @@ colours:
   var FUTOSHIKI_SIZES = [4, 5, 6, 7, 8, 9];
   var EASY_CLUES = 0.6;
   var CLUES = ["signs", "mixed", "arithmetic"];
-  var fitsClue = ({ op, k }, x, y) => op === "+" ? Math.abs(x - y) === k : x === k * y || y === k * x;
+  var fitsClue = ({ op, k }, x, y) => op === "+" ? Math.abs(x - y) === k : op === "|" ? x !== y && (x % y === 0 || y % x === 0) : x === k * y || y === k * x;
+  var clueText = ({ op, k }) => op === "+" ? `\xB1${k}` : op === "|" ? "\xD7?" : `\xD7${k}`;
   function clueCages(n, arithmetic = []) {
     return arithmetic.map((clue2) => {
       const tuples = [];
       for (let x = 1; x <= n; x++) for (let y = 1; y <= n; y++) if (x !== y && fitsClue(clue2, x, y)) tuples.push([x, y]);
-      return { cells: clue2.cells, tuples, kind: "arithmetic", clue: { op: clue2.op, k: clue2.k } };
+      return { cells: clue2.cells, tuples, kind: "arithmetic", clue: clue2.op === "|" ? { op: "|" } : { op: clue2.op, k: clue2.k } };
     });
   }
   var brokenClues = (arithmetic = [], values) => arithmetic.filter(({ cells: [a, b], ...clue2 }) => values[a] && values[b] && !fitsClue(clue2, values[a], values[b])).flatMap((c) => c.cells);
   function clueFor2(x, y, random) {
     const [small, big] = x < y ? [x, y] : [y, x];
-    return big % small === 0 && random() < 0.7 ? { op: "\xD7", k: big / small } : { op: "+", k: big - small };
+    if (big % small !== 0 || random() >= 0.7) return { op: "+", k: big - small };
+    return random() < 1 / 3 ? { op: "|" } : { op: "\xD7", k: big / small };
   }
   function generateFutoshiki(n, difficulty = "medium", { random = Math.random, time = 1e3, clues: kinds = "signs" } = {}) {
     const groups = rowsAndColumns(n);
@@ -1649,14 +1651,15 @@ colours:
     const d = dx ? `M${x - dx * w} ${y - h}L${x + dx * w} ${y}L${x - dx * w} ${y + h}` : `M${x - h} ${y - dy * w}L${x} ${y + dy * w}L${x + h} ${y - dy * w}`;
     return `<path class="sign-halo" d="${d}"/><path class="sign" d="${d}"/>`;
   }
-  function arithmeticText(n, { cells: [a, b], op, k }) {
+  function arithmeticText(n, clue2) {
+    const [a, b] = clue2.cells;
     const x = (a % n + b % n + 1) / 2;
     const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
-    return `<text class="edge-text" x="${x}" y="${y}">${op === "+" ? "\xB1" : "\xD7"}${k}</text>`;
+    return `<text class="edge-text" x="${x}" y="${y}">${clueText(clue2)}</text>`;
   }
   var CLUE_NAMES = { signs: "Signs", mixed: "Signs and arithmetic", arithmetic: "Arithmetic" };
   var SIGN_RULE = "each sign between two cells points to the smaller number";
-  var ARITHMETIC_RULE = "\xB1k between two cells means their numbers differ by k, and \xD7k that one is k times the other";
+  var ARITHMETIC_RULE = "\xB1k between two cells means their numbers differ by k, \xD7k that one is k times the other, and \xD7? that one is a multiple of the other";
   var plural = (k, word) => `${k} ${k === 1 ? word : `${word}s`}`;
   var futoshiki = {
     name: "Futoshiki",
@@ -1665,7 +1668,7 @@ colours:
     options: [{
       key: "clues",
       label: "Clues",
-      title: "Signs: which of two cells is smaller. Arithmetic: \xB1k, two cells differ by k; \xD7k, one is k times the other. Or a mix of both (for the next new puzzle)",
+      title: "Signs: which of two cells is smaller. Arithmetic: \xB1k, two cells differ by k; \xD7k, one is k times the other; \xD7?, one is a multiple of the other. Or a mix of both (for the next new puzzle)",
       choices: CLUES.map((c) => [c, CLUE_NAMES[c]]),
       of: (p) => p.clues ?? "signs",
       summary: { signs: "signs only", mixed: "signs and arithmetic clues", arithmetic: "arithmetic clues only" }
@@ -1689,7 +1692,7 @@ colours:
       const parts = [givenCount(givens), clues !== "arithmetic" && plural(less.length, "sign"), clues !== "signs" && plural(arithmetic.length, "arithmetic clue")].filter(Boolean);
       return `${n} \xD7 ${n}, ${difficulty}, ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)} given.`;
     },
-    valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1]))) && (p.clues === void 0 ? p.arithmetic === void 0 : CLUES.includes(p.clues) && Array.isArray(p.arithmetic) && isPairs(p.arithmetic.map((c) => c?.cells), p.n) && p.arithmetic.every(({ op, k }) => ["+", "\xD7"].includes(op) && Number.isInteger(k) && (op === "+" ? k >= 1 && k < p.n : k >= 2 && k <= p.n)))
+    valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1]))) && (p.clues === void 0 ? p.arithmetic === void 0 : CLUES.includes(p.clues) && Array.isArray(p.arithmetic) && isPairs(p.arithmetic.map((c) => c?.cells), p.n) && p.arithmetic.every(({ op, k }) => op === "|" ? k === void 0 : ["+", "\xD7"].includes(op) && Number.isInteger(k) && (op === "+" ? k >= 1 && k < p.n : k >= 2 && k <= p.n)))
   };
   function dotPath(n, [a, b], hollow = false) {
     const x = (a % n + b % n + 1) / 2;
@@ -2244,18 +2247,20 @@ colours:
   var FUTOSHIKI_SIZES = [4, 5, 6, 7, 8, 9];
   var EASY_CLUES = 0.6;
   var CLUES = ["signs", "mixed", "arithmetic"];
-  var fitsClue = ({ op, k }, x, y) => op === "+" ? Math.abs(x - y) === k : x === k * y || y === k * x;
+  var fitsClue = ({ op, k }, x, y) => op === "+" ? Math.abs(x - y) === k : op === "|" ? x !== y && (x % y === 0 || y % x === 0) : x === k * y || y === k * x;
+  var clueText = ({ op, k }) => op === "+" ? `\xB1${k}` : op === "|" ? "\xD7?" : `\xD7${k}`;
   function clueCages(n, arithmetic = []) {
     return arithmetic.map((clue2) => {
       const tuples = [];
       for (let x = 1; x <= n; x++) for (let y = 1; y <= n; y++) if (x !== y && fitsClue(clue2, x, y)) tuples.push([x, y]);
-      return { cells: clue2.cells, tuples, kind: "arithmetic", clue: { op: clue2.op, k: clue2.k } };
+      return { cells: clue2.cells, tuples, kind: "arithmetic", clue: clue2.op === "|" ? { op: "|" } : { op: clue2.op, k: clue2.k } };
     });
   }
   var brokenClues = (arithmetic = [], values) => arithmetic.filter(({ cells: [a2, b], ...clue2 }) => values[a2] && values[b] && !fitsClue(clue2, values[a2], values[b])).flatMap((c) => c.cells);
   function clueFor2(x, y, random) {
     const [small, big] = x < y ? [x, y] : [y, x];
-    return big % small === 0 && random() < 0.7 ? { op: "\xD7", k: big / small } : { op: "+", k: big - small };
+    if (big % small !== 0 || random() >= 0.7) return { op: "+", k: big - small };
+    return random() < 1 / 3 ? { op: "|" } : { op: "\xD7", k: big / small };
   }
   function generateFutoshiki(n, difficulty = "medium", { random = Math.random, time = 1e3, clues: kinds = "signs" } = {}) {
     const groups = rowsAndColumns(n);
@@ -3062,14 +3067,15 @@ colours:
     const d = dx ? `M${x - dx * w} ${y - h}L${x + dx * w} ${y}L${x - dx * w} ${y + h}` : `M${x - h} ${y - dy * w}L${x} ${y + dy * w}L${x + h} ${y - dy * w}`;
     return `<path class="sign-halo" d="${d}"/><path class="sign" d="${d}"/>`;
   }
-  function arithmeticText(n, { cells: [a2, b], op, k }) {
+  function arithmeticText(n, clue2) {
+    const [a2, b] = clue2.cells;
     const x = (a2 % n + b % n + 1) / 2;
     const y = (Math.floor(a2 / n) + Math.floor(b / n) + 1) / 2;
-    return `<text class="edge-text" x="${x}" y="${y}">${op === "+" ? "\xB1" : "\xD7"}${k}</text>`;
+    return `<text class="edge-text" x="${x}" y="${y}">${clueText(clue2)}</text>`;
   }
   var CLUE_NAMES = { signs: "Signs", mixed: "Signs and arithmetic", arithmetic: "Arithmetic" };
   var SIGN_RULE = "each sign between two cells points to the smaller number";
-  var ARITHMETIC_RULE = "\xB1k between two cells means their numbers differ by k, and \xD7k that one is k times the other";
+  var ARITHMETIC_RULE = "\xB1k between two cells means their numbers differ by k, \xD7k that one is k times the other, and \xD7? that one is a multiple of the other";
   var plural = (k, word) => `${k} ${k === 1 ? word : `${word}s`}`;
   var futoshiki = {
     name: "Futoshiki",
@@ -3078,7 +3084,7 @@ colours:
     options: [{
       key: "clues",
       label: "Clues",
-      title: "Signs: which of two cells is smaller. Arithmetic: \xB1k, two cells differ by k; \xD7k, one is k times the other. Or a mix of both (for the next new puzzle)",
+      title: "Signs: which of two cells is smaller. Arithmetic: \xB1k, two cells differ by k; \xD7k, one is k times the other; \xD7?, one is a multiple of the other. Or a mix of both (for the next new puzzle)",
       choices: CLUES.map((c) => [c, CLUE_NAMES[c]]),
       of: (p) => p.clues ?? "signs",
       summary: { signs: "signs only", mixed: "signs and arithmetic clues", arithmetic: "arithmetic clues only" }
@@ -3102,7 +3108,7 @@ colours:
       const parts = [givenCount(givens), clues !== "arithmetic" && plural(less.length, "sign"), clues !== "signs" && plural(arithmetic.length, "arithmetic clue")].filter(Boolean);
       return `${n} \xD7 ${n}, ${difficulty}, ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)} given.`;
     },
-    valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1]))) && (p.clues === void 0 ? p.arithmetic === void 0 : CLUES.includes(p.clues) && Array.isArray(p.arithmetic) && isPairs(p.arithmetic.map((c) => c?.cells), p.n) && p.arithmetic.every(({ op, k }) => ["+", "\xD7"].includes(op) && Number.isInteger(k) && (op === "+" ? k >= 1 && k < p.n : k >= 2 && k <= p.n)))
+    valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n) && [1, p.n].includes(Math.abs(pair[0] - pair[1]))) && (p.clues === void 0 ? p.arithmetic === void 0 : CLUES.includes(p.clues) && Array.isArray(p.arithmetic) && isPairs(p.arithmetic.map((c) => c?.cells), p.n) && p.arithmetic.every(({ op, k }) => op === "|" ? k === void 0 : ["+", "\xD7"].includes(op) && Number.isInteger(k) && (op === "+" ? k >= 1 && k < p.n : k >= 2 && k <= p.n)))
   };
   function dotPath(n, [a2, b], hollow = false) {
     const x = (a2 % n + b % n + 1) / 2;
@@ -4150,10 +4156,9 @@ colours:
       const { clue: { op, k }, other } = why;
       const theirs = numbersIn(why.otherCandidates);
       const fractions = { 3: "a third", 4: "a quarter", 5: "a fifth", 6: "a sixth", 7: "a seventh", 8: "an eighth", 9: "a ninth" };
-      const relation = op === "+" ? `${k} more or less than` : k === 2 ? "twice or half" : `${k} times or ${fractions[k] ?? `1/${k}`} of`;
-      const fits2 = (x, y) => op === "+" ? Math.abs(x - y) === k : x === k * y || y === k * x;
-      const allowed = Array.from({ length: n }, (_, i) => i + 1).filter((x) => theirs.some((y) => fits2(x, y)));
-      const symbol = op === "+" ? `\xB1${k}` : `\xD7${k}`;
+      const relation = op === "+" ? `${k} more or less than` : op === "|" ? "a multiple or a factor of" : k === 2 ? "twice or half" : `${k} times or ${fractions[k] ?? `1/${k}`} of`;
+      const allowed = Array.from({ length: n }, (_, i) => i + 1).filter((x) => theirs.some((y) => fitsClue(why.clue, x, y)));
+      const symbol = clueText(why.clue);
       return `The ${symbol} between it and row ${row(other)}, column ${col(other)} needs it ${relation} that cell's number, which ${theirs.length === 1 ? `must be ${theirs[0]}` : `can only be ${join(theirs, "or")}`}` + (allowed.length > 1 ? `: of ${join(allowed, "and")}, only ${value} isn't already in its row or column.` : `, leaving only ${value}.`);
     }
     if (rule === "clue") {

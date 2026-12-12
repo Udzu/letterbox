@@ -1,7 +1,8 @@
 // Futoshiki: an n × n Latin square with some numbers given, and signs between some neighbouring cells saying which
 // of the two is smaller. A sign is a pair of cells [a, b], with a's number less than b's.
 // With arithmetic clues, some neighbours have instead a clue { cells: [a, b] (a < b), op, k }: op "+" for numbers
-// that differ by k (shown as ±k), "×" for one k times the other (shown as ×k). CLUES are the kinds of clue a
+// that differ by k (shown as ±k), "×" for one k times the other (shown as ×k), or "|" (with no k) for one a multiple
+// of the other (shown as ×?). CLUES are the kinds of clue a
 // puzzle may have: signs, both (mixed), or arithmetic clues alone.
 
 import { rowsAndColumns, shuffle, solver } from "./latin.js";
@@ -14,7 +15,12 @@ const EASY_CLUES = 0.6;
 export const CLUES = ["signs", "mixed", "arithmetic"];
 
 // Whether two numbers fit an arithmetic clue.
-export const fitsClue = ({ op, k }, x, y) => (op === "+" ? Math.abs(x - y) === k : x === k * y || y === k * x);
+export const fitsClue = ({ op, k }, x, y) => (op === "+" ? Math.abs(x - y) === k
+  : op === "|" ? x !== y && (x % y === 0 || y % x === 0)
+  : x === k * y || y === k * x);
+
+// How a clue is shown: ±k, ×k or ×?.
+export const clueText = ({ op, k }) => (op === "+" ? `±${k}` : op === "|" ? "×?" : `×${k}`);
 
 // The arithmetic clues as cages of two cells (of kind "arithmetic", with the clue's op and k), each with the pairs
 // of numbers it allows, for the solver (and hints).
@@ -22,7 +28,7 @@ export function clueCages(n, arithmetic = []) {
   return arithmetic.map((clue) => {
     const tuples = [];
     for (let x = 1; x <= n; x++) for (let y = 1; y <= n; y++) if (x !== y && fitsClue(clue, x, y)) tuples.push([x, y]);
-    return { cells: clue.cells, tuples, kind: "arithmetic", clue: { op: clue.op, k: clue.k } };
+    return { cells: clue.cells, tuples, kind: "arithmetic", clue: clue.op === "|" ? { op: "|" } : { op: clue.op, k: clue.k } };
   });
 }
 
@@ -30,11 +36,12 @@ export function clueCages(n, arithmetic = []) {
 export const brokenClues = (arithmetic = [], values) =>
   arithmetic.filter(({ cells: [a, b], ...clue }) => values[a] && values[b] && !fitsClue(clue, values[a], values[b])).flatMap((c) => c.cells);
 
-// The arithmetic clue for two numbers, at random: one times the other where it divides it (more often than not),
-// else their difference.
+// The arithmetic clue for two numbers, at random: where one divides the other, more often than not one times the
+// other (a third of those just as a multiple), else their difference.
 function clueFor(x, y, random) {
   const [small, big] = x < y ? [x, y] : [y, x];
-  return big % small === 0 && random() < 0.7 ? { op: "×", k: big / small } : { op: "+", k: big - small };
+  if (big % small !== 0 || random() >= 0.7) return { op: "+", k: big - small };
+  return random() < 1 / 3 ? { op: "|" } : { op: "×", k: big / small };
 }
 
 // A new puzzle: { givens, less, arithmetic, solution }, with a single solution. It starts with every number and a

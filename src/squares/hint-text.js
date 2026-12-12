@@ -3,6 +3,7 @@
 // some kinds, what the reasons refer to (Chesudoku's pieces, Renzoku's dots). Gives null for hints with no why.
 
 import { PIECE_NAMES } from "./chesudoku.js";
+import { clueText, fitsClue } from "./futoshiki.js";
 
 const join = (items, word = "and") => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}`);
 const numbersIn = (mask) => Array.from({ length: 31 }, (_, i) => i + 1).filter((d) => mask & (1 << (d - 1)));
@@ -92,11 +93,10 @@ export function explainHint(hint, puzzle) {
     const { clue: { op, k }, other } = why;
     const theirs = numbersIn(why.otherCandidates);
     const fractions = { 3: "a third", 4: "a quarter", 5: "a fifth", 6: "a sixth", 7: "a seventh", 8: "an eighth", 9: "a ninth" };
-    const relation = op === "+" ? `${k} more or less than` : k === 2 ? "twice or half" : `${k} times or ${fractions[k] ?? `1/${k}`} of`;
+    const relation = op === "+" ? `${k} more or less than` : op === "|" ? "a multiple or a factor of" : k === 2 ? "twice or half" : `${k} times or ${fractions[k] ?? `1/${k}`} of`;
     // (the numbers the clue allows here, before what its row and column already have)
-    const fits = (x, y) => (op === "+" ? Math.abs(x - y) === k : x === k * y || y === k * x);
-    const allowed = Array.from({ length: n }, (_, i) => i + 1).filter((x) => theirs.some((y) => fits(x, y)));
-    const symbol = op === "+" ? `±${k}` : `×${k}`;
+    const allowed = Array.from({ length: n }, (_, i) => i + 1).filter((x) => theirs.some((y) => fitsClue(why.clue, x, y)));
+    const symbol = clueText(why.clue);
     return `The ${symbol} between it and row ${row(other)}, column ${col(other)} needs it ${relation} that cell's number, which ${theirs.length === 1 ? `must be ${theirs[0]}` : `can only be ${join(theirs, "or")}`}`
       + (allowed.length > 1 ? `: of ${join(allowed, "and")}, only ${value} isn't already in its row or column.` : `, leaving only ${value}.`);
   }

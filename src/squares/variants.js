@@ -15,7 +15,7 @@
 
 import { DIFFICULTIES, SUDOKU_BOXES, generate, rowsAndColumns, sudokuBoxes } from "./latin.js";
 import { CALCUDOKU_SIZES, cageMet, cageTuples, clue, generateCalcudoku } from "./calcudoku.js";
-import { CLUES, FUTOSHIKI_SIZES, brokenClues as brokenArithmetic, clueCages as arithmeticCages, generateFutoshiki } from "./futoshiki.js";
+import { CLUES, FUTOSHIKI_SIZES, brokenClues as brokenArithmetic, clueCages as arithmeticCages, clueText, generateFutoshiki } from "./futoshiki.js";
 import { RENZOKU_SIZES, brokenDots, dotCages, generateRenzoku } from "./renzoku.js";
 import { CHAIN_SIZES, generateChains, touching } from "./chains.js";
 import { JIGSAW_SIZES, joined, makeJigsaw } from "./jigsaw.js";
@@ -159,18 +159,19 @@ function signPath(n, [a, b]) {
   return `<path class="sign-halo" d="${d}"/><path class="sign" d="${d}"/>`;
 }
 
-// An arithmetic clue between two neighbouring cells, as SVG: ±k or ×k on the line between them.
-function arithmeticText(n, { cells: [a, b], op, k }) {
+// An arithmetic clue between two neighbouring cells, as SVG: ±k, ×k or ×? on the line between them.
+function arithmeticText(n, clue) {
+  const [a, b] = clue.cells;
   const x = ((a % n) + (b % n) + 1) / 2;
   const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
-  return `<text class="edge-text" x="${x}" y="${y}">${op === "+" ? "±" : "×"}${k}</text>`;
+  return `<text class="edge-text" x="${x}" y="${y}">${clueText(clue)}</text>`;
 }
 
 // Futoshiki, stored with signs (less) and, with the option of arithmetic clues, clues (CLUES: "mixed" or
 // "arithmetic", missing for signs alone) and arithmetic (see futoshiki.js).
 const CLUE_NAMES = { signs: "Signs", mixed: "Signs and arithmetic", arithmetic: "Arithmetic" };
 const SIGN_RULE = "each sign between two cells points to the smaller number";
-const ARITHMETIC_RULE = "±k between two cells means their numbers differ by k, and ×k that one is k times the other";
+const ARITHMETIC_RULE = "±k between two cells means their numbers differ by k, ×k that one is k times the other, and ×? that one is a multiple of the other";
 const plural = (k, word) => `${k} ${k === 1 ? word : `${word}s`}`;
 const futoshiki = {
   name: "Futoshiki",
@@ -179,7 +180,7 @@ const futoshiki = {
   options: [{
     key: "clues",
     label: "Clues",
-    title: "Signs: which of two cells is smaller. Arithmetic: ±k, two cells differ by k; ×k, one is k times the other. Or a mix of both (for the next new puzzle)",
+    title: "Signs: which of two cells is smaller. Arithmetic: ±k, two cells differ by k; ×k, one is k times the other; ×?, one is a multiple of the other. Or a mix of both (for the next new puzzle)",
     choices: CLUES.map((c) => [c, CLUE_NAMES[c]]),
     of: (p) => p.clues ?? "signs",
     summary: { signs: "signs only", mixed: "signs and arithmetic clues", arithmetic: "arithmetic clues only" },
@@ -208,7 +209,8 @@ const futoshiki = {
     && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
     && (p.clues === undefined ? p.arithmetic === undefined
       : CLUES.includes(p.clues) && Array.isArray(p.arithmetic) && isPairs(p.arithmetic.map((c) => c?.cells), p.n)
-        && p.arithmetic.every(({ op, k }) => ["+", "×"].includes(op) && Number.isInteger(k) && (op === "+" ? k >= 1 && k < p.n : k >= 2 && k <= p.n))),
+        && p.arithmetic.every(({ op, k }) => (op === "|" ? k === undefined
+          : ["+", "×"].includes(op) && Number.isInteger(k) && (op === "+" ? k >= 1 && k < p.n : k >= 2 && k <= p.n)))),
 };
 
 // A dot between two neighbouring cells [a, b], as SVG: a small disc on the line between them, with a white outline

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FUTOSHIKI_SIZES, brokenClues, clueCages, fitsClue, generateFutoshiki } from "../src/squares/futoshiki.js";
+import { FUTOSHIKI_SIZES, brokenClues, clueCages, clueText, fitsClue, generateFutoshiki } from "../src/squares/futoshiki.js";
 import { rowsAndColumns, solver } from "../src/squares/latin.js";
 import { VARIANTS } from "../src/squares/variants.js";
 
@@ -60,7 +60,7 @@ test("arithmetic clues: generated puzzles have one solution, clues that hold, an
         if (clues === "arithmetic") assert.equal(less.length, 0);
         for (const c of arithmetic) {
           assert.ok(fitsClue(c, solution[c.cells[0]], solution[c.cells[1]]), `${c.op}${c.k}`);
-          assert.ok(c.op === "+" ? c.k >= 1 : c.k >= 2);
+          assert.ok(c.op === "+" ? c.k >= 1 : c.op === "|" ? c.k === undefined : c.k >= 2);
         }
         const s = solver(n, rowsAndColumns(n), clueCages(n, arithmetic), less);
         const result = s.solve(givens);
@@ -72,6 +72,9 @@ test("arithmetic clues: generated puzzles have one solution, clues that hold, an
   }
   assert.ok(fitsClue({ op: "+", k: 3 }, 5, 2) && fitsClue({ op: "+", k: 3 }, 2, 5) && !fitsClue({ op: "+", k: 3 }, 2, 4));
   assert.ok(fitsClue({ op: "×", k: 3 }, 2, 6) && fitsClue({ op: "×", k: 3 }, 6, 2) && !fitsClue({ op: "×", k: 2 }, 2, 6));
+  // ×?: one a multiple of the other (anything with 1), but not the same number
+  assert.ok(fitsClue({ op: "|" }, 1, 5) && fitsClue({ op: "|" }, 6, 3) && !fitsClue({ op: "|" }, 4, 6) && !fitsClue({ op: "|" }, 2, 2));
+  assert.deepEqual([{ op: "+", k: 3 }, { op: "×", k: 2 }, { op: "|" }].map(clueText), ["±3", "×2", "×?"]);
   assert.deepEqual(brokenClues([{ cells: [0, 1], op: "×", k: 2 }], [2, 5]), [0, 1]);
   assert.deepEqual(brokenClues([{ cells: [0, 1], op: "×", k: 2 }], [2, 0]), []);
 });
@@ -84,7 +87,9 @@ test("the Futoshiki tab's clue menu: rules, drawing and stored puzzles", () => {
   const mixed = v.generate({ n: 5, difficulty: "medium", clues: "mixed" });
   assert.ok(v.valid(mixed));
   assert.equal(v.options[0].of(mixed), "mixed");
-  assert.match(v.rules(mixed), /smaller number, ±k .* differ by k, and ×k that one is k times the other\.$/);
+  assert.match(v.rules(mixed), /smaller number, ±k .* differ by k, ×k that one is k times the other, and ×\? that one is a multiple of the other\.$/);
+  assert.ok(v.valid({ ...mixed, arithmetic: [{ cells: [0, 1], op: "|" }] }));
+  assert.ok(!v.valid({ ...mixed, arithmetic: [{ cells: [0, 1], op: "|", k: 2 }] }));
   assert.ok(!v.valid({ ...mixed, arithmetic: [{ cells: [0, 1], op: "×", k: 1 }] }));
   assert.ok(!v.valid({ ...signs, arithmetic: [] })); // (clues without the setting)
   const puzzle = v.layout(mixed);
