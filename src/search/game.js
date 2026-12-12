@@ -1,9 +1,11 @@
 // The Search game's logic: making word search puzzles from a word list, and showing their clues.
 //
 // A puzzle is a size × size grid of the letters A–Z (cells numbered across the rows from 0), with words hidden along
-// straight lines in any of eight directions. Every word from the lists (of at least the minimum length) that can be
-// read along a line in the grid is one of the puzzle's words, in the one place it was hidden, or part of one: so in
-// the harder modes, where the clues don't say what the words are, any word found is a clue.
+// straight lines in any of eight directions (or four, without diagonals). Every word from the list (of at least the
+// minimum length) that can be read along a line in the grid is one of the puzzle's words, in the one place it was
+// hidden, or part of one: so in the harder modes, where the clues don't say what the words are, any word found is a
+// clue. With bent words, a word's path can turn between letters (but not use a cell twice); then no other path spells
+// one of the puzzle's words, though other list words can be read along bent paths.
 
 import { letters } from "../words/game.js";
 
@@ -14,7 +16,12 @@ export const DIFFICULTY_NAMES = { easy: "Easy", medium: "Medium", hard: "Hard", 
 
 // [rows, columns] steps: the four that read forwards (left to right or down) first, then their reverses.
 export const DIRECTIONS = [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]];
-const FORWARDS = DIRECTIONS.slice(0, 4);
+
+// The steps words can take: all eight directions, or with diagonals false only the four across and down; with
+// forwards, only those reading forwards (left to right or down, or diagonally to the right).
+export function stepsFor(diagonals = true, forwards = false) {
+  return DIRECTIONS.filter(([dr, dc], i) => (diagonals || !dr || !dc) && (!forwards || i < 4));
+}
 
 // The words a list's entries give a puzzle: each entry's letters without accents, in capitals ("Zürich" → ZURICH,
 // and with phrases, "New York" → NEWYORK), with lengths from minLength to size, in the list's order, each with the
@@ -70,6 +77,42 @@ export function lineCells(size, start, [dr, dc], length) {
   return Array.from({ length }, (_, i) => (r + dr * i) * size + c + dc * i);
 }
 
+// A random path of length cells from start, each a step (of steps) from the last and none used twice, with
+// ok(cell, i) for the i-th cell: null if none is found within a few hundred steps. Cells for which prefer(cell)
+// holds are tried first, half the time.
+function randomPath(size, start, length, steps, ok, random, prefer = () => false) {
+  if (!ok(start, 0)) return null;
+  const path = [start];
+  const used = new Set(path);
+  let budget = 300;
+  const extend = () => {
+    if (path.length === length) return true;
+    if (--budget < 0) return false;
+    const last = path.at(-1);
+    const [r, c] = [Math.floor(last / size), last % size];
+    const next = [];
+    for (const [dr, dc] of steps) {
+      const [r2, c2] = [r + dr, c + dc];
+      const cell = r2 * size + c2;
+      if (r2 >= 0 && c2 >= 0 && r2 < size && c2 < size && !used.has(cell) && ok(cell, path.length)) next.push(cell);
+    }
+    for (let i = next.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [next[i], next[j]] = [next[j], next[i]];
+    }
+    if (random() < 0.5) next.sort((a, b) => prefer(b) - prefer(a));
+    for (const cell of next) {
+      path.push(cell);
+      used.add(cell);
+      if (extend()) return true;
+      path.pop();
+      used.delete(cell);
+    }
+    return false;
+  };
+  return extend() ? path : null;
+}
+
 // Whether one word holds another, either way round (CAT in CATALOGUE or in TACT), so finding it would be ambiguous.
 const nested = (a, b) => {
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
@@ -87,15 +130,39 @@ const LETTER_TRIES = 6;
 // How many places are tried for a word before it's left out.
 const PLACE_TRIES = 30;
 const RANK_SPREAD = 1000;
+// How many random paths are found for a bent word, to pick a place from.
+const PATHS = 80;
 
-// A new puzzle: { size, difficulty, letters (a string of size² letters), words: [{ key, entry, cells }], nearMisses
-// (how many were planted) }, or null if no puzzle with the words asked for could be made in time. words are the
-// candidates (from puzzleWords), avoid a trie of every list word to keep out of the grid (other than as the
-// puzzle's words), and minLength the length from which they count. Easy puzzles have no backwards words (only left
-// to right, downwards, or diagonally down or up to the right); hard and expert ones have near misses.
-export function makePuzzle({ size, count, difficulty, words, avoid, minLength, random = Math.random, time = 1500 }) {
+// A new puzzle: { size, difficulty, minLength, bent, diagonals, letters (a string of size² letters), words: [{ key,
+// entry, cells }], nearMisses (how many were planted) }, or null if no puzzle with the words asked for could be made
+// in time. words are the candidates (from puzzleWords), avoid a trie of every list word to keep out of the grid
+// (other than as the puzzle's words), and minLength the length from which they count. Easy puzzles have no
+// backwards words (only left to right, downwards, or diagonally down or up to the right; when bent, each step one of
+// those); hard and expert ones have near misses. With bent, words' paths can turn; without diagonals, words only go
+// across and down.
+export function makePuzzle({ size, count, difficulty, words, avoid, minLength, bent = false, diagonals = true, random = Math.random, time = 1500 }) {
   const until = Date.now() + time;
-  const directions = difficulty === "easy" ? FORWARDS : DIRECTIONS;
+  const directions = stepsFor(diagonals, difficulty === "easy");
+  const mode = { steps: stepsFor(diagonals), bent };
+  // (places a word of some length could go, where ok(cell, i) holds for its i-th cell, each { cells, shared }, with
+  // shared how many cells already have its letter: every straight line, or for bent words some random paths)
+  const placesFor = (length, ok, filled) => {
+    const places = [];
+    if (bent) {
+      for (let k = 0; k < PATHS; k++) {
+        const cells = randomPath(size, Math.floor(random() * size * size), length, directions, ok, random, filled);
+        if (cells) places.push({ cells, shared: cells.filter(filled).length });
+      }
+      return places;
+    }
+    for (let start = 0; start < size * size; start++) {
+      for (const dir of directions) {
+        const cells = lineCells(size, start, dir, length);
+        if (cells && cells.every((cell, i) => ok(cell, i))) places.push({ cells, shared: cells.filter(filled).length });
+      }
+    }
+    return places;
+  };
   const weights = letterWeights(words.map((w) => w.key));
   // (cumulative weights for picking words)
   let total = 0;
@@ -123,20 +190,12 @@ export function makePuzzle({ size, count, difficulty, words, avoid, minLength, r
     const owner = new Array(size * size).fill(-1); // (the word or near miss whose letter a cell holds, if any)
     const placed = [];
     // (each word, tried in a few places; a word that won't fit is swapped for another)
-    const fits = (cells, key) => cells.every((cell, i) => grid[cell] === null || grid[cell] === key[i]);
     // (a place for a word, at random, favouring places crossing other words, which makes the grid denser; but not
     // where the hidden words' letters alone would spell an unwanted word, which filling the rest couldn't change)
     const place = (key) => {
-      const options = [];
-      for (let start = 0; start < size * size; start++) {
-        for (const dir of directions) {
-          const cells = lineCells(size, start, dir, key.length);
-          if (!cells || !fits(cells, key)) continue;
-          const shared = cells.filter((cell) => grid[cell] !== null).length;
-          if (shared === key.length) continue;
-          options.push({ cells, weight: 1 + 2 * shared });
-        }
-      }
+      const options = placesFor(key.length, (cell, i) => grid[cell] === null || grid[cell] === key[i], (cell) => grid[cell] !== null)
+        .filter(({ shared }) => shared < key.length)
+        .map(({ cells, shared }) => ({ cells, weight: 1 + 2 * shared }));
       let total = options.reduce((sum, o) => sum + o.weight, 0);
       for (let tries = 0; tries < PLACE_TRIES && options.length; tries++) {
         let x = random() * total;
@@ -147,7 +206,7 @@ export function makePuzzle({ size, count, difficulty, words, avoid, minLength, r
         const before = cells.map((cell) => grid[cell]);
         cells.forEach((cell, j) => (grid[cell] = key[j]));
         const all = [...placed, { cells }];
-        if (cells.every((cell) => !unwanted(grid, size, avoid, minLength, all, cell).length)) return cells;
+        if (cells.every((cell) => !unwanted(grid, size, avoid, minLength, all, cell, mode).length)) return cells;
         cells.forEach((cell, j) => (grid[cell] = before[j]));
       }
       return null;
@@ -183,15 +242,9 @@ export function makePuzzle({ size, count, difficulty, words, avoid, minLength, r
         miss = key.slice(0, at) + (other >= key[at] ? String.fromCharCode(other.charCodeAt(0) + 1) : other) + key.slice(at + 1);
       }
       if (holdsWord(miss) || holdsWord([...miss].reverse().join(""))) continue;
-      const options = [];
-      for (let start = 0; start < size * size; start++) {
-        for (const dir of directions) {
-          const cells = lineCells(size, start, dir, miss.length);
-          if (cells && cells.every((cell) => grid[cell] === null)) options.push(cells);
-        }
-      }
+      const options = placesFor(miss.length, (cell) => grid[cell] === null, () => false);
       if (!options.length) continue;
-      const cells = options[Math.floor(random() * options.length)];
+      const { cells } = options[Math.floor(random() * options.length)];
       cells.forEach((cell, i) => {
         grid[cell] = miss[i];
         owner[cell] = -2 - misses.length;
@@ -210,8 +263,8 @@ export function makePuzzle({ size, count, difficulty, words, avoid, minLength, r
     const isFree = new Uint8Array(size * size);
     for (const cell of free) isFree[cell] = 1;
     for (let round = 0; round < 500; round++) {
-      const found = unwanted(grid, size, avoid, minLength, placed);
-      if (!found.length) return { size, difficulty, letters: grid.join(""), words: placed, nearMisses };
+      const found = unwanted(grid, size, avoid, minLength, placed, -1, mode);
+      if (!found.length) return { size, difficulty, minLength, bent, diagonals, letters: grid.join(""), words: placed, nearMisses };
       for (const cells of found) {
         let changeable = cells.filter((cell) => isFree[cell]);
         if (!changeable.length) {
@@ -231,7 +284,7 @@ export function makePuzzle({ size, count, difficulty, words, avoid, minLength, r
         let [bestLetter, fewest] = [grid[cell], Infinity];
         for (let t = 0; t < LETTER_TRIES && fewest > 0; t++) {
           grid[cell] = randomLetter(weights, random);
-          const n = unwanted(grid, size, avoid, minLength, placed, cell).length;
+          const n = unwanted(grid, size, avoid, minLength, placed, cell, mode).length;
           if (n < fewest) [bestLetter, fewest] = [grid[cell], n];
         }
         grid[cell] = bestLetter;
@@ -255,9 +308,10 @@ export function makePuzzle({ size, count, difficulty, words, avoid, minLength, r
 }
 
 // The unwanted words in a grid (an array of letters): each a list of cells, being a word in the trie avoid, of at
-// least minLength letters, read along a line, that isn't one of the puzzle's words (words, each { cells }) or part
-// of one, in either direction. With through (a cell), only those that pass through it.
-export function unwanted(grid, size, avoid, minLength, words, through = -1) {
+// least minLength letters, read along a line (in one of steps), that isn't one of the puzzle's words (words, each
+// { cells }) or part of one, in either direction; and with bent, any other path (of steps) spelling one of the
+// puzzle's words. With through (a cell), only those that pass through it.
+export function unwanted(grid, size, avoid, minLength, words, through = -1, { steps = DIRECTIONS, bent = false } = {}) {
   // (each cell's words, as the line each lies on and its place along it)
   const along = Array.from({ length: size * size }, () => []);
   words.forEach(({ cells }, w) => cells.forEach((cell, i) => along[cell].push([w, i])));
@@ -287,19 +341,52 @@ export function unwanted(grid, size, avoid, minLength, words, through = -1) {
   };
   if (through >= 0) {
     const [r0, c0] = [Math.floor(through / size), through % size];
-    for (const [dr, dc] of DIRECTIONS) {
+    for (const [dr, dc] of steps) {
       for (let back = 0; ; back++) {
         const [r, c] = [r0 - dr * back, c0 - dc * back];
         if (r < 0 || c < 0 || r >= size || c >= size) break;
         read(r, c, dr, dc, back);
       }
     }
-    return found;
+  } else {
+    for (let start = 0; start < size * size; start++) {
+      for (const [dr, dc] of steps) read(Math.floor(start / size), start % size, dr, dc, 0);
+    }
   }
-  for (let start = 0; start < size * size; start++) {
-    for (const [dr, dc] of DIRECTIONS) read(Math.floor(start / size), start % size, dr, dc, 0);
+  if (bent) {
+    for (const { cells } of words) {
+      const key = cells.map((cell) => grid[cell]);
+      if (through >= 0 && !key.includes(grid[through])) continue;
+      for (const path of pathsSpelling(grid, size, key, steps)) {
+        if (through >= 0 && !path.includes(through)) continue;
+        if (!same(path, cells) && !same(path, cells.slice().reverse())) found.push(path);
+      }
+    }
   }
   return found;
+}
+
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Every path (each cell a step, of steps, from the last, none used twice) spelling some letters in a grid.
+function pathsSpelling(grid, size, key, steps) {
+  const paths = [];
+  const path = [];
+  const extend = (cell) => {
+    path.push(cell);
+    if (path.length === key.length) paths.push(path.slice());
+    else {
+      const [r, c] = [Math.floor(cell / size), cell % size];
+      for (const [dr, dc] of steps) {
+        const [r2, c2] = [r + dr, c + dc];
+        const next = r2 * size + c2;
+        if (r2 >= 0 && c2 >= 0 && r2 < size && c2 < size && grid[next] === key[path.length] && !path.includes(next)) extend(next);
+      }
+    }
+    path.pop();
+  };
+  grid.forEach((x, cell) => x === key[0] && extend(cell));
+  return paths;
 }
 
 // A word's clue, by difficulty: easy shows the entry in capitals; medium only its first and last letters, with #
@@ -321,9 +408,24 @@ export function clueText({ key, entry }, difficulty) {
   }).join("");
 }
 
-// The word a line of cells picks out (either way round), as its index in words, or -1.
+// Whether a word (its letters) could be one of the puzzle's words still to find (those not in found), given their
+// clues: never when they're shown (easy); with the same first and last letters and length (medium); the same length
+// (hard); or any word (expert).
+export function fitsClue(key, words, found, difficulty) {
+  if (difficulty === "easy") return false;
+  return words.some((w, i) => !found.includes(i) && (difficulty === "expert" || (w.key.length === key.length &&
+    (difficulty === "hard" || (w.key[0] === key[0] && w.key.at(-1) === key.at(-1))))));
+}
+
+// Whether a trie holds a word.
+export function inTrie(trie, key) {
+  let node = trie;
+  for (const c of key) if (!(node = node[c])) return false;
+  return node.end === true;
+}
+
+// The word a line (or path) of cells picks out (either way round), as its index in words, or -1.
 export function wordAt(words, cells) {
-  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   const reversed = cells.slice().reverse();
   return words.findIndex((w) => same(w.cells, cells) || same(w.cells, reversed));
 }
