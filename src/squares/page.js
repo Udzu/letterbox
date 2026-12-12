@@ -5,7 +5,7 @@
 // where there is one. The Custom tab, for playing puzzles people design, is in custom-play.js, and the Editor tab,
 // for designing them, in editor.js; they share the puzzle box (custom-box.js).
 
-import { DIFFICULTIES } from "./latin.js";
+import { DIFFICULTIES, rowsAndColumns } from "./latin.js";
 import { VARIANTS } from "./variants.js";
 import { createBoard } from "./board.js";
 import { findHint } from "./hints.js";
@@ -388,8 +388,9 @@ $("hint").addEventListener("click", () => {
     checked = messageEl.textContent = "The selected number is wrong: fix it first.";
     return;
   }
-  // (custom puzzles: the selected cell's number, if it's empty, or else a random empty cell's)
-  if (active === "custom") {
+  // (custom puzzles: the selected cell's number, if it's empty, or else a random empty cell's; unless it's a Latin
+  // square, worked out as the other tabs are, from its rows and columns)
+  if (active === "custom" && !puzzle.latin) {
     // (only cells with a solution)
     const empty = puzzle.givens.map((g, c) => (g || values[c] || !puzzle.solution[c] ? -1 : c)).filter((c) => c >= 0);
     const chosen = board.selected.length === 1 && empty.includes(board.selected[0]) ? board.selected[0] : empty[Math.floor(Math.random() * empty.length)];
@@ -404,11 +405,15 @@ $("hint").addEventListener("click", () => {
     return;
   }
   const grid = puzzle.givens.map((g, c) => g || values[c]);
-  const hint = findHint({ ...puzzle, ...tabs[active].variant.logic?.(puzzle) }, grid);
-  const [before, after] = hintText(hint, puzzle);
+  const n = puzzle.n;
+  const rules = active === "custom"
+    ? { groups: rowsAndColumns(n), groupNames: [...new Array(n).fill("row"), ...new Array(n).fill("column")] }
+    : tabs[active].variant.logic?.(puzzle);
+  const hint = findHint({ ...puzzle, ...rules }, grid);
+  const [before, after] = hintText(hint, { ...puzzle, ...rules });
   board.showHint(hint.cell, hint.area);
   // (once it's filled in, why the rest is ruled out, where the hint can say)
-  pending = { cell: hint.cell, value: hint.value, text: explainHint(hint, puzzle) ?? after, area: hint.area, marked: hint.marked ?? [] };
+  pending = { cell: hint.cell, value: hint.value, text: explainHint(hint, { ...puzzle, ...rules }) ?? after, area: hint.area, marked: hint.marked ?? [] };
   checked = messageEl.textContent = `${before} Click Hint again to fill it in.`;
 });
 // ---- Try: a guess in green on top of what's entered, to see where it leads, then kept (as one change) or
