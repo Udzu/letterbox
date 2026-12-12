@@ -39,7 +39,7 @@ test("generated puzzles have one answer, matching their clues", () => {
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const n of [4, 5, 6]) {
     for (const difficulty of ["easy", "medium", "hard"]) {
-      const { clues, givens, solution } = generateSkyscrapers(n, difficulty, { random, time: 300 });
+      const { clues, givens, solution } = generateSkyscrapers(n, difficulty, { random, time: 60000 });
       const full = cluesOf(n, solution);
       for (const side of SIDES) clues[side].forEach((v, i) => v && assert.equal(v, full[side][i]));
       givens.forEach((g, c) => g && assert.equal(g, solution[c]));

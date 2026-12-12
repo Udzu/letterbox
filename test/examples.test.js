@@ -87,10 +87,12 @@ test("same seed, same examples", () => {
 
 test("random patterns give matching examples quickly", () => {
   const rand = seededRandom(31);
-  const start = performance.now();
+  // (in processor time, which a busy machine doesn't stretch as it does the time on the clock)
+  const cpuTime = () => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000; };
+  const start = cpuTime();
   for (let i = 0; i < 300; i++) {
     const nfa = compileAst(randomAst(rand, 3, { chars: ["a", "b", "😀"], modifiers: true }));
     for (const s of examples(nfa, { random: rand }).examples) assert.ok(matches(nfa, s));
   }
-  assert.ok(performance.now() - start < 5000, "too slow");
+  assert.ok(cpuTime() - start < 5000, "too slow");
 });

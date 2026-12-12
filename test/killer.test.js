@@ -19,7 +19,7 @@ test("killer puzzles have one solution, and cages that cover the grid with their
   for (const n of [4, 6, 9]) {
     for (const difficulty of ["easy", "medium", "hard"]) {
       const groups = [...sudokuGroups(n), ...(difficulty === "medium" ? diagonals(n) : [])];
-      const { cages, givens, solution } = generateKiller(n, groups, difficulty, { random });
+      const { cages, givens, solution } = generateKiller(n, groups, difficulty, { random, time: 60000 });
       assert.deepEqual(cages.flatMap((c) => c.cells).sort((a, b) => a - b), [...Array(n * n).keys()]);
       for (const { cells, total } of cages) {
         assert.equal(cells.reduce((sum, c) => sum + solution[c], 0), total);

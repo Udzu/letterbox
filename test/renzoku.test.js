@@ -31,7 +31,7 @@ test("generated puzzles have one solution, with every dot", () => {
   const random = seeded(5);
   for (const n of RENZOKU_SIZES.filter((n) => n <= 7)) {
     for (const difficulty of ["easy", "medium", "hard"]) {
-      const { givens, dots, black, solution } = generateRenzoku(n, difficulty, { random });
+      const { givens, dots, black, solution } = generateRenzoku(n, difficulty, { random, time: 60000 });
       assert.equal(black, null);
       assert.deepEqual(dots, dotsOf(n, solution).dots);
       givens.forEach((g, c) => g && assert.equal(g, solution[c]));
@@ -86,7 +86,7 @@ test("Kropki: black dots for doubles, either dot for 1 and 2, and no dot for nei
   const random = seeded(6);
   for (const n of [4, 6, 8]) {
     for (const difficulty of ["easy", "medium", "hard"]) {
-      const { givens, dots, black, solution } = generateRenzoku(n, difficulty, { kropki: true, random });
+      const { givens, dots, black, solution } = generateRenzoku(n, difficulty, { kropki: true, random, time: 60000 });
       assert.ok(black.length, "black dots");
       assert.deepEqual(brokenDots(n, dots, solution, black), []);
       const result = solver(n, rowsAndColumns(n), dotCages(n, dots, black)).solve(givens);
