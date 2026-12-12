@@ -90,8 +90,7 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    /* (taps, with pinch zoom and scrolling on phones: a finger dragging scrolls, so only a mouse drags across cells) */
-    touch-action: manipulation;
+    touch-action: none;
     cursor: pointer;
   }
   .board:empty { background: #f6f6f6; border-color: #ccc; }
@@ -198,7 +197,7 @@
     </div>
     <ul class="keys">
       <li>Click or tap a cell to shade it, again to mark it unshaded, and again to clear it. Right-click goes the other way.</li>
-      <li>With a mouse, drag across cells to do the same to each of them.</li>
+      <li>Drag across cells to do the same to each of them.</li>
       <li>Try: guess in blue to see where it leads, then keep or discard the guess.</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redoes.</li>
     </ul>
@@ -5226,6 +5225,11 @@
   boardEl.addEventListener("pointerup", endDrag);
   boardEl.addEventListener("pointercancel", endDrag);
   boardEl.addEventListener("contextmenu", (event) => event.preventDefault());
+  var lastTouchEnd = -Infinity;
+  boardEl.addEventListener("touchend", (event) => {
+    if (event.timeStamp - lastTouchEnd < 400) event.preventDefault();
+    lastTouchEnd = event.timeStamp;
+  }, { passive: false });
   document.addEventListener("keydown", (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || !tab?.puzzle) return;
     const key = event.key.toLowerCase();

@@ -321,6 +321,12 @@ const endDrag = () => {
 boardEl.addEventListener("pointerup", endDrag);
 boardEl.addEventListener("pointercancel", endDrag);
 boardEl.addEventListener("contextmenu", (event) => event.preventDefault());
+// (no double-tap zoom: iOS zooms on a quick second tap even with touch-action, unless its touchend is cancelled)
+let lastTouchEnd = -Infinity;
+boardEl.addEventListener("touchend", (event) => {
+  if (event.timeStamp - lastTouchEnd < 400) event.preventDefault();
+  lastTouchEnd = event.timeStamp;
+}, { passive: false });
 
 document.addEventListener("keydown", (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || !tab?.puzzle) return;

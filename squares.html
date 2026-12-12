@@ -3235,6 +3235,7 @@ colours:
     ["centre", "Centre", "C"],
     ["colour", "Colour", "V"]
   ];
+  var DOUBLE_TAP = 400;
   var KINDS = ["values", "corner", "centre", "colours", "revealed", "hinted", "hints"];
   var emptyEntries = (cells) => ({
     values: new Array(cells).fill(0),
@@ -3610,6 +3611,7 @@ colours:
       onChange();
     }
     let dragging = null;
+    let lastTap = null;
     const pointAt = (e) => {
       const rect = cellsEl.getBoundingClientRect();
       const [w, h] = [widthOf(puzzle), heightOf(puzzle)];
@@ -3642,6 +3644,10 @@ colours:
       const cell = cellAt2(e);
       if (cell < 0) return;
       e.preventDefault();
+      const tap = e.pointerType === "touch" ? { cell, time: e.timeStamp } : null;
+      const double2 = tap && lastTap && lastTap.cell === cell && tap.time - lastTap.time < DOUBLE_TAP;
+      lastTap = double2 ? null : tap;
+      if (double2 && !editor2 && selectSame(cell)) return;
       const focused = document.activeElement;
       if (focused && focused !== document.body && !focused.contains(cellsEl)) focused.blur();
       const edge = editor2?.edge && edgeAt(e);
@@ -3699,14 +3705,20 @@ colours:
       selected = /* @__PURE__ */ new Set();
       render();
     });
-    cellsEl.addEventListener("dblclick", (e) => {
-      if (!puzzle) return;
-      const cell = cellAt2(e);
+    function selectSame(cell) {
       const value = cell >= 0 && (puzzle.givens[cell] || entries.values[cell]);
-      if (!value) return;
+      if (!value) return false;
       selected = new Set(puzzle.givens.map((g, c) => (g || entries.values[c]) === value ? c : -1).filter((c) => c >= 0));
+      dragging = null;
       render();
-    });
+      return true;
+    }
+    root.addEventListener("dblclick", (e) => puzzle && selectSame(cellAt2(e)));
+    let lastTouchEnd = -Infinity;
+    root.addEventListener("touchend", (e) => {
+      if (e.timeStamp - lastTouchEnd < DOUBLE_TAP) e.preventDefault();
+      lastTouchEnd = e.timeStamp;
+    }, { passive: false });
     function move(dx, dy, extend) {
       const [w, h] = [widthOf(puzzle), heightOf(puzzle)];
       const cells = [...selected].filter((c) => c < w * h);
