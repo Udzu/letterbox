@@ -29,6 +29,11 @@ test("hints find the simplest step first", () => {
   assert.deepEqual([hint.rule, hint.cell, hint.value], ["cage", 0, 1]);
   const signs = findHint({ ...latin, less: [[1, 0]] }, [0, 0, 0, 0, 0, 0, 2, 0, 0]); // 0 > 1 and 2 below 0: 0 is 3
   assert.deepEqual([signs.rule, signs.cell, signs.value], ["signs", 0, 3]);
+  // a row of a 4 × 4 grid going up all the way (0 < 1 < 2 < 3): no one sign settles a cell, but the chain puts 1 first
+  const four = { n: 4, groups: rowsAndColumns(4), groupNames: [..."rrrrcccc"].map((k) => (k === "r" ? "row" : "column")) };
+  const chains = findHint({ ...four, less: [[0, 1], [1, 2], [2, 3]] }, new Array(16).fill(0));
+  assert.deepEqual([chains.rule, chains.cell, chains.value, chains.area], ["chains", 0, 1, [1, 2, 3]]);
+  assert.equal(explainHint(chains, four), "A chain of 3 signs goes up from it to row 1, column 4, so it's less than 2, leaving only 1.");
 });
 
 test("hints always give a right number, and lead to the solution", () => {
