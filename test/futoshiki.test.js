@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FUTOSHIKI_SIZES, generateFutoshiki } from "../src/squares/futoshiki.js";
+import { FUTOSHIKI_SIZES, brokenClues, clueCages, fitsClue, generateFutoshiki } from "../src/squares/futoshiki.js";
 import { rowsAndColumns, solver } from "../src/squares/latin.js";
 import { VARIANTS } from "../src/squares/variants.js";
 
@@ -49,4 +49,46 @@ test("the Futoshiki tab draws its signs and finds broken ones", () => {
   values[a] = 4;
   values[b] = 2;
   assert.deepEqual(puzzle.broken(values), [a, b]);
+});
+
+test("arithmetic clues: generated puzzles have one solution, clues that hold, and a mix of both kinds", () => {
+  const random = seeded(5);
+  for (const clues of ["mixed", "arithmetic"]) {
+    for (const n of [4, 5, 6]) {
+      for (const difficulty of ["easy", "medium", "hard"]) {
+        const { givens, less, arithmetic, solution } = generateFutoshiki(n, difficulty, { random, clues });
+        if (clues === "arithmetic") assert.equal(less.length, 0);
+        for (const c of arithmetic) {
+          assert.ok(fitsClue(c, solution[c.cells[0]], solution[c.cells[1]]), `${c.op}${c.k}`);
+          assert.ok(c.op === "+" ? c.k >= 1 : c.k >= 2);
+        }
+        const s = solver(n, rowsAndColumns(n), clueCages(n, arithmetic), less);
+        const result = s.solve(givens);
+        assert.equal(result.count, 1, `${clues} ${n} ${difficulty}`);
+        assert.deepEqual(result.solution, solution);
+        if (difficulty !== "hard") assert.ok(s.singlesSolve(givens));
+      }
+    }
+  }
+  assert.ok(fitsClue({ op: "+", k: 3 }, 5, 2) && fitsClue({ op: "+", k: 3 }, 2, 5) && !fitsClue({ op: "+", k: 3 }, 2, 4));
+  assert.ok(fitsClue({ op: "×", k: 3 }, 2, 6) && fitsClue({ op: "×", k: 3 }, 6, 2) && !fitsClue({ op: "×", k: 2 }, 2, 6));
+  assert.deepEqual(brokenClues([{ cells: [0, 1], op: "×", k: 2 }], [2, 5]), [0, 1]);
+  assert.deepEqual(brokenClues([{ cells: [0, 1], op: "×", k: 2 }], [2, 0]), []);
+});
+
+test("the Futoshiki tab's clue menu: rules, drawing and stored puzzles", () => {
+  const v = VARIANTS.futoshiki;
+  const signs = v.generate({ n: 5, difficulty: "medium" });
+  assert.equal(signs.clues, undefined); // (signs alone are stored as before)
+  assert.equal(v.options[0].of(signs), "signs");
+  const mixed = v.generate({ n: 5, difficulty: "medium", clues: "mixed" });
+  assert.ok(v.valid(mixed));
+  assert.equal(v.options[0].of(mixed), "mixed");
+  assert.match(v.rules(mixed), /smaller number, ±k .* differ by k, and ×k that one is k times the other\.$/);
+  assert.ok(!v.valid({ ...mixed, arithmetic: [{ cells: [0, 1], op: "×", k: 1 }] }));
+  assert.ok(!v.valid({ ...signs, arithmetic: [] })); // (clues without the setting)
+  const puzzle = v.layout(mixed);
+  assert.equal((puzzle.marks.match(/class="edge-text"/g) || []).length, mixed.arithmetic.length);
+  assert.match(puzzle.marks, /[±×]\d/);
+  assert.deepEqual(puzzle.broken(mixed.solution), []);
 });

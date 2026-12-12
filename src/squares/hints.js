@@ -5,6 +5,8 @@
 // - "single": a cell with only one number left, the others all being in its groups;
 // - "cage": a cell of a cage where only one number lets the cage make its target (Calcudoku), or "clue", of a row
 //   or column where only one number fits the clues at its ends (Skyscrapers: cages of kind "clue");
+// - "arithmetic": a cell where an arithmetic clue between it and a neighbour (Futoshiki's ±k and ×k: cages of kind
+//   "arithmetic") leaves only one number;
 // - "signs": a cell where the signs next to it leave only one number (Futoshiki), or "chains", where the chains of
 //   signs going up and down from it do (each step adding one to what the cell at the far end allows), or "dots", where the dots (and
 //   missing dots) between it and its neighbours do (Renzoku: cages of kind "dot");
@@ -19,6 +21,7 @@
 //   at cell at;
 // - "single": out, for each other number, { value, group, at }: a group of the cell's with it at cell at;
 // - "cage" and "clue": fits, the tuples (numbers in the order of the cells, in area) that fit what the cells can hold;
+// - "arithmetic": clue ({ op, k }), other (the other cell) and otherCandidates (what it can hold, a bit mask);
 // - "signs": above and below, the number it must be more than and less than (0 and n + 1 for none);
 // - "chains": above and below as for "signs", lower and upper, the chains of cells (from next to the cell to the far
 //   end) that set them (empty for none), and lowEnd and highEnd, their far ends { cell, value (0 if empty), bound }
@@ -89,6 +92,11 @@ export function findHint({ n, groups, cages = [], less = [], rules = [], solutio
     const fits = tuples.filter((t) => t.every((d, i) => basic[inCage[i]] & (1 << (d - 1))));
     for (const t of fits) t.forEach((d, i) => (masks[i] |= 1 << (d - 1)));
     const i = inCage.findIndex((c, i) => empty(c) && single(masks[i]));
+    if (i >= 0 && kind === "arithmetic") {
+      // (an arithmetic clue between two cells: what the other cell can hold)
+      const other = inCage[1 - i];
+      return { rule: "arithmetic", cell: inCage[i], value: digitOf(masks[i]), area: inCage, why: { clue: cages.find((c) => c.cells === inCage).clue, other, otherCandidates: basic[other], candidates: basic[inCage[i]] } };
+    }
     if (i >= 0) {
       return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf(masks[i]), area: inCage, why: { fits, candidates: basic[inCage[i]] } };
     }

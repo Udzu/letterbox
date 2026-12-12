@@ -88,6 +88,19 @@ export function explainHint(hint, puzzle) {
     return `With what its cells can hold, the only numbers that fit this cage are ${sets.join(", or ")}, and every way of fitting them in puts ${value} here.`;
   }
 
+  if (rule === "arithmetic") {
+    const { clue: { op, k }, other } = why;
+    const theirs = numbersIn(why.otherCandidates);
+    const fractions = { 3: "a third", 4: "a quarter", 5: "a fifth", 6: "a sixth", 7: "a seventh", 8: "an eighth", 9: "a ninth" };
+    const relation = op === "+" ? `${k} more or less than` : k === 2 ? "twice or half" : `${k} times or ${fractions[k] ?? `1/${k}`} of`;
+    // (the numbers the clue allows here, before what its row and column already have)
+    const fits = (x, y) => (op === "+" ? Math.abs(x - y) === k : x === k * y || y === k * x);
+    const allowed = Array.from({ length: n }, (_, i) => i + 1).filter((x) => theirs.some((y) => fits(x, y)));
+    const symbol = op === "+" ? `±${k}` : `×${k}`;
+    return `The ${symbol} between it and row ${row(other)}, column ${col(other)} needs it ${relation} that cell's number, which ${theirs.length === 1 ? `must be ${theirs[0]}` : `can only be ${join(theirs, "or")}`}`
+      + (allowed.length > 1 ? `: of ${join(allowed, "and")}, only ${value} isn't already in its row or column.` : `, leaving only ${value}.`);
+  }
+
   if (rule === "clue") {
     const across = row(hint.area[0]) === row(hint.area[1]);
     const orders = why.fits.map((t) => t.join(" "));

@@ -15,7 +15,7 @@
 
 import { DIFFICULTIES, SUDOKU_BOXES, generate, rowsAndColumns, sudokuBoxes } from "./latin.js";
 import { CALCUDOKU_SIZES, cageMet, cageTuples, clue, generateCalcudoku } from "./calcudoku.js";
-import { FUTOSHIKI_SIZES, generateFutoshiki } from "./futoshiki.js";
+import { CLUES, FUTOSHIKI_SIZES, brokenClues as brokenArithmetic, clueCages as arithmeticCages, generateFutoshiki } from "./futoshiki.js";
 import { RENZOKU_SIZES, brokenDots, dotCages, generateRenzoku } from "./renzoku.js";
 import { CHAIN_SIZES, generateChains, touching } from "./chains.js";
 import { JIGSAW_SIZES, joined, makeJigsaw } from "./jigsaw.js";
@@ -159,24 +159,56 @@ function signPath(n, [a, b]) {
   return `<path class="sign-halo" d="${d}"/><path class="sign" d="${d}"/>`;
 }
 
+// An arithmetic clue between two neighbouring cells, as SVG: ±k or ×k on the line between them.
+function arithmeticText(n, { cells: [a, b], op, k }) {
+  const x = ((a % n) + (b % n) + 1) / 2;
+  const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
+  return `<text class="edge-text" x="${x}" y="${y}">${op === "+" ? "±" : "×"}${k}</text>`;
+}
+
+// Futoshiki, stored with signs (less) and, with the option of arithmetic clues, clues (CLUES: "mixed" or
+// "arithmetic", missing for signs alone) and arithmetic (see futoshiki.js).
+const CLUE_NAMES = { signs: "Signs", mixed: "Signs and arithmetic", arithmetic: "Arithmetic" };
+const SIGN_RULE = "each sign between two cells points to the smaller number";
+const ARITHMETIC_RULE = "±k between two cells means their numbers differ by k, and ×k that one is k times the other";
+const plural = (k, word) => `${k} ${k === 1 ? word : `${word}s`}`;
 const futoshiki = {
   name: "Futoshiki",
   sizes: FUTOSHIKI_SIZES,
   size: 5,
-  generate({ n, difficulty }) {
-    return { n, difficulty, ...generateFutoshiki(n, difficulty) };
+  options: [{
+    key: "clues",
+    label: "Clues",
+    title: "Signs: which of two cells is smaller. Arithmetic: ±k, two cells differ by k; ×k, one is k times the other. Or a mix of both (for the next new puzzle)",
+    choices: CLUES.map((c) => [c, CLUE_NAMES[c]]),
+    of: (p) => p.clues ?? "signs",
+    summary: { signs: "signs only", mixed: "signs and arithmetic clues", arithmetic: "arithmetic clues only" },
+  }],
+  generate({ n, difficulty, clues = "signs" }) {
+    const stored = { n, difficulty, ...generateFutoshiki(n, difficulty, { clues }) };
+    return clues === "signs" ? stored : { ...stored, clues };
   },
   layout(stored) {
-    const { n, less } = stored;
-    const broken = (values) => less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat();
-    return { ...stored, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), marks: less.map((pair) => signPath(n, pair)).join(""), broken };
+    const { n, less, arithmetic = [] } = stored;
+    const broken = (values) => [...less.filter(([a, b]) => values[a] && values[b] && values[a] >= values[b]).flat(), ...brokenArithmetic(arithmetic, values)];
+    const marks = less.map((pair) => signPath(n, pair)).join("") + arithmetic.map((clue) => arithmeticText(n, clue)).join("");
+    return { ...stored, groups: rowsAndColumns(n), groupNames: groupNames(n), regions: new Array(n * n).fill(0), marks, broken };
   },
-  logic: ({ less }) => ({ less }),
-  rules: ({ n }) => `Fill each row and column with 1 to ${n}, so that each sign between two cells points to the smaller number.`,
-  details: ({ n, difficulty, givens, less }) => `${n} × ${n}, ${difficulty}, ${givenCount(givens)} and ${less.length} ${less.length === 1 ? "sign" : "signs"} given.`,
+  logic: ({ n, less, arithmetic }) => ({ less, cages: arithmeticCages(n, arithmetic) }),
+  rules: ({ n, clues = "signs" }) => {
+    const which = { signs: SIGN_RULE, mixed: `${SIGN_RULE}, ${ARITHMETIC_RULE}`, arithmetic: ARITHMETIC_RULE }[clues];
+    return `Fill each row and column with 1 to ${n}, so that ${which}.`;
+  },
+  details: ({ n, difficulty, givens, less, clues = "signs", arithmetic = [] }) => {
+    const parts = [givenCount(givens), clues !== "arithmetic" && plural(less.length, "sign"), clues !== "signs" && plural(arithmetic.length, "arithmetic clue")].filter(Boolean);
+    return `${n} × ${n}, ${difficulty}, ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)} given.`;
+  },
   valid: (p) => validBasics(p, futoshiki.sizes) && Array.isArray(p.less) && p.less.every((pair) => Array.isArray(pair) && pair.length === 2
     && pair.every((c) => Number.isInteger(c) && c >= 0 && c < p.n * p.n)
-    && [1, p.n].includes(Math.abs(pair[0] - pair[1]))),
+    && [1, p.n].includes(Math.abs(pair[0] - pair[1])))
+    && (p.clues === undefined ? p.arithmetic === undefined
+      : CLUES.includes(p.clues) && Array.isArray(p.arithmetic) && isPairs(p.arithmetic.map((c) => c?.cells), p.n)
+        && p.arithmetic.every(({ op, k }) => ["+", "×"].includes(op) && Number.isInteger(k) && (op === "+" ? k >= 1 && k < p.n : k >= 2 && k <= p.n))),
 };
 
 // A dot between two neighbouring cells [a, b], as SVG: a small disc on the line between them, with a white outline
