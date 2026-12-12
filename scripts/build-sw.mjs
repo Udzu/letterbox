@@ -9,13 +9,20 @@
 // page load. Anything else (the rhymes and word list data, which the pages keep in IndexedDB
 // themselves) goes to the network as usual.
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
-const pages = (await readdir(ROOT)).filter((f) => f.endsWith(".html")).sort();
-const icons = (await readdir(path.join(ROOT, "icons"))).sort().map((f) => `icons/${f}`);
+// Only files tracked by git: a file listed here that the site doesn't have (such as a scratch page left in the
+// folder) makes the service worker fail to install, so installed copies of the site stop updating. A new page
+// needs git add before the build lists it.
+const tracked = new Set(execFileSync("git", ["ls-files", "*.html", "icons"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean));
+const skipped = (await readdir(ROOT)).filter((f) => f.endsWith(".html") && !tracked.has(f));
+if (skipped.length) console.warn(`build-sw: leaving out pages git doesn't track: ${skipped.join(", ")}`);
+const pages = [...tracked].filter((f) => !f.includes("/")).sort();
+const icons = (await readdir(path.join(ROOT, "icons"))).sort().map((f) => `icons/${f}`).filter((f) => tracked.has(f));
 const files = [...pages, "manifest.json", ...icons];
 
 const hashes = {};

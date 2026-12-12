@@ -33,7 +33,6 @@ const FILES = {
   "women.html": "02f2f75ad4fa",
   "wordlists.html": "e690d9b39535",
   "words.html": "55e07392b4d4",
-  "zz.html": "68579e51f8c4",
   "manifest.json": "f68ccd90c859",
   "icons/apple-touch-icon.png": "75dec30f7dca",
   "icons/apple-touch-icon.svg": "f0c27bb63093",
