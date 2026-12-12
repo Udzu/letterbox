@@ -1,8 +1,15 @@
 // What a hint says once its number is filled in: the number, and why the rest is ruled out, from the hint's why
 // (see hints.js). puzzle is the puzzle as the board shows it (see variants.js), with its groupNames, labels and, for
-// some kinds, what the reasons refer to (Chesudoku's pieces, Renzoku's dots). Gives null for hints with no why.
+// some kinds, what the reasons refer to (Chesudoku's pieces, Relations' clues, Renzoku's dots). Gives null for hints with no why.
 
 import { PIECE_NAMES } from "./chesudoku.js";
+
+// What a Relations clue's neighbours are when its relation holds, next to its number (see relations.js).
+// (for one cell, then several)
+const RELATION_WORDS = {
+  "=": ["the same", "the same"], ">": ["smaller", "smaller"], "<": ["bigger", "bigger"], "|": ["a multiple of it", "multiples of it"],
+  "⊥": ["coprime with it", "coprime with it"], "≡": ["of the same parity", "of the same parity"],
+};
 import { clueText, fitsClue } from "./futoshiki.js";
 
 const join = (items, word = "and") => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}`);
@@ -153,18 +160,46 @@ export function explainHint(hint, puzzle) {
     return `${capital(`with what the cells next to it can hold, ${join(clauses)}`)}, leaving only ${value}.`;
   }
 
-  if (rule === "capture") {
-    const p = puzzle.pieces?.find((q) => q.cell === why.piece);
-    const label = `${why.piece === cell ? "this" : "the"} ${puzzle.labels?.[why.piece] ?? "piece"}`;
-    const target = p?.count;
+  if (rule === "capture" || rule === "relation") {
+    const target = rule === "capture" ? puzzle.pieces?.find((q) => q.cell === why.piece)?.count : puzzle.clues?.find((q) => q.cell === why.piece)?.count;
+    const label = `${why.piece === cell ? "this" : "the"} ${rule === "capture" ? "" : "clue "}${puzzle.labels?.[why.piece] ?? "piece"}`;
+    // (Capture: "would capture at most 2"; Relations: "would count at most 2")
+    const verb = rule === "capture" ? "capture" : "count";
     const [few, many, other] = [[], [], []];
     for (const c of why.counts) (c.most === null ? other : c.most < target ? few : c.least > target ? many : other).push(c);
+    // (Relations: the row or column of the clue's neighbours that limits its count, if one does for all the numbers
+    // in a clause)
+    const rel = rule === "relation" ? puzzle.clues?.find((q) => q.cell === why.piece)?.rel : null;
+    const because = (group, side) => {
+      // (only the numbers that reach the clause's bound need the reason)
+      const bound = side === "most" ? Math.max(...group.map((c) => c.most)) : Math.min(...group.map((c) => c.least));
+      const notes = group.filter((c) => (side === "most" ? c.most : c.least) === bound).map((c) => c.note);
+      if (!rel || !notes.every((x) => x && x.side === side && x.line === notes[0].line && x.index === notes[0].index)) return "";
+      const { line, index, size } = notes[0];
+      const limit = side === "most" ? Math.max(...notes.map((x) => x.bound)) : Math.min(...notes.map((x) => x.bound));
+      const where = `its ${size === 1 ? "neighbour" : `${size} neighbours`} in ${line} ${index + 1}`;
+      const [one, several] = RELATION_WORDS[rel];
+      if (side === "most") {
+        if (!limit) return `, as ${size === 1 ? `${where} can't be ${one}` : `none of ${where} can be ${one}`}`;
+        return `, as at most ${limit} of ${where} can be ${limit === 1 ? one : several}`;
+      }
+      return `, as ${limit === size ? (size === 1 ? `${where} must be ${one}` : `all ${where} must be ${several}`) : `at least ${limit} of ${where} must be ${limit === 1 ? one : several}`}`;
+    };
+    const [lowReason, highReason] = [few.length ? because(few, "most") : "", many.length ? because(many, "least") : ""];
+    if (lowReason || highReason) {
+      // (with a reason, a sentence for each way the count goes wrong)
+      const sentences = [];
+      if (few.length) sentences.push(`With ${join(few.map((c) => c.value), "or")} here ${label} would ${verb} at most ${Math.max(...few.map((c) => c.most))}${lowReason}.`);
+      if (many.length) sentences.push(`With ${join(many.map((c) => c.value), "or")} ${sentences.length ? "it" : `here ${label}`} would ${verb} at least ${Math.min(...many.map((c) => c.least))}${highReason}.`);
+      if (other.length) sentences.push(`With ${join(other.map((c) => c.value), "or")} it couldn't ${verb} exactly ${target}.`);
+      return `${sentences.join(" ")} That leaves only ${value}.`;
+    }
     const clauses = [];
-    if (few.length) clauses.push(`with ${join(few.map((c) => c.value), "or")} here ${label} would capture at most ${Math.max(...few.map((c) => c.most))}`);
+    if (few.length) clauses.push(`with ${join(few.map((c) => c.value), "or")} here ${label} would ${verb} at most ${Math.max(...few.map((c) => c.most))}`);
     const fewest = Math.min(...many.map((c) => c.least));
-    if (many.length) clauses.push(`with ${join(many.map((c) => c.value), "or")}${clauses.length ? "" : ` here ${label} would capture`} at least ${fewest}`);
-    if (other.length) clauses.push(`with ${join(other.map((c) => c.value), "or")} ${clauses.length ? "it" : `here ${label}`} couldn't capture exactly ${target}`);
-    return clauses.length ? `${capital(join(clauses))}, leaving only ${value}.` : `Only ${value} here gives the piece the right count.`;
+    if (many.length) clauses.push(`with ${join(many.map((c) => c.value), "or")}${clauses.length ? "" : ` here ${label} would ${verb}`} at least ${fewest}`);
+    if (other.length) clauses.push(`with ${join(other.map((c) => c.value), "or")} ${clauses.length ? "it" : `here ${label}`} couldn't ${verb} exactly ${target}`);
+    return clauses.length ? `${capital(join(clauses))}, leaving only ${value}.` : `Only ${value} here gives the ${rule === "capture" ? "piece" : "clue"} the right count.`;
   }
   return null;
 }

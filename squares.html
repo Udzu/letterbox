@@ -248,7 +248,7 @@
 </head>
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <a href="shading.html">Shading</a>&nbsp;· <b>Squares</b>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
-<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab ours" role="tab" data-tab="chesudoku" title="Made for this site">Chesudoku</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
+<div id="tabs" role="tablist" aria-label="Kind of puzzle"><button type="button" class="tab" role="tab" data-tab="sudoku">Sudoku</button><button type="button" class="tab" role="tab" data-tab="chain">Chain Sudoku</button><button type="button" class="tab" role="tab" data-tab="calcudoku">Calcudoku</button><button type="button" class="tab" role="tab" data-tab="futoshiki">Futoshiki</button><button type="button" class="tab" role="tab" data-tab="renzoku">Renzoku</button><button type="button" class="tab" role="tab" data-tab="skyscrapers">Skyscrapers</button><button type="button" class="tab ours" role="tab" data-tab="chesudoku" title="Made for this site">Chesudoku</button><button type="button" class="tab ours" role="tab" data-tab="relations" title="Made for this site">Relations</button><button type="button" class="tab" role="tab" data-tab="custom">Custom</button><button type="button" class="tab" role="tab" data-tab="editor" aria-label="Editor" title="Design your own puzzles">✎</button></div>
 <main>
   <section id="setup">
     <p class="intro">Solve Latin square puzzles, generated at the size and difficulty you pick.</p>
@@ -444,9 +444,9 @@ colours:
     return peers.map((set) => [...set]);
   }
   var bitCount = (x) => {
-    let count = 0;
-    for (; x; x &= x - 1) count++;
-    return count;
+    let count2 = 0;
+    for (; x; x &= x - 1) count2++;
+    return count2;
   };
   var isSingle = (x) => x !== 0 && (x & x - 1) === 0;
   var digitOf = (bit) => 31 - Math.clz32(bit) + 1;
@@ -487,15 +487,15 @@ colours:
         for (const group of full) {
           for (let bit = 1; bit <= all; bit <<= 1) {
             let place = -1;
-            let count = 0;
+            let count2 = 0;
             for (const cell of group) {
               if (cands[cell] & bit) {
                 place = cell;
-                if (++count > 1) break;
+                if (++count2 > 1) break;
               }
             }
-            if (count === 0) return false;
-            if (count === 1 && cands[place] !== bit) {
+            if (count2 === 0) return false;
+            if (count2 === 1 && cands[place] !== bit) {
               cands[place] = bit;
               changed = true;
               if (order) note();
@@ -503,7 +503,7 @@ colours:
           }
         }
         for (let c = 0; c < cageBits.length; c++) {
-          const { cells: inCage, bits } = cageBits[c];
+          const { cells: inCage, bits: bits2 } = cageBits[c];
           const was = checked[c];
           const k = inCage.length;
           let dirty = false;
@@ -511,12 +511,12 @@ colours:
           if (!dirty) continue;
           masks.fill(0);
           let fits2 = false;
-          for (let t = 0; t < bits.length; t += k) {
+          for (let t = 0; t < bits2.length; t += k) {
             let ok = true;
-            for (let i = 0; i < k && ok; i++) ok = (cands[inCage[i]] & bits[t + i]) !== 0;
+            for (let i = 0; i < k && ok; i++) ok = (cands[inCage[i]] & bits2[t + i]) !== 0;
             if (!ok) continue;
             fits2 = true;
-            for (let i = 0; i < k; i++) masks[i] |= bits[t + i];
+            for (let i = 0; i < k; i++) masks[i] |= bits2[t + i];
           }
           if (!fits2) return false;
           for (let i = 0; i < k; i++) {
@@ -563,7 +563,7 @@ colours:
       return cands;
     }
     function solve(grid, { limit = 2, random = null, steps = Infinity } = {}) {
-      let count = 0;
+      let count2 = 0;
       let gaveUp = false;
       const solutions = [];
       function search(cands, done) {
@@ -583,22 +583,22 @@ colours:
           }
         }
         if (best < 0) {
-          count++;
+          count2++;
           solutions.push(cands.map(digitOf));
           return;
         }
-        const bits = [];
-        for (let bit = 1; bit <= all; bit <<= 1) if (cands[best] & bit) bits.push(bit);
-        if (random) shuffle(bits, random);
-        for (const bit of bits) {
+        const bits2 = [];
+        for (let bit = 1; bit <= all; bit <<= 1) if (cands[best] & bit) bits2.push(bit);
+        if (random) shuffle(bits2, random);
+        for (const bit of bits2) {
           const next = cands.slice();
           next[best] = bit;
           search(next, done.slice());
-          if (count >= limit || gaveUp) return;
+          if (count2 >= limit || gaveUp) return;
         }
       }
       search(start(grid), new Uint8Array(cells));
-      return { count, solution: solutions[0] ?? null, solutions, gaveUp };
+      return { count: count2, solution: solutions[0] ?? null, solutions, gaveUp };
     }
     function singlesSolve(grid) {
       const cands = start(grid);
@@ -627,14 +627,14 @@ colours:
       const solution = solve(new Array(cells).fill(0), { limit: 1, random }).solution;
       const givens = solution.slice();
       const keep = difficulty === "easy" ? Math.ceil(cells * 0.45) : 0;
-      let count = cells;
+      let count2 = cells;
       const pairs = [];
       for (let cell = 0; cell <= (cells - 1) / 2; cell++) pairs.push(cell);
       for (const cell of shuffle(pairs, random)) {
         const pair = [.../* @__PURE__ */ new Set([cell, cells - 1 - cell])];
-        if (count - pair.length < keep) continue;
+        if (count2 - pair.length < keep) continue;
         for (const c of pair) givens[c] = 0;
-        if (unique(givens) && (difficulty === "hard" || singlesSolve(givens))) count -= pair.length;
+        if (unique(givens) && (difficulty === "hard" || singlesSolve(givens))) count2 -= pair.length;
         else for (const c of pair) givens[c] = solution[c];
       }
       result = { givens, solution };
@@ -702,14 +702,14 @@ colours:
   function cagesFor(n, sizes, random) {
     const owner = new Array(n * n).fill(-1);
     const cages = [];
-    const neighbours2 = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    const neighbours3 = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
     for (const start of shuffle([...owner.keys()], random)) {
       if (owner[start] >= 0) continue;
       const size = pick(sizes, random) + 1;
       const cage = [start];
       owner[start] = cages.length;
       while (cage.length < size) {
-        const free = cage.flatMap(neighbours2).filter((c) => owner[c] < 0);
+        const free = cage.flatMap(neighbours3).filter((c) => owner[c] < 0);
         if (!free.length) break;
         const next = free[Math.floor(random() * free.length)];
         owner[next] = cages.length;
@@ -720,7 +720,7 @@ colours:
     if (sizes[0] === 0) {
       for (let i = 0; i < cages.length; i++) {
         if (cages[i].length !== 1) continue;
-        const near = shuffle(neighbours2(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
+        const near = shuffle(neighbours3(cages[i][0]).map((c) => owner[c]), random).sort((a, b) => cages[a].length - cages[b].length)[0];
         cages[near].push(cages[i][0]);
         owner[cages[i][0]] = near;
         cages[i] = [];
@@ -784,9 +784,9 @@ colours:
     for (let round = 0; round < 60; round++) {
       if (Date.now() > until) return null;
       const check = solver(n, groups, cages.map((cage, i) => ({ cells: cage.cells, tuples: tuples[i] })));
-      const { count, solutions, gaveUp } = check.solve(empty, { steps: 3e3 });
-      if (gaveUp || count === 0) return null;
-      if (count === 1) return check;
+      const { count: count2, solutions, gaveUp } = check.solve(empty, { steps: 3e3 });
+      if (gaveUp || count2 === 0) return null;
+      if (count2 === 1) return check;
       const differ = new Set(solutions[0].map((v, c) => v !== solutions[1][c] ? c : -1).filter((c) => c >= 0));
       const touched = shuffle(cages.map((cage, i) => i).filter((i) => cages[i].cells.some((c) => differ.has(c))), random);
       let changed = false;
@@ -877,17 +877,17 @@ colours:
       const turns = Array.from({ length: Math.max(signIds.length, arithmeticIds.length) }, (_, i) => [signIds[i], arithmeticIds[i]]).flat().filter((i) => i !== void 0);
       const clues = shuffle([...givens.keys()].map((cell) => ["given", cell]), random).concat(turns.map((i) => ["edge", i]));
       const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES) : 0;
-      let count = clues.length;
+      let count2 = clues.length;
       const signsKept = () => [...kept].map((i) => edges[i]).filter(Array.isArray);
       const arithmeticKept = () => [...kept].map((i) => edges[i]).filter((e) => !Array.isArray(e));
       const check = () => solver(n, groups, clueCages(n, arithmeticKept()), signsKept());
       for (const [kind, which] of clues) {
-        if (count <= keep) break;
+        if (count2 <= keep) break;
         if (kind === "given") givens[which] = 0;
         else kept.delete(which);
         const s = check();
         const { count: answers, gaveUp } = s.solve(givens, { steps: 2e3 });
-        if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count--;
+        if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count2--;
         else if (kind === "given") givens[which] = solution[which];
         else kept.add(which);
       }
@@ -960,12 +960,12 @@ colours:
       const s = solver(n, groups, dotCages(n, dots, black));
       const givens = solution.slice();
       const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_GIVENS) : 0;
-      let count = n * n;
+      let count2 = n * n;
       for (const cell of shuffle([...givens.keys()], random)) {
-        if (count <= keep) break;
+        if (count2 <= keep) break;
         givens[cell] = 0;
         const { count: answers, gaveUp } = s.solve(givens, { steps: 2e3 });
-        if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count--;
+        if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count2--;
         else givens[cell] = solution[cell];
       }
       const result = { givens, dots, black, solution };
@@ -1030,8 +1030,8 @@ colours:
     for (; ; ) {
       const groups = make(n, random);
       if (!groups) continue;
-      const { count, gaveUp } = solver(n, [...rowsAndColumns(n), ...groups, ...extra]).solve(new Array(n * n).fill(0), { limit: 1, steps: 5e3 });
-      if (count === 1 && !gaveUp) return groups;
+      const { count: count2, gaveUp } = solver(n, [...rowsAndColumns(n), ...groups, ...extra]).solve(new Array(n * n).fill(0), { limit: 1, steps: 5e3 });
+      if (count2 === 1 && !gaveUp) return groups;
     }
   }
   function generateWithGroups(n, make, difficulty = "medium", random = Math.random) {
@@ -1154,8 +1154,8 @@ colours:
       const givens = solution.slice();
       for (const cell of shuffle([...givens.keys()], random)) {
         givens[cell] = 0;
-        const { count, gaveUp } = s.solve(givens, { steps: 3e3 });
-        if (count !== 1 || gaveUp || difficulty !== "hard" && !s.singlesSolve(givens)) givens[cell] = solution[cell];
+        const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
+        if (count2 !== 1 || gaveUp || difficulty !== "hard" && !s.singlesSolve(givens)) givens[cell] = solution[cell];
       }
       const result2 = { cages, givens, solution };
       const singles = difficulty === "easy" ? 0 : cages.filter((c) => c.cells.length === 1 && !givens[c.cells[0]]).length;
@@ -1268,8 +1268,8 @@ colours:
       const givens = solution.slice();
       const check = () => solver(n, groups, clueCages2(n, clues));
       const settled = (s) => {
-        const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
-        return count2 === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
+        const { count: count3, gaveUp } = s.solve(givens, { steps: 3e3 });
+        return count3 === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
       };
       const withClues = check();
       for (const cell of shuffle([...empty.keys()], random)) {
@@ -1278,12 +1278,12 @@ colours:
       }
       const places = SIDES.flatMap((side) => clues[side].map((_, i) => [side, i]));
       const keep = difficulty === "easy" ? Math.ceil(places.length * EASY_CLUES2) : 0;
-      let count = places.length;
+      let count2 = places.length;
       for (const [side, i] of shuffle(places, random)) {
-        if (count <= keep) break;
+        if (count2 <= keep) break;
         const clue2 = clues[side][i];
         clues[side][i] = 0;
-        if (settled(check())) count--;
+        if (settled(check())) count2--;
         else clues[side][i] = clue2;
       }
       const result = { clues, givens, solution };
@@ -1291,6 +1291,380 @@ colours:
       fallback ??= result;
     }
     return fallback;
+  }
+
+  // src/squares/hints.js
+  var bits = (n) => Array.from({ length: n }, (_, i) => 1 << i);
+  var single = (x) => x !== 0 && (x & x - 1) === 0;
+  var digitOf2 = (bit) => 31 - Math.clz32(bit) + 1;
+  var count = (x) => bits(31).filter((b) => x & b).length;
+  function findHint({ n, groups, cages = [], less = [], rules = [], solution }, grid) {
+    const cells = n * n;
+    const all = (1 << n) - 1;
+    const groupsOf = Array.from({ length: cells }, () => []);
+    groups.forEach((group, i) => group.forEach((cell2) => groupsOf[cell2].push(i)));
+    const basic = grid.map((v, cell2) => {
+      if (v) return 1 << v - 1;
+      let cands = all;
+      for (const g of groupsOf[cell2]) for (const c of groups[g]) if (grid[c]) cands &= ~(1 << grid[c] - 1);
+      return cands;
+    });
+    const empty = (cell2) => !grid[cell2];
+    const order = [...groups.keys()].filter((i) => i >= 2 * n).concat([...groups.keys()].filter((i) => i < 2 * n));
+    for (const g of order) {
+      const group = groups[g];
+      if (group.length !== n) continue;
+      for (const bit of bits(n)) {
+        if (group.some((c) => grid[c] && basic[c] === bit)) continue;
+        const places = group.filter((c) => empty(c) && basic[c] & bit);
+        if (places.length !== 1) continue;
+        const others = group.filter((c) => empty(c) && c !== places[0]).map((c) => {
+          const own = groupsOf[c].find((h) => h !== g && groups[h].some((d) => grid[d] === digitOf2(bit)));
+          return { cell: c, group: own, at: groups[own].find((d) => grid[d] === digitOf2(bit)) };
+        });
+        return { rule: "place", cell: places[0], value: digitOf2(bit), area: group, group: g, why: { others }, marked: others.map((o) => o.at) };
+      }
+    }
+    for (let cell2 = 0; cell2 < cells; cell2++) {
+      if (!empty(cell2) || !single(basic[cell2])) continue;
+      const out = [];
+      for (let v = 1; v <= n; v++) {
+        if (basic[cell2] === 1 << v - 1) continue;
+        const group = groupsOf[cell2].find((h) => groups[h].some((d) => grid[d] === v));
+        out.push({ value: v, group, at: groups[group].find((d) => grid[d] === v) });
+      }
+      return { rule: "single", cell: cell2, value: digitOf2(basic[cell2]), area: [], why: { out }, marked: [...new Set(out.map((o) => o.at))] };
+    }
+    for (const { cells: inCage, tuples, kind } of cages) {
+      if (kind === "dot" || !inCage.some(empty)) continue;
+      const masks = inCage.map(() => 0);
+      const fits2 = tuples.filter((t) => t.every((d, i2) => basic[inCage[i2]] & 1 << d - 1));
+      for (const t of fits2) t.forEach((d, i2) => masks[i2] |= 1 << d - 1);
+      const i = inCage.findIndex((c, i2) => empty(c) && single(masks[i2]));
+      if (i >= 0 && kind === "arithmetic") {
+        const other = inCage[1 - i];
+        return { rule: "arithmetic", cell: inCage[i], value: digitOf2(masks[i]), area: inCage, why: { clue: cages.find((c) => c.cells === inCage).clue, other, otherCandidates: basic[other], candidates: basic[inCage[i]] } };
+      }
+      if (i >= 0) {
+        return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf2(masks[i]), area: inCage, why: { fits: fits2, candidates: basic[inCage[i]] } };
+      }
+    }
+    for (let cell2 = 0; cell2 < cells; cell2++) {
+      if (!empty(cell2)) continue;
+      let cands = basic[cell2];
+      const area = [];
+      let [above, below] = [0, n + 1];
+      for (const [a, b] of less) {
+        if (a === cell2) {
+          below = Math.min(below, digitOf2(basic[b]));
+          cands &= (1 << 31 - Math.clz32(basic[b])) - 1;
+        } else if (b === cell2) {
+          above = Math.max(above, digitOf2(basic[a] & -basic[a]));
+          cands &= ~((basic[a] & -basic[a]) * 2 - 1);
+        } else continue;
+        area.push(a === cell2 ? b : a);
+      }
+      if (area.length && single(cands)) return { rule: "signs", cell: cell2, value: digitOf2(cands), area, why: { above, below, candidates: basic[cell2] } };
+    }
+    if (less.length) {
+      const low = basic.map((m) => digitOf2(m & -m));
+      const high = basic.map((m) => 32 - Math.clz32(m));
+      const lowFrom = new Array(cells).fill(-1);
+      const highFrom = new Array(cells).fill(-1);
+      for (let round = 0, changed = true; changed && round < cells; round++) {
+        changed = false;
+        for (const [a, b] of less) {
+          if (low[a] + 1 > low[b]) [low[b], lowFrom[b], changed] = [low[a] + 1, a, true];
+          if (high[b] - 1 < high[a]) [high[a], highFrom[a], changed] = [high[b] - 1, b, true];
+        }
+      }
+      const chain2 = (c, from) => {
+        const path = [c];
+        while (from[path.at(-1)] >= 0) path.push(from[path.at(-1)]);
+        return path;
+      };
+      for (let cell2 = 0; cell2 < cells; cell2++) {
+        if (!empty(cell2)) continue;
+        let [above, below, down, up] = [0, n + 1, null, null];
+        for (const [a, b] of less) {
+          if (b === cell2 && low[a] > above) [above, down] = [low[a], a];
+          if (a === cell2 && high[b] < below) [below, up] = [high[b], b];
+        }
+        const cands = basic[cell2] & (1 << below - 1) - 1 & ~((1 << above) - 1);
+        if (!single(cands)) continue;
+        const lower = down === null ? [] : chain2(down, lowFrom);
+        const upper = up === null ? [] : chain2(up, highFrom);
+        const end = (path, bound) => path.length ? { cell: path.at(-1), value: grid[path.at(-1)], bound: bound[path.at(-1)] } : null;
+        return {
+          rule: "chains",
+          cell: cell2,
+          value: digitOf2(cands),
+          area: [...lower, ...upper],
+          why: { above, below, lower, upper, lowEnd: end(lower, low), highEnd: end(upper, high), candidates: basic[cell2] },
+          marked: [lower.at(-1), upper.at(-1)].filter((c) => c !== void 0 && grid[c])
+        };
+      }
+    }
+    const dots = cages.filter((cage) => cage.kind === "dot");
+    for (let cell2 = 0; cell2 < cells; cell2++) {
+      if (!empty(cell2) || !dots.length) continue;
+      let cands = basic[cell2];
+      const area = [];
+      const next = [];
+      for (const { cells: [a, b], tuples } of dots) {
+        if (a !== cell2 && b !== cell2) continue;
+        const [other, mine] = a === cell2 ? [b, 0] : [a, 1];
+        let allowed = 0;
+        for (const t of tuples) if (basic[other] & 1 << t[1 - mine] - 1) allowed |= 1 << t[mine] - 1;
+        if ((cands & allowed) !== cands) {
+          area.push(other);
+          next.push({ cell: other, allowed });
+        }
+        cands &= allowed;
+      }
+      if (area.length && single(cands)) return { rule: "dots", cell: cell2, value: digitOf2(cands), area, why: { next, candidates: basic[cell2] } };
+    }
+    for (const rule of rules) {
+      const cands = basic.slice();
+      if (rule.prune(cands) < 0) continue;
+      const cell2 = rule.cells.find((c) => empty(c) && single(cands[c]));
+      if (cell2 === void 0) continue;
+      const value = digitOf2(cands[cell2]);
+      const counts = [];
+      for (let v = 1; v <= n; v++) {
+        if (v === value || !(basic[cell2] & 1 << v - 1)) continue;
+        const trial = basic.slice();
+        trial[cell2] = 1 << v - 1;
+        const [least, most, note = null] = rule.range?.(trial) ?? [null, null];
+        counts.push({ value: v, least, most, note });
+      }
+      return { rule: rule.kind, cell: cell2, value, area: rule.cells, why: { piece: rule.cells[0], counts, candidates: basic[cell2] } };
+    }
+    const settledAt = new Array(cells);
+    const deep = solver(n, groups, cages, less, rules).candidates(grid, settledAt);
+    if (deep) {
+      const settled = [...deep.keys()].filter((c) => empty(c) && single(deep[c]));
+      if (settled.length) {
+        const easier = (c, best) => settledAt[c] < settledAt[best] || settledAt[c] === settledAt[best] && count(basic[c]) < count(basic[best]);
+        const cell2 = settled.reduce((best, c) => easier(c, best) ? c : best);
+        return { rule: "steps", cell: cell2, value: digitOf2(deep[cell2]), area: [] };
+      }
+    }
+    const left = deep || basic;
+    const open = [...left.keys()].filter(empty);
+    const cell = open.reduce((best, c) => count(left[c]) < count(left[best]) ? c : best);
+    return { rule: "none", cell, value: solution[cell], area: [] };
+  }
+
+  // src/squares/relations.js
+  var RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
+  var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261"];
+  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "|", "\u22A5": "\u22A5", "\u2261": "\u2261" };
+  var gcd = (a, b) => b ? gcd(b, a % b) : a;
+  var RELATE = {
+    "=": (v, w) => v === w,
+    ">": (v, w) => v > w,
+    "<": (v, w) => v < w,
+    "|": (v, w) => w % v === 0,
+    "\u22A5": (v, w) => gcd(v, w) === 1,
+    "\u2261": (v, w) => (v - w) % 2 === 0
+  };
+  function neighbours2(n, cell) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    const around = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const [x, y] = [r + dr, c + dc];
+        if ((dr || dc) && x >= 0 && y >= 0 && x < n && y < n) around.push(x * n + y);
+      }
+    }
+    return around;
+  }
+  var relationCount = (n, { cell, rel }, values) => neighbours2(n, cell).filter((t) => values[t] && RELATE[rel](values[cell], values[t])).length;
+  function relatedMasks(n, rel) {
+    const related = [0];
+    for (let v = 1; v <= n; v++) {
+      let mask = 0;
+      for (let w = 1; w <= n; w++) if (RELATE[rel](v, w)) mask |= 1 << w - 1;
+      related.push(mask);
+    }
+    return related;
+  }
+  function relationRule(n, clue2) {
+    const { cell, rel, count: count2 } = clue2;
+    const all = (1 << n) - 1;
+    const related = relatedMasks(n, rel);
+    const around = neighbours2(n, cell);
+    const masks = new Int32Array(around.length);
+    const [r0, c0] = [Math.floor(cell / n), cell % n];
+    const lines = ["row", "column"].map((line) => {
+      const at = (t) => line === "row" ? Math.floor(t / n) : t % n;
+      const indices = [...new Set(around.map(at))];
+      return indices.map((index) => ({ line, index, cells: around.filter((t) => at(t) === index), own: index === (line === "row" ? r0 : c0) }));
+    });
+    const bitCount2 = (x) => {
+      let k = 0;
+      for (; x; x &= x - 1) k++;
+      return k;
+    };
+    function tally(cands, v, explain = false) {
+      const yes = related[v];
+      const no = all & ~yes;
+      let must = 0;
+      let may = 0;
+      for (const t of around) {
+        if (!(cands[t] & ~yes)) must++;
+        else if (cands[t] & yes) may++;
+      }
+      let [least, most, lowNote, highNote] = [must, must + may, null, null];
+      if (count2 < least || count2 > most) return { must, may, least, most, note: null };
+      for (const segments of lines) {
+        let [low, high] = [0, 0];
+        const [lows, highs] = [[], []];
+        for (const { line, index, cells, own } of segments) {
+          let [segMust, segMay, union] = [0, 0, 0];
+          for (const t of cells) {
+            union |= cands[t];
+            if (!(cands[t] & ~yes)) segMust++;
+            else if (cands[t] & yes) segMay++;
+          }
+          if (own) union &= ~(1 << v - 1);
+          const segMost = Math.min(segMust + segMay, bitCount2(union & yes));
+          const segLeast = Math.max(segMust, cells.length - bitCount2(union & no));
+          if (explain && segMost < segMust + segMay) highs.push({ line, index, size: cells.length, bound: segMost, side: "most", by: segMust + segMay - segMost });
+          if (explain && segLeast > segMust) lows.push({ line, index, size: cells.length, bound: segLeast, side: "least", by: segLeast - segMust });
+          high += segMost;
+          low += segLeast;
+        }
+        const biggest = (notes) => notes.reduce((best, x) => !best || x.by > best.by ? x : best, null);
+        if (high < most) [most, highNote] = [high, biggest(highs)];
+        if (low > least) [least, lowNote] = [low, biggest(lows)];
+      }
+      return { must, may, least, most, note: count2 < least ? lowNote : count2 > most ? highNote : null };
+    }
+    function prune(cands) {
+      let here = 0;
+      masks.fill(0);
+      for (let v = 1; v <= n; v++) {
+        const bit = 1 << v - 1;
+        if (!(cands[cell] & bit)) continue;
+        const { must, may, least, most } = tally(cands, v);
+        if (count2 < least || count2 > most) continue;
+        here |= bit;
+        const yes = related[v];
+        around.forEach((t, i) => {
+          masks[i] |= cands[t] & yes && cands[t] & ~yes ? (count2 > must ? yes : 0) | (count2 < must + may ? ~yes & all : 0) : all;
+        });
+      }
+      let changed = 0;
+      if ((cands[cell] & here) !== cands[cell]) {
+        cands[cell] &= here;
+        if (!cands[cell]) return -1;
+        changed = 1;
+      }
+      for (let i = 0; i < around.length; i++) {
+        const t = around[i];
+        if ((cands[t] & masks[i]) === cands[t]) continue;
+        cands[t] &= masks[i];
+        if (!cands[t]) return -1;
+        changed = 1;
+      }
+      return changed;
+    }
+    function range(cands) {
+      let [least, most, notes] = [Infinity, -1, []];
+      for (let v = 1; v <= n; v++) {
+        if (!(cands[cell] & 1 << v - 1)) continue;
+        const t = tally(cands, v, true);
+        least = Math.min(least, t.least);
+        most = Math.max(most, t.most);
+        notes.push(t.note);
+      }
+      return most < 0 ? null : [least, most, notes.length === 1 ? notes[0] : null];
+    }
+    return { cells: [cell, ...around], prune, range, kind: "relation" };
+  }
+  var relationRules = (n, clues) => clues.map((clue2) => relationRule(n, clue2));
+  function brokenRelations(n, clues, values) {
+    const bad = [];
+    for (const clue2 of clues) {
+      const cells = [clue2.cell, ...neighbours2(n, clue2.cell)];
+      if (cells.every((c) => values[c]) && relationCount(n, clue2, values) !== clue2.count) bad.push(...cells);
+    }
+    return bad;
+  }
+  var relationSolver = (n, clues) => solver(n, rowsAndColumns(n), [], [], relationRules(n, clues));
+  function explained(n, clues, givens, solution) {
+    const puzzle = { n, groups: rowsAndColumns(n), rules: relationRules(n, clues), solution };
+    const grid = givens.slice();
+    while (grid.includes(0)) {
+      const { rule, cell, value } = findHint(puzzle, grid);
+      if (rule === "steps" || rule === "none") return false;
+      grid[cell] = value;
+    }
+    return true;
+  }
+  var EASY_CLUES3 = 0.45;
+  function generateRelations(n, difficulty = "medium", { rels = RELS, random = Math.random, time = 1500 } = {}) {
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    const deadline = until + 2 * time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = solver(n, rowsAndColumns(n)).solve(empty, { limit: 1, random }).solution;
+      let clues = empty.map((_, cell) => {
+        const clue2 = { cell, rel: rels[Math.floor(random() * rels.length)] };
+        clue2.count = relationCount(n, clue2, solution);
+        return clue2;
+      });
+      const givens = solution.slice();
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES3) : 0;
+      let total = n * n + clues.length;
+      for (const hard of difficulty === "hard" ? [false, true] : [false]) {
+        const settled = (s, without = clues) => {
+          if (difficulty === "easy") return s.singlesSolve(givens) && explained(n, without, givens, solution);
+          if (!hard) return s.singlesSolve(givens);
+          const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
+          return count2 === 1 && !gaveUp;
+        };
+        let all = relationSolver(n, clues);
+        for (const cell of shuffle([...empty.keys()], random)) {
+          if (total <= keep || Date.now() > deadline) break;
+          if (!givens[cell]) continue;
+          givens[cell] = 0;
+          if (settled(all)) {
+            total--;
+            continue;
+          }
+          givens[cell] = solution[cell];
+          const without = clues.filter((p) => p.cell !== cell);
+          if (without.length === clues.length) continue;
+          const fewer = relationSolver(n, without);
+          if (settled(fewer, without)) {
+            clues = without;
+            all = fewer;
+            total--;
+          }
+        }
+        const shuffled = shuffle(clues.slice(), random);
+        for (const clue2 of [...shuffled.filter((p) => givens[p.cell]), ...shuffled.filter((p) => !givens[p.cell])]) {
+          if (!givens[clue2.cell] && (total <= keep || Date.now() > deadline)) break;
+          const without = clues.filter((p) => p !== clue2);
+          if (settled(relationSolver(n, without), without)) {
+            clues = without;
+            total--;
+          }
+        }
+      }
+      clues.sort((a, b) => a.cell - b.cell);
+      const result = { clues, givens, solution };
+      const both = clues.filter((p) => givens[p.cell]).length;
+      const short = 2 * both + (difficulty === "hard" && relationSolver(n, clues).singlesSolve(givens) ? 1 : 0);
+      if (!short) return result;
+      if (!fallback || short < fallback.short) fallback = { result, short };
+    }
+    return fallback.result;
   }
 
   // src/squares/chesudoku.js
@@ -1360,7 +1734,7 @@ colours:
     return leaps(n, cell, kind).filter((c) => values[c] && values[c] < v).length;
   }
   function captureRule(n, piece) {
-    const { cell, kind, count } = piece;
+    const { cell, kind, count: count2 } = piece;
     const all = (1 << n) - 1;
     const lines = slides(kind) ? rays(n, cell, kind) : null;
     const targets = lines ? lines.flat() : leaps(n, cell, kind);
@@ -1382,7 +1756,7 @@ colours:
             }
             return ks;
           });
-          const upTo = count >= 31 ? -1 : (2 << count) - 1;
+          const upTo = count2 >= 31 ? -1 : (2 << count2) - 1;
           const m = lines.length;
           const before = [1];
           for (let i = 0; i < m; i++) {
@@ -1390,7 +1764,7 @@ colours:
             for (const k of runs[i]) next |= before[i] << k;
             before.push(next & upTo);
           }
-          if (!(before[m] >> count & 1)) continue;
+          if (!(before[m] >> count2 & 1)) continue;
           const after = new Array(m + 1);
           after[m] = 1;
           for (let i = m - 1; i >= 0; i--) {
@@ -1404,7 +1778,7 @@ colours:
             for (let x = before[i]; x; x &= x - 1) others |= after[i + 1] << 31 - Math.clz32(x & -x);
             others &= upTo;
             for (const k of runs[i]) {
-              if (k > count || !(others >> count - k & 1)) continue;
+              if (k > count2 || !(others >> count2 - k & 1)) continue;
               lines[i].forEach((t, j) => masks[t] |= j < k ? lo : j === k ? hi : all);
             }
           }
@@ -1415,11 +1789,11 @@ colours:
             if (!(cands[t] & ~lo)) must++;
             else if (cands[t] & lo) may++;
           }
-          if (count < must || count > must + may) continue;
+          if (count2 < must || count2 > must + may) continue;
           pieceMask |= bit;
           for (const t of targets) {
             const [low, high] = [cands[t] & lo, cands[t] & ~lo];
-            masks[t] |= low && high ? (count > must ? lo : 0) | (count < must + may ? ~lo & all : 0) : all;
+            masks[t] |= low && high ? (count2 > must ? lo : 0) | (count2 < must + may ? ~lo & all : 0) : all;
           }
         }
       }
@@ -1488,7 +1862,7 @@ colours:
     const { groups } = truceGroups(n, pieces);
     return solver(n, [...rowsAndColumns(n), ...groups], [], [], captureRules(n, pieces));
   };
-  var EASY_CLUES3 = 0.45;
+  var EASY_CLUES4 = 0.45;
   function generateChesudoku(n, difficulty = "medium", { rules = "truce", random = Math.random, time = 1500 } = {}) {
     const empty = new Array(n * n).fill(0);
     const until = Date.now() + time;
@@ -1512,10 +1886,10 @@ colours:
       }
       const givens = solution.slice();
       const settled = (s) => {
-        const { count, gaveUp } = s.solve(givens, { steps: 3e3 });
-        return count === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
+        const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
+        return count2 === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
       };
-      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES3) : 0;
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES4) : 0;
       let clues = n * n + pieces.length;
       let all = pieceSolver(n, pieces);
       for (const cell of shuffle([...empty.keys()], random)) {
@@ -1556,8 +1930,8 @@ colours:
 
   // src/squares/variants.js
   var givenCount = (givens) => {
-    const count = givens.filter(Boolean).length;
-    return count ? `${count} ${count === 1 ? "number" : "numbers"}` : "no numbers";
+    const count2 = givens.filter(Boolean).length;
+    return count2 ? `${count2} ${count2 === 1 ? "number" : "numbers"}` : "no numbers";
   };
   var isGrid = (array, n, ok) => Array.isArray(array) && array.length === n * n && array.every(ok);
   var isNumber = (n) => (v) => Number.isInteger(v) && v >= 0 && v <= n;
@@ -1759,8 +2133,8 @@ colours:
     logic: ({ n, clues }) => ({ cages: clueCages2(n, clues) }),
     rules: ({ n }) => `Fill each row and column with buildings of heights 1 to ${n}. Each number outside the grid says how many buildings you'd see looking in from there: a building hides the lower ones behind it.`,
     details: ({ n, difficulty, givens, clues }) => {
-      const count = SIDES.reduce((sum, side) => sum + clues[side].filter(Boolean).length, 0);
-      return `${n} \xD7 ${n}, ${difficulty}, ${count} ${count === 1 ? "clue" : "clues"}${givens.some(Boolean) ? ` and ${givenCount(givens)}` : ""} given.`;
+      const count2 = SIDES.reduce((sum, side) => sum + clues[side].filter(Boolean).length, 0);
+      return `${n} \xD7 ${n}, ${difficulty}, ${count2} ${count2 === 1 ? "clue" : "clues"}${givens.some(Boolean) ? ` and ${givenCount(givens)}` : ""} given.`;
     },
     valid: (p) => validBasics(p, skyscrapers.sizes) && p.clues && SIDES.every((side) => Array.isArray(p.clues[side]) && p.clues[side].length === p.n && p.clues[side].every(isNumber(p.n)))
   };
@@ -1808,7 +2182,31 @@ colours:
     details: ({ n, difficulty, givens, rules, pieces }) => `${n} \xD7 ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
     valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces) && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n && (piece.count === void 0 ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind) : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0) && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0)) && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };
+  var relations = {
+    name: "Relations",
+    sizes: RELATIONS_SIZES,
+    size: 6,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generateRelations(n, difficulty) };
+    },
+    layout(stored) {
+      const { n, clues } = stored;
+      return {
+        ...stored,
+        groups: rowsAndColumns(n),
+        groupNames: groupNames(n),
+        regions: new Array(n * n).fill(0),
+        labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
+        labelSize: 0.26,
+        broken: (values) => brokenRelations(n, clues, values)
+      };
+    },
+    logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
+    rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, | divides, \u22A5 coprime with (no common factor but 1), \u2261 the same parity as (both odd or both even).`,
+    details: ({ n, difficulty, givens, clues }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
+    valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length
+  };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku, relations };
 
   // src/squares/worker.js
   self.onmessage = ({ data: { id, variant, settings } }) => {
@@ -2117,14 +2515,14 @@ colours:
   function cagesFor(n, sizes, random) {
     const owner = new Array(n * n).fill(-1);
     const cages = [];
-    const neighbours3 = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    const neighbours4 = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
     for (const start of shuffle([...owner.keys()], random)) {
       if (owner[start] >= 0) continue;
       const size = pick(sizes, random) + 1;
       const cage = [start];
       owner[start] = cages.length;
       while (cage.length < size) {
-        const free = cage.flatMap(neighbours3).filter((c) => owner[c] < 0);
+        const free = cage.flatMap(neighbours4).filter((c) => owner[c] < 0);
         if (!free.length) break;
         const next = free[Math.floor(random() * free.length)];
         owner[next] = cages.length;
@@ -2135,7 +2533,7 @@ colours:
     if (sizes[0] === 0) {
       for (let i = 0; i < cages.length; i++) {
         if (cages[i].length !== 1) continue;
-        const near = shuffle(neighbours3(cages[i][0]).map((c) => owner[c]), random).sort((a2, b) => cages[a2].length - cages[b].length)[0];
+        const near = shuffle(neighbours4(cages[i][0]).map((c) => owner[c]), random).sort((a2, b) => cages[a2].length - cages[b].length)[0];
         cages[near].push(cages[i][0]);
         owner[cages[i][0]] = near;
         cages[i] = [];
@@ -2708,6 +3106,380 @@ colours:
     return fallback;
   }
 
+  // src/squares/hints.js
+  var bits = (n) => Array.from({ length: n }, (_, i) => 1 << i);
+  var single = (x) => x !== 0 && (x & x - 1) === 0;
+  var digitOf2 = (bit) => 31 - Math.clz32(bit) + 1;
+  var count = (x) => bits(31).filter((b) => x & b).length;
+  function findHint({ n, groups, cages = [], less = [], rules = [], solution }, grid) {
+    const cells = n * n;
+    const all = (1 << n) - 1;
+    const groupsOf2 = Array.from({ length: cells }, () => []);
+    groups.forEach((group, i) => group.forEach((cell2) => groupsOf2[cell2].push(i)));
+    const basic = grid.map((v, cell2) => {
+      if (v) return 1 << v - 1;
+      let cands = all;
+      for (const g of groupsOf2[cell2]) for (const c of groups[g]) if (grid[c]) cands &= ~(1 << grid[c] - 1);
+      return cands;
+    });
+    const empty = (cell2) => !grid[cell2];
+    const order = [...groups.keys()].filter((i) => i >= 2 * n).concat([...groups.keys()].filter((i) => i < 2 * n));
+    for (const g of order) {
+      const group = groups[g];
+      if (group.length !== n) continue;
+      for (const bit of bits(n)) {
+        if (group.some((c) => grid[c] && basic[c] === bit)) continue;
+        const places = group.filter((c) => empty(c) && basic[c] & bit);
+        if (places.length !== 1) continue;
+        const others = group.filter((c) => empty(c) && c !== places[0]).map((c) => {
+          const own = groupsOf2[c].find((h) => h !== g && groups[h].some((d) => grid[d] === digitOf2(bit)));
+          return { cell: c, group: own, at: groups[own].find((d) => grid[d] === digitOf2(bit)) };
+        });
+        return { rule: "place", cell: places[0], value: digitOf2(bit), area: group, group: g, why: { others }, marked: others.map((o) => o.at) };
+      }
+    }
+    for (let cell2 = 0; cell2 < cells; cell2++) {
+      if (!empty(cell2) || !single(basic[cell2])) continue;
+      const out = [];
+      for (let v = 1; v <= n; v++) {
+        if (basic[cell2] === 1 << v - 1) continue;
+        const group = groupsOf2[cell2].find((h) => groups[h].some((d) => grid[d] === v));
+        out.push({ value: v, group, at: groups[group].find((d) => grid[d] === v) });
+      }
+      return { rule: "single", cell: cell2, value: digitOf2(basic[cell2]), area: [], why: { out }, marked: [...new Set(out.map((o) => o.at))] };
+    }
+    for (const { cells: inCage, tuples, kind } of cages) {
+      if (kind === "dot" || !inCage.some(empty)) continue;
+      const masks = inCage.map(() => 0);
+      const fits2 = tuples.filter((t) => t.every((d, i2) => basic[inCage[i2]] & 1 << d - 1));
+      for (const t of fits2) t.forEach((d, i2) => masks[i2] |= 1 << d - 1);
+      const i = inCage.findIndex((c, i2) => empty(c) && single(masks[i2]));
+      if (i >= 0 && kind === "arithmetic") {
+        const other = inCage[1 - i];
+        return { rule: "arithmetic", cell: inCage[i], value: digitOf2(masks[i]), area: inCage, why: { clue: cages.find((c) => c.cells === inCage).clue, other, otherCandidates: basic[other], candidates: basic[inCage[i]] } };
+      }
+      if (i >= 0) {
+        return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf2(masks[i]), area: inCage, why: { fits: fits2, candidates: basic[inCage[i]] } };
+      }
+    }
+    for (let cell2 = 0; cell2 < cells; cell2++) {
+      if (!empty(cell2)) continue;
+      let cands = basic[cell2];
+      const area = [];
+      let [above, below] = [0, n + 1];
+      for (const [a2, b] of less) {
+        if (a2 === cell2) {
+          below = Math.min(below, digitOf2(basic[b]));
+          cands &= (1 << 31 - Math.clz32(basic[b])) - 1;
+        } else if (b === cell2) {
+          above = Math.max(above, digitOf2(basic[a2] & -basic[a2]));
+          cands &= ~((basic[a2] & -basic[a2]) * 2 - 1);
+        } else continue;
+        area.push(a2 === cell2 ? b : a2);
+      }
+      if (area.length && single(cands)) return { rule: "signs", cell: cell2, value: digitOf2(cands), area, why: { above, below, candidates: basic[cell2] } };
+    }
+    if (less.length) {
+      const low = basic.map((m) => digitOf2(m & -m));
+      const high = basic.map((m) => 32 - Math.clz32(m));
+      const lowFrom = new Array(cells).fill(-1);
+      const highFrom = new Array(cells).fill(-1);
+      for (let round = 0, changed = true; changed && round < cells; round++) {
+        changed = false;
+        for (const [a2, b] of less) {
+          if (low[a2] + 1 > low[b]) [low[b], lowFrom[b], changed] = [low[a2] + 1, a2, true];
+          if (high[b] - 1 < high[a2]) [high[a2], highFrom[a2], changed] = [high[b] - 1, b, true];
+        }
+      }
+      const chain2 = (c, from) => {
+        const path = [c];
+        while (from[path.at(-1)] >= 0) path.push(from[path.at(-1)]);
+        return path;
+      };
+      for (let cell2 = 0; cell2 < cells; cell2++) {
+        if (!empty(cell2)) continue;
+        let [above, below, down, up] = [0, n + 1, null, null];
+        for (const [a2, b] of less) {
+          if (b === cell2 && low[a2] > above) [above, down] = [low[a2], a2];
+          if (a2 === cell2 && high[b] < below) [below, up] = [high[b], b];
+        }
+        const cands = basic[cell2] & (1 << below - 1) - 1 & ~((1 << above) - 1);
+        if (!single(cands)) continue;
+        const lower = down === null ? [] : chain2(down, lowFrom);
+        const upper = up === null ? [] : chain2(up, highFrom);
+        const end = (path, bound) => path.length ? { cell: path.at(-1), value: grid[path.at(-1)], bound: bound[path.at(-1)] } : null;
+        return {
+          rule: "chains",
+          cell: cell2,
+          value: digitOf2(cands),
+          area: [...lower, ...upper],
+          why: { above, below, lower, upper, lowEnd: end(lower, low), highEnd: end(upper, high), candidates: basic[cell2] },
+          marked: [lower.at(-1), upper.at(-1)].filter((c) => c !== void 0 && grid[c])
+        };
+      }
+    }
+    const dots = cages.filter((cage) => cage.kind === "dot");
+    for (let cell2 = 0; cell2 < cells; cell2++) {
+      if (!empty(cell2) || !dots.length) continue;
+      let cands = basic[cell2];
+      const area = [];
+      const next = [];
+      for (const { cells: [a2, b], tuples } of dots) {
+        if (a2 !== cell2 && b !== cell2) continue;
+        const [other, mine] = a2 === cell2 ? [b, 0] : [a2, 1];
+        let allowed = 0;
+        for (const t of tuples) if (basic[other] & 1 << t[1 - mine] - 1) allowed |= 1 << t[mine] - 1;
+        if ((cands & allowed) !== cands) {
+          area.push(other);
+          next.push({ cell: other, allowed });
+        }
+        cands &= allowed;
+      }
+      if (area.length && single(cands)) return { rule: "dots", cell: cell2, value: digitOf2(cands), area, why: { next, candidates: basic[cell2] } };
+    }
+    for (const rule of rules) {
+      const cands = basic.slice();
+      if (rule.prune(cands) < 0) continue;
+      const cell2 = rule.cells.find((c) => empty(c) && single(cands[c]));
+      if (cell2 === void 0) continue;
+      const value = digitOf2(cands[cell2]);
+      const counts = [];
+      for (let v = 1; v <= n; v++) {
+        if (v === value || !(basic[cell2] & 1 << v - 1)) continue;
+        const trial = basic.slice();
+        trial[cell2] = 1 << v - 1;
+        const [least, most, note2 = null] = rule.range?.(trial) ?? [null, null];
+        counts.push({ value: v, least, most, note: note2 });
+      }
+      return { rule: rule.kind, cell: cell2, value, area: rule.cells, why: { piece: rule.cells[0], counts, candidates: basic[cell2] } };
+    }
+    const settledAt = new Array(cells);
+    const deep = solver(n, groups, cages, less, rules).candidates(grid, settledAt);
+    if (deep) {
+      const settled = [...deep.keys()].filter((c) => empty(c) && single(deep[c]));
+      if (settled.length) {
+        const easier = (c, best) => settledAt[c] < settledAt[best] || settledAt[c] === settledAt[best] && count(basic[c]) < count(basic[best]);
+        const cell2 = settled.reduce((best, c) => easier(c, best) ? c : best);
+        return { rule: "steps", cell: cell2, value: digitOf2(deep[cell2]), area: [] };
+      }
+    }
+    const left = deep || basic;
+    const open = [...left.keys()].filter(empty);
+    const cell = open.reduce((best, c) => count(left[c]) < count(left[best]) ? c : best);
+    return { rule: "none", cell, value: solution[cell], area: [] };
+  }
+
+  // src/squares/relations.js
+  var RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
+  var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261"];
+  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "|", "\u22A5": "\u22A5", "\u2261": "\u2261" };
+  var gcd = (a2, b) => b ? gcd(b, a2 % b) : a2;
+  var RELATE = {
+    "=": (v, w) => v === w,
+    ">": (v, w) => v > w,
+    "<": (v, w) => v < w,
+    "|": (v, w) => w % v === 0,
+    "\u22A5": (v, w) => gcd(v, w) === 1,
+    "\u2261": (v, w) => (v - w) % 2 === 0
+  };
+  function neighbours2(n, cell) {
+    const [r, c] = [Math.floor(cell / n), cell % n];
+    const around = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const [x, y] = [r + dr, c + dc];
+        if ((dr || dc) && x >= 0 && y >= 0 && x < n && y < n) around.push(x * n + y);
+      }
+    }
+    return around;
+  }
+  var relationCount = (n, { cell, rel }, values) => neighbours2(n, cell).filter((t) => values[t] && RELATE[rel](values[cell], values[t])).length;
+  function relatedMasks(n, rel) {
+    const related = [0];
+    for (let v = 1; v <= n; v++) {
+      let mask = 0;
+      for (let w = 1; w <= n; w++) if (RELATE[rel](v, w)) mask |= 1 << w - 1;
+      related.push(mask);
+    }
+    return related;
+  }
+  function relationRule(n, clue2) {
+    const { cell, rel, count: count2 } = clue2;
+    const all = (1 << n) - 1;
+    const related = relatedMasks(n, rel);
+    const around = neighbours2(n, cell);
+    const masks = new Int32Array(around.length);
+    const [r0, c0] = [Math.floor(cell / n), cell % n];
+    const lines = ["row", "column"].map((line) => {
+      const at = (t) => line === "row" ? Math.floor(t / n) : t % n;
+      const indices = [...new Set(around.map(at))];
+      return indices.map((index) => ({ line, index, cells: around.filter((t) => at(t) === index), own: index === (line === "row" ? r0 : c0) }));
+    });
+    const bitCount2 = (x) => {
+      let k = 0;
+      for (; x; x &= x - 1) k++;
+      return k;
+    };
+    function tally(cands, v, explain = false) {
+      const yes = related[v];
+      const no = all & ~yes;
+      let must = 0;
+      let may = 0;
+      for (const t of around) {
+        if (!(cands[t] & ~yes)) must++;
+        else if (cands[t] & yes) may++;
+      }
+      let [least, most, lowNote, highNote] = [must, must + may, null, null];
+      if (count2 < least || count2 > most) return { must, may, least, most, note: null };
+      for (const segments of lines) {
+        let [low, high] = [0, 0];
+        const [lows, highs] = [[], []];
+        for (const { line, index, cells, own } of segments) {
+          let [segMust, segMay, union] = [0, 0, 0];
+          for (const t of cells) {
+            union |= cands[t];
+            if (!(cands[t] & ~yes)) segMust++;
+            else if (cands[t] & yes) segMay++;
+          }
+          if (own) union &= ~(1 << v - 1);
+          const segMost = Math.min(segMust + segMay, bitCount2(union & yes));
+          const segLeast = Math.max(segMust, cells.length - bitCount2(union & no));
+          if (explain && segMost < segMust + segMay) highs.push({ line, index, size: cells.length, bound: segMost, side: "most", by: segMust + segMay - segMost });
+          if (explain && segLeast > segMust) lows.push({ line, index, size: cells.length, bound: segLeast, side: "least", by: segLeast - segMust });
+          high += segMost;
+          low += segLeast;
+        }
+        const biggest = (notes) => notes.reduce((best, x) => !best || x.by > best.by ? x : best, null);
+        if (high < most) [most, highNote] = [high, biggest(highs)];
+        if (low > least) [least, lowNote] = [low, biggest(lows)];
+      }
+      return { must, may, least, most, note: count2 < least ? lowNote : count2 > most ? highNote : null };
+    }
+    function prune(cands) {
+      let here = 0;
+      masks.fill(0);
+      for (let v = 1; v <= n; v++) {
+        const bit = 1 << v - 1;
+        if (!(cands[cell] & bit)) continue;
+        const { must, may, least, most } = tally(cands, v);
+        if (count2 < least || count2 > most) continue;
+        here |= bit;
+        const yes = related[v];
+        around.forEach((t, i) => {
+          masks[i] |= cands[t] & yes && cands[t] & ~yes ? (count2 > must ? yes : 0) | (count2 < must + may ? ~yes & all : 0) : all;
+        });
+      }
+      let changed = 0;
+      if ((cands[cell] & here) !== cands[cell]) {
+        cands[cell] &= here;
+        if (!cands[cell]) return -1;
+        changed = 1;
+      }
+      for (let i = 0; i < around.length; i++) {
+        const t = around[i];
+        if ((cands[t] & masks[i]) === cands[t]) continue;
+        cands[t] &= masks[i];
+        if (!cands[t]) return -1;
+        changed = 1;
+      }
+      return changed;
+    }
+    function range(cands) {
+      let [least, most, notes] = [Infinity, -1, []];
+      for (let v = 1; v <= n; v++) {
+        if (!(cands[cell] & 1 << v - 1)) continue;
+        const t = tally(cands, v, true);
+        least = Math.min(least, t.least);
+        most = Math.max(most, t.most);
+        notes.push(t.note);
+      }
+      return most < 0 ? null : [least, most, notes.length === 1 ? notes[0] : null];
+    }
+    return { cells: [cell, ...around], prune, range, kind: "relation" };
+  }
+  var relationRules = (n, clues) => clues.map((clue2) => relationRule(n, clue2));
+  function brokenRelations(n, clues, values) {
+    const bad = [];
+    for (const clue2 of clues) {
+      const cells = [clue2.cell, ...neighbours2(n, clue2.cell)];
+      if (cells.every((c) => values[c]) && relationCount(n, clue2, values) !== clue2.count) bad.push(...cells);
+    }
+    return bad;
+  }
+  var relationSolver = (n, clues) => solver(n, rowsAndColumns(n), [], [], relationRules(n, clues));
+  function explained(n, clues, givens, solution) {
+    const puzzle = { n, groups: rowsAndColumns(n), rules: relationRules(n, clues), solution };
+    const grid = givens.slice();
+    while (grid.includes(0)) {
+      const { rule, cell, value } = findHint(puzzle, grid);
+      if (rule === "steps" || rule === "none") return false;
+      grid[cell] = value;
+    }
+    return true;
+  }
+  var EASY_CLUES3 = 0.45;
+  function generateRelations(n, difficulty = "medium", { rels = RELS, random = Math.random, time = 1500 } = {}) {
+    const empty = new Array(n * n).fill(0);
+    const until = Date.now() + time;
+    const deadline = until + 2 * time;
+    let fallback = null;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (fallback && Date.now() > until) break;
+      const solution = solver(n, rowsAndColumns(n)).solve(empty, { limit: 1, random }).solution;
+      let clues = empty.map((_, cell) => {
+        const clue2 = { cell, rel: rels[Math.floor(random() * rels.length)] };
+        clue2.count = relationCount(n, clue2, solution);
+        return clue2;
+      });
+      const givens = solution.slice();
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES3) : 0;
+      let total = n * n + clues.length;
+      for (const hard of difficulty === "hard" ? [false, true] : [false]) {
+        const settled = (s, without = clues) => {
+          if (difficulty === "easy") return s.singlesSolve(givens) && explained(n, without, givens, solution);
+          if (!hard) return s.singlesSolve(givens);
+          const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
+          return count2 === 1 && !gaveUp;
+        };
+        let all = relationSolver(n, clues);
+        for (const cell of shuffle([...empty.keys()], random)) {
+          if (total <= keep || Date.now() > deadline) break;
+          if (!givens[cell]) continue;
+          givens[cell] = 0;
+          if (settled(all)) {
+            total--;
+            continue;
+          }
+          givens[cell] = solution[cell];
+          const without = clues.filter((p) => p.cell !== cell);
+          if (without.length === clues.length) continue;
+          const fewer = relationSolver(n, without);
+          if (settled(fewer, without)) {
+            clues = without;
+            all = fewer;
+            total--;
+          }
+        }
+        const shuffled = shuffle(clues.slice(), random);
+        for (const clue2 of [...shuffled.filter((p) => givens[p.cell]), ...shuffled.filter((p) => !givens[p.cell])]) {
+          if (!givens[clue2.cell] && (total <= keep || Date.now() > deadline)) break;
+          const without = clues.filter((p) => p !== clue2);
+          if (settled(relationSolver(n, without), without)) {
+            clues = without;
+            total--;
+          }
+        }
+      }
+      clues.sort((a2, b) => a2.cell - b.cell);
+      const result = { clues, givens, solution };
+      const both = clues.filter((p) => givens[p.cell]).length;
+      const short = 2 * both + (difficulty === "hard" && relationSolver(n, clues).singlesSolve(givens) ? 1 : 0);
+      if (!short) return result;
+      if (!fallback || short < fallback.short) fallback = { result, short };
+    }
+    return fallback.result;
+  }
+
   // src/squares/chesudoku.js
   var CHESUDOKU_SIZES = [4, 5, 6, 7, 8, 9];
   var RULES = ["truce", "capture", "mixed"];
@@ -2904,7 +3676,7 @@ colours:
     const { groups } = truceGroups(n, pieces);
     return solver(n, [...rowsAndColumns(n), ...groups], [], [], captureRules(n, pieces));
   };
-  var EASY_CLUES3 = 0.45;
+  var EASY_CLUES4 = 0.45;
   function generateChesudoku(n, difficulty = "medium", { rules = "truce", random = Math.random, time = 1500 } = {}) {
     const empty = new Array(n * n).fill(0);
     const until = Date.now() + time;
@@ -2931,7 +3703,7 @@ colours:
         const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
         return count2 === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens));
       };
-      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES3) : 0;
+      const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_CLUES4) : 0;
       let clues = n * n + pieces.length;
       let all = pieceSolver(n, pieces);
       for (const cell of shuffle([...empty.keys()], random)) {
@@ -3224,7 +3996,31 @@ colours:
     details: ({ n, difficulty, givens, rules, pieces }) => `${n} \xD7 ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
     valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces) && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n && (piece.count === void 0 ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind) : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0) && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0)) && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length
   };
-  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku };
+  var relations = {
+    name: "Relations",
+    sizes: RELATIONS_SIZES,
+    size: 6,
+    generate({ n, difficulty }) {
+      return { n, difficulty, ...generateRelations(n, difficulty) };
+    },
+    layout(stored2) {
+      const { n, clues } = stored2;
+      return {
+        ...stored2,
+        groups: rowsAndColumns(n),
+        groupNames: groupNames(n),
+        regions: new Array(n * n).fill(0),
+        labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
+        labelSize: 0.26,
+        broken: (values) => brokenRelations(n, clues, values)
+      };
+    },
+    logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
+    rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, | divides, \u22A5 coprime with (no common factor but 1), \u2261 the same parity as (both odd or both even).`,
+    details: ({ n, difficulty, givens, clues }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
+    valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length
+  };
+  var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku, relations };
 
   // src/squares/board.js
   var COLOURS = ["#f6a3a3", "#fbc78b", "#f8e68a", "#b5e2a0", "#9bdcd3", "#a7c6f4", "#cbb3ef", "#f3b4da", "#c9c9c9"];
@@ -3934,170 +4730,15 @@ colours:
     };
   }
 
-  // src/squares/hints.js
-  var bits = (n) => Array.from({ length: n }, (_, i) => 1 << i);
-  var single = (x) => x !== 0 && (x & x - 1) === 0;
-  var digitOf2 = (bit) => 31 - Math.clz32(bit) + 1;
-  var count = (x) => bits(31).filter((b) => x & b).length;
-  function findHint({ n, groups, cages = [], less = [], rules = [], solution }, grid) {
-    const cells = n * n;
-    const all = (1 << n) - 1;
-    const groupsOf2 = Array.from({ length: cells }, () => []);
-    groups.forEach((group, i) => group.forEach((cell2) => groupsOf2[cell2].push(i)));
-    const basic = grid.map((v, cell2) => {
-      if (v) return 1 << v - 1;
-      let cands = all;
-      for (const g of groupsOf2[cell2]) for (const c of groups[g]) if (grid[c]) cands &= ~(1 << grid[c] - 1);
-      return cands;
-    });
-    const empty = (cell2) => !grid[cell2];
-    const order = [...groups.keys()].filter((i) => i >= 2 * n).concat([...groups.keys()].filter((i) => i < 2 * n));
-    for (const g of order) {
-      const group = groups[g];
-      if (group.length !== n) continue;
-      for (const bit of bits(n)) {
-        if (group.some((c) => grid[c] && basic[c] === bit)) continue;
-        const places = group.filter((c) => empty(c) && basic[c] & bit);
-        if (places.length !== 1) continue;
-        const others = group.filter((c) => empty(c) && c !== places[0]).map((c) => {
-          const own = groupsOf2[c].find((h) => h !== g && groups[h].some((d) => grid[d] === digitOf2(bit)));
-          return { cell: c, group: own, at: groups[own].find((d) => grid[d] === digitOf2(bit)) };
-        });
-        return { rule: "place", cell: places[0], value: digitOf2(bit), area: group, group: g, why: { others }, marked: others.map((o) => o.at) };
-      }
-    }
-    for (let cell2 = 0; cell2 < cells; cell2++) {
-      if (!empty(cell2) || !single(basic[cell2])) continue;
-      const out = [];
-      for (let v = 1; v <= n; v++) {
-        if (basic[cell2] === 1 << v - 1) continue;
-        const group = groupsOf2[cell2].find((h) => groups[h].some((d) => grid[d] === v));
-        out.push({ value: v, group, at: groups[group].find((d) => grid[d] === v) });
-      }
-      return { rule: "single", cell: cell2, value: digitOf2(basic[cell2]), area: [], why: { out }, marked: [...new Set(out.map((o) => o.at))] };
-    }
-    for (const { cells: inCage, tuples, kind } of cages) {
-      if (kind === "dot" || !inCage.some(empty)) continue;
-      const masks = inCage.map(() => 0);
-      const fits2 = tuples.filter((t) => t.every((d, i2) => basic[inCage[i2]] & 1 << d - 1));
-      for (const t of fits2) t.forEach((d, i2) => masks[i2] |= 1 << d - 1);
-      const i = inCage.findIndex((c, i2) => empty(c) && single(masks[i2]));
-      if (i >= 0 && kind === "arithmetic") {
-        const other = inCage[1 - i];
-        return { rule: "arithmetic", cell: inCage[i], value: digitOf2(masks[i]), area: inCage, why: { clue: cages.find((c) => c.cells === inCage).clue, other, otherCandidates: basic[other], candidates: basic[inCage[i]] } };
-      }
-      if (i >= 0) {
-        return { rule: kind === "clue" ? "clue" : "cage", cell: inCage[i], value: digitOf2(masks[i]), area: inCage, why: { fits: fits2, candidates: basic[inCage[i]] } };
-      }
-    }
-    for (let cell2 = 0; cell2 < cells; cell2++) {
-      if (!empty(cell2)) continue;
-      let cands = basic[cell2];
-      const area = [];
-      let [above, below] = [0, n + 1];
-      for (const [a2, b] of less) {
-        if (a2 === cell2) {
-          below = Math.min(below, digitOf2(basic[b]));
-          cands &= (1 << 31 - Math.clz32(basic[b])) - 1;
-        } else if (b === cell2) {
-          above = Math.max(above, digitOf2(basic[a2] & -basic[a2]));
-          cands &= ~((basic[a2] & -basic[a2]) * 2 - 1);
-        } else continue;
-        area.push(a2 === cell2 ? b : a2);
-      }
-      if (area.length && single(cands)) return { rule: "signs", cell: cell2, value: digitOf2(cands), area, why: { above, below, candidates: basic[cell2] } };
-    }
-    if (less.length) {
-      const low = basic.map((m) => digitOf2(m & -m));
-      const high = basic.map((m) => 32 - Math.clz32(m));
-      const lowFrom = new Array(cells).fill(-1);
-      const highFrom = new Array(cells).fill(-1);
-      for (let round = 0, changed = true; changed && round < cells; round++) {
-        changed = false;
-        for (const [a2, b] of less) {
-          if (low[a2] + 1 > low[b]) [low[b], lowFrom[b], changed] = [low[a2] + 1, a2, true];
-          if (high[b] - 1 < high[a2]) [high[a2], highFrom[a2], changed] = [high[b] - 1, b, true];
-        }
-      }
-      const chain2 = (c, from) => {
-        const path = [c];
-        while (from[path.at(-1)] >= 0) path.push(from[path.at(-1)]);
-        return path;
-      };
-      for (let cell2 = 0; cell2 < cells; cell2++) {
-        if (!empty(cell2)) continue;
-        let [above, below, down, up] = [0, n + 1, null, null];
-        for (const [a2, b] of less) {
-          if (b === cell2 && low[a2] > above) [above, down] = [low[a2], a2];
-          if (a2 === cell2 && high[b] < below) [below, up] = [high[b], b];
-        }
-        const cands = basic[cell2] & (1 << below - 1) - 1 & ~((1 << above) - 1);
-        if (!single(cands)) continue;
-        const lower = down === null ? [] : chain2(down, lowFrom);
-        const upper = up === null ? [] : chain2(up, highFrom);
-        const end = (path, bound) => path.length ? { cell: path.at(-1), value: grid[path.at(-1)], bound: bound[path.at(-1)] } : null;
-        return {
-          rule: "chains",
-          cell: cell2,
-          value: digitOf2(cands),
-          area: [...lower, ...upper],
-          why: { above, below, lower, upper, lowEnd: end(lower, low), highEnd: end(upper, high), candidates: basic[cell2] },
-          marked: [lower.at(-1), upper.at(-1)].filter((c) => c !== void 0 && grid[c])
-        };
-      }
-    }
-    const dots = cages.filter((cage) => cage.kind === "dot");
-    for (let cell2 = 0; cell2 < cells; cell2++) {
-      if (!empty(cell2) || !dots.length) continue;
-      let cands = basic[cell2];
-      const area = [];
-      const next = [];
-      for (const { cells: [a2, b], tuples } of dots) {
-        if (a2 !== cell2 && b !== cell2) continue;
-        const [other, mine] = a2 === cell2 ? [b, 0] : [a2, 1];
-        let allowed = 0;
-        for (const t of tuples) if (basic[other] & 1 << t[1 - mine] - 1) allowed |= 1 << t[mine] - 1;
-        if ((cands & allowed) !== cands) {
-          area.push(other);
-          next.push({ cell: other, allowed });
-        }
-        cands &= allowed;
-      }
-      if (area.length && single(cands)) return { rule: "dots", cell: cell2, value: digitOf2(cands), area, why: { next, candidates: basic[cell2] } };
-    }
-    for (const rule of rules) {
-      const cands = basic.slice();
-      if (rule.prune(cands) < 0) continue;
-      const cell2 = rule.cells.find((c) => empty(c) && single(cands[c]));
-      if (cell2 === void 0) continue;
-      const value = digitOf2(cands[cell2]);
-      const counts = [];
-      for (let v = 1; v <= n; v++) {
-        if (v === value || !(basic[cell2] & 1 << v - 1)) continue;
-        const trial = basic.slice();
-        trial[cell2] = 1 << v - 1;
-        const [least, most] = rule.range?.(trial) ?? [null, null];
-        counts.push({ value: v, least, most });
-      }
-      return { rule: rule.kind, cell: cell2, value, area: rule.cells, why: { piece: rule.cells[0], counts, candidates: basic[cell2] } };
-    }
-    const settledAt = new Array(cells);
-    const deep = solver(n, groups, cages, less, rules).candidates(grid, settledAt);
-    if (deep) {
-      const settled = [...deep.keys()].filter((c) => empty(c) && single(deep[c]));
-      if (settled.length) {
-        const easier = (c, best) => settledAt[c] < settledAt[best] || settledAt[c] === settledAt[best] && count(basic[c]) < count(basic[best]);
-        const cell2 = settled.reduce((best, c) => easier(c, best) ? c : best);
-        return { rule: "steps", cell: cell2, value: digitOf2(deep[cell2]), area: [] };
-      }
-    }
-    const left = deep || basic;
-    const open = [...left.keys()].filter(empty);
-    const cell = open.reduce((best, c) => count(left[c]) < count(left[best]) ? c : best);
-    return { rule: "none", cell, value: solution[cell], area: [] };
-  }
-
   // src/squares/hint-text.js
+  var RELATION_WORDS = {
+    "=": ["the same", "the same"],
+    ">": ["smaller", "smaller"],
+    "<": ["bigger", "bigger"],
+    "|": ["a multiple of it", "multiples of it"],
+    "\u22A5": ["coprime with it", "coprime with it"],
+    "\u2261": ["of the same parity", "of the same parity"]
+  };
   var join = (items, word = "and") => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}`;
   var numbersIn = (mask) => Array.from({ length: 31 }, (_, i) => i + 1).filter((d) => mask & 1 << d - 1);
   var capital = (text) => text[0].toUpperCase() + text.slice(1);
@@ -4216,18 +4857,41 @@ colours:
       });
       return `${capital(`with what the cells next to it can hold, ${join(clauses)}`)}, leaving only ${value}.`;
     }
-    if (rule === "capture") {
-      const p = puzzle.pieces?.find((q) => q.cell === why.piece);
-      const label = `${why.piece === cell ? "this" : "the"} ${puzzle.labels?.[why.piece] ?? "piece"}`;
-      const target = p?.count;
+    if (rule === "capture" || rule === "relation") {
+      const target = rule === "capture" ? puzzle.pieces?.find((q) => q.cell === why.piece)?.count : puzzle.clues?.find((q) => q.cell === why.piece)?.count;
+      const label = `${why.piece === cell ? "this" : "the"} ${rule === "capture" ? "" : "clue "}${puzzle.labels?.[why.piece] ?? "piece"}`;
+      const verb = rule === "capture" ? "capture" : "count";
       const [few, many, other] = [[], [], []];
       for (const c of why.counts) (c.most === null ? other : c.most < target ? few : c.least > target ? many : other).push(c);
+      const rel = rule === "relation" ? puzzle.clues?.find((q) => q.cell === why.piece)?.rel : null;
+      const because = (group, side) => {
+        const bound = side === "most" ? Math.max(...group.map((c) => c.most)) : Math.min(...group.map((c) => c.least));
+        const notes = group.filter((c) => (side === "most" ? c.most : c.least) === bound).map((c) => c.note);
+        if (!rel || !notes.every((x) => x && x.side === side && x.line === notes[0].line && x.index === notes[0].index)) return "";
+        const { line, index, size } = notes[0];
+        const limit = side === "most" ? Math.max(...notes.map((x) => x.bound)) : Math.min(...notes.map((x) => x.bound));
+        const where = `its ${size === 1 ? "neighbour" : `${size} neighbours`} in ${line} ${index + 1}`;
+        const [one, several] = RELATION_WORDS[rel];
+        if (side === "most") {
+          if (!limit) return `, as ${size === 1 ? `${where} can't be ${one}` : `none of ${where} can be ${one}`}`;
+          return `, as at most ${limit} of ${where} can be ${limit === 1 ? one : several}`;
+        }
+        return `, as ${limit === size ? size === 1 ? `${where} must be ${one}` : `all ${where} must be ${several}` : `at least ${limit} of ${where} must be ${limit === 1 ? one : several}`}`;
+      };
+      const [lowReason, highReason] = [few.length ? because(few, "most") : "", many.length ? because(many, "least") : ""];
+      if (lowReason || highReason) {
+        const sentences = [];
+        if (few.length) sentences.push(`With ${join(few.map((c) => c.value), "or")} here ${label} would ${verb} at most ${Math.max(...few.map((c) => c.most))}${lowReason}.`);
+        if (many.length) sentences.push(`With ${join(many.map((c) => c.value), "or")} ${sentences.length ? "it" : `here ${label}`} would ${verb} at least ${Math.min(...many.map((c) => c.least))}${highReason}.`);
+        if (other.length) sentences.push(`With ${join(other.map((c) => c.value), "or")} it couldn't ${verb} exactly ${target}.`);
+        return `${sentences.join(" ")} That leaves only ${value}.`;
+      }
       const clauses = [];
-      if (few.length) clauses.push(`with ${join(few.map((c) => c.value), "or")} here ${label} would capture at most ${Math.max(...few.map((c) => c.most))}`);
+      if (few.length) clauses.push(`with ${join(few.map((c) => c.value), "or")} here ${label} would ${verb} at most ${Math.max(...few.map((c) => c.most))}`);
       const fewest = Math.min(...many.map((c) => c.least));
-      if (many.length) clauses.push(`with ${join(many.map((c) => c.value), "or")}${clauses.length ? "" : ` here ${label} would capture`} at least ${fewest}`);
-      if (other.length) clauses.push(`with ${join(other.map((c) => c.value), "or")} ${clauses.length ? "it" : `here ${label}`} couldn't capture exactly ${target}`);
-      return clauses.length ? `${capital(join(clauses))}, leaving only ${value}.` : `Only ${value} here gives the piece the right count.`;
+      if (many.length) clauses.push(`with ${join(many.map((c) => c.value), "or")}${clauses.length ? "" : ` here ${label} would ${verb}`} at least ${fewest}`);
+      if (other.length) clauses.push(`with ${join(other.map((c) => c.value), "or")} ${clauses.length ? "it" : `here ${label}`} couldn't ${verb} exactly ${target}`);
+      return clauses.length ? `${capital(join(clauses))}, leaving only ${value}.` : `Only ${value} here gives the ${rule === "capture" ? "piece" : "clue"} the right count.`;
     }
     return null;
   }
@@ -4271,7 +4935,7 @@ colours:
     const [r, c] = [Number(match[1]) - 1, Number(match[2]) - 1];
     return r >= 0 && r < height && c >= 0 && c < width ? r * width + c : null;
   }
-  var neighbours2 = (width, a2, b) => Math.abs(a2 - b) === width || Math.abs(a2 - b) === 1 && Math.floor(a2 / width) === Math.floor(b / width);
+  var neighbours3 = (width, a2, b) => Math.abs(a2 - b) === width || Math.abs(a2 - b) === 1 && Math.floor(a2 / width) === Math.floor(b / width);
   var sides = (width, height, cell) => [cell - width, cell + width, cell % width ? cell - 1 : -1, cell % width < width - 1 ? cell + 1 : -1].filter((b) => b >= 0 && b < width * height);
   var edgeKey = (a2, b) => a2 < b ? `${a2}-${b}` : `${b}-${a2}`;
   function regionsOf(puzzle) {
@@ -4412,7 +5076,7 @@ colours:
     function pairOf(section, at, row) {
       const [first, second, ...rest] = row.trim().split(/\s+/);
       const [a2, b] = [cellAt(width, height, first ?? ""), cellAt(width, height, second ?? "")];
-      if (a2 === null || b === null || !neighbours2(width, a2, b)) {
+      if (a2 === null || b === null || !neighbours3(width, a2, b)) {
         errors.push(`Line ${at}: expected two neighbouring cells, like \u201Cr1c1 r1c2\u201D`);
         return null;
       }
@@ -4455,7 +5119,7 @@ colours:
       } else if (key2 === "regions") {
         const letters = gridOf(section);
         for (let cell = 0; cell < cells; cell++) {
-          for (const b of [cell + 1, cell + width]) if (b < cells && neighbours2(width, cell, b) && letters[cell] !== letters[b]) addLine(cell, b);
+          for (const b of [cell + 1, cell + width]) if (b < cells && neighbours3(width, cell, b) && letters[cell] !== letters[b]) addLine(cell, b);
         }
       } else if (key2 === "lines") {
         for (const [at, row] of section.rows) {
@@ -5777,6 +6441,7 @@ ${puzzle.author.trim()}`;
       signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
       chains: ["Look at the chains of signs from the selected cell: with what the cells at their far ends can hold, they leave only one number.", `The chains of signs leave only ${value} here.`],
       dots: ["Look at the dots by the selected cell, and where there are none: with what the cells next to it can hold, they leave only one number.", `The dots, and the missing dots, leave only ${value} here.`],
+      relation: ["Look at this clue: with what the cells around it can hold, only one number in the selected cell gives it the right count.", `Only ${value} here gives the clue the right count.`],
       capture: ["Look at this piece: with what the cells it attacks can hold, only one number in the selected cell gives it the right count.", `Only ${value} here gives the piece the right count.`],
       steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
       none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`]

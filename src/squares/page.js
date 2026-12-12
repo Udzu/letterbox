@@ -366,6 +366,7 @@ function hintText({ rule, value, group, area }, puzzle) {
     signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
     chains: ["Look at the chains of signs from the selected cell: with what the cells at their far ends can hold, they leave only one number.", `The chains of signs leave only ${value} here.`],
     dots: ["Look at the dots by the selected cell, and where there are none: with what the cells next to it can hold, they leave only one number.", `The dots, and the missing dots, leave only ${value} here.`],
+    relation: ["Look at this clue: with what the cells around it can hold, only one number in the selected cell gives it the right count.", `Only ${value} here gives the clue the right count.`],
     capture: ["Look at this piece: with what the cells it attacks can hold, only one number in the selected cell gives it the right count.", `Only ${value} here gives the piece the right count.`],
     steps: ["Only one number fits the selected cell, though it takes a few steps of ruling numbers out to see it.", `${value} is the only number that fits here.`],
     none: ["There's no simple step from here, so this hint will just fill in the selected cell.", `Here's a number to help: ${value}.`],

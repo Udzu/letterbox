@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { explained, generateRelations, neighbours, relationCount, relationRule, relationSolver } from "../src/squares/relations.js";
+import { findHint } from "../src/squares/hints.js";
+import { explainHint } from "../src/squares/hint-text.js";
+import { VARIANTS } from "../src/squares/variants.js";
+
+const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+
+test("neighbours and relation counts", () => {
+  assert.deepEqual(neighbours(3, 0), [1, 3, 4]);
+  assert.deepEqual(neighbours(3, 4), [0, 1, 2, 3, 5, 6, 7, 8]);
+  const grid = [1, 2, 3, 2, 3, 1, 3, 1, 2];
+  assert.equal(relationCount(3, { cell: 4, rel: "=" }, grid), 2); // (3 is at both ends of a diagonal)
+  assert.equal(relationCount(3, { cell: 4, rel: ">" }, grid), 6);
+  assert.equal(relationCount(3, { cell: 4, rel: "<" }, grid), 0);
+  assert.equal(relationCount(3, { cell: 0, rel: "|" }, grid), 3); // (1 divides everything)
+  assert.equal(relationCount(3, { cell: 1, rel: "|" }, grid), 1); // (2 divides itself, below)
+  assert.equal(relationCount(3, { cell: 4, rel: "⊥" }, grid), 6); // (3 isn't coprime with itself)
+  assert.equal(relationCount(3, { cell: 4, rel: "≡" }, grid), 5); // (the 1s and 3s)
+});
+
+test("a clue rules out the numbers that can't meet its count", () => {
+  // 3 × 3, a > 3 clue in the corner: it must be greater than all 3 neighbours, so it's 3 (with 2, the two in the
+  // row below couldn't both be 1) and they're 1 or 2
+  const rule = relationRule(3, { cell: 0, rel: ">", count: 3 });
+  const cands = new Array(9).fill(7);
+  assert.equal(rule.prune(cands), 1);
+  assert.deepEqual([cands[0], cands[1], cands[3], cands[4], cands[8]], [4, 3, 3, 3, 7]);
+  assert.deepEqual(rule.range(cands).slice(0, 2), [3, 3]);
+  assert.equal(rule.prune([4, 4, ...new Array(7).fill(7)]), -1); // (a neighbour holding 3 too)
+});
+
+test("generated puzzles have one solution, and clues that hold", () => {
+  const random = seeded(7);
+  for (const n of [4, 5, 6, 7]) {
+    for (const difficulty of ["easy", "medium", "hard"]) {
+      const { clues, givens, solution } = generateRelations(n, difficulty, { random, time: 300 });
+      for (const clue of clues) assert.equal(relationCount(n, clue, solution), clue.count);
+      const s = relationSolver(n, clues);
+      const result = s.solve(givens);
+      assert.equal(result.count, 1, `${n} ${difficulty}`);
+      assert.deepEqual(result.solution, solution);
+      if (difficulty !== "hard") assert.ok(s.singlesSolve(givens));
+      if (difficulty === "easy") assert.ok(explained(n, clues, givens, solution), `${n} easy needs a step hints don't explain`);
+      assert.ok(clues.every((c) => !givens[c.cell]), `a number and a clue in one cell: ${n} ${difficulty}`);
+    }
+  }
+});
+
+test("the Relations tab shows its clues, finds broken ones and gives hints that fit", () => {
+  const v = VARIANTS.relations;
+  const stored = v.generate({ n: 6, difficulty: "medium" });
+  assert.ok(v.valid(stored));
+  const puzzle = v.layout(stored);
+  assert.equal(Object.keys(puzzle.labels).length, stored.clues.length);
+  for (const c of stored.clues) assert.ok(puzzle.labels[c.cell].endsWith(String(c.count)));
+  assert.deepEqual(puzzle.broken(stored.solution), []);
+  assert.match(v.details(stored), /^6 × 6, medium, /);
+  const grid = stored.givens.slice();
+  while (grid.some((x) => !x)) {
+    const hint = findHint({ ...puzzle, ...v.logic(stored) }, grid);
+    assert.notEqual(hint.rule, "none");
+    assert.equal(hint.value, stored.solution[hint.cell]);
+    const text = explainHint(hint, puzzle);
+    if (text !== null) assert.doesNotMatch(text, /undefined|NaN|null|Infinity/, text);
+    grid[hint.cell] = hint.value;
+  }
+  assert.ok(!v.valid({ ...stored, clues: [{ cell: 0, rel: ">", count: 4 }] })); // (a corner has 3 neighbours)
+  assert.ok(!v.valid({ ...stored, clues: [{ cell: 0, rel: "≠", count: 1 }] }));
+  const clue = stored.clues[0];
+  const wrong = { ...stored, clues: [{ ...clue, count: clue.count + 1 }] };
+  assert.ok(v.layout(wrong).broken(stored.solution).includes(clue.cell));
+});
+
+test("a clue counts the neighbours in a row as different numbers", () => {
+  // (a played easy puzzle: <5 at r1c2 can only be 1, as row 2's three cells can't all be bigger than 2 or 3)
+  const stored = {
+    n: 4, difficulty: "easy", givens: [4, ...new Array(15).fill(0)], solution: [4, 1, 2, 3, 2, 4, 3, 1, 1, 3, 4, 2, 3, 2, 1, 4],
+    clues: [{ cell: 1, rel: "<", count: 5 }, { cell: 2, rel: "≡", count: 1 }, { cell: 4, rel: "|", count: 2 }, { cell: 5, rel: "=", count: 2 },
+      { cell: 7, rel: "=", count: 0 }, { cell: 11, rel: "<", count: 3 }, { cell: 12, rel: "<", count: 0 }],
+  };
+  const v = VARIANTS.relations;
+  const puzzle = v.layout(stored);
+  const hint = findHint({ ...puzzle, ...v.logic(stored) }, stored.givens);
+  assert.deepEqual([hint.rule, hint.cell, hint.value], ["relation", 1, 1]);
+  assert.equal(explainHint(hint, puzzle), "With 2 or 3 here this clue <5 would count at most 4, as at most 2 of its 3 neighbours in row 2 can be bigger. That leaves only 1.");
+  assert.ok(explained(4, stored.clues, stored.givens, stored.solution));
+  // (= only counts diagonal neighbours: those in its own row and column can't be the same)
+  const cands = new Array(16).fill(15);
+  assert.equal(relationRule(4, { cell: 5, rel: "=", count: 5 }).prune(cands), -1);
+});
