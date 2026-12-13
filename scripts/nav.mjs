@@ -19,7 +19,7 @@ export const CATEGORIES = [
   { page: "maths.html", name: "Maths", pages: [
     ["automata.html", "Automata"], ["dates.html", "Dates"], ["dice.html", "Dice"], ["lsystems.html", "L-Systems"], ["numbers.html", "Numbers", "game"], ["shading.html", "Shading", "game"], ["squares.html", "Squares", "game"], ["toggles.html", "Toggles", "game"]] },
   { page: "playlists.html", name: "Playlists", pages: [
-    ["aatozz.html", "Aa to Zz"], ["chrismukkah.html", "Chrismukkah"], ["classical.html", "Classical"], ["countries.html", "Countries"],
+    ["aatozz.html", "Aa to Zz"], ["calendar.html", "Calendar"], ["chrismukkah.html", "Chrismukkah"], ["classical.html", "Classical"], ["countries.html", "Countries"],
     ["lgbtq.html", "LGBTQ"], ["lingtape.html", "Lingtape"], ["stage.html", "Stage"], ["women.html", "Women"]] },
 ];
 

@@ -1,0 +1,329 @@
+<!doctype html>
+<!-- Generated from src/calendar/calendar.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Calendar</title>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 1300px;
+    margin: 0 auto;
+  }
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #e8f5f2; box-shadow: 0 0 0 100vmax #e8f5f2, 0 1px 0 100vmax #bde0d8; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+  a { color: #06c; }
+  .intro { margin: 0 0 12px; }
+  [hidden] { display: none !important; }
+
+  /* the grid: months down the side, days along the top, and a square for each date */
+  #grid { display: grid; grid-template-columns: auto repeat(var(--days), 1fr); gap: 2px; max-width: 980px; margin: 16px auto; scroll-margin-top: 8px; }
+  #grid > * { aspect-ratio: 1; min-width: 0; min-height: 1.05rem; padding: 0; font-family: inherit; display: flex; align-items: center; justify-content: center; }
+  #grid button { cursor: pointer; }
+  #grid .head { border: none; background: none; color: #444; font-size: 0.8rem; line-height: 1; border-radius: 3px; }
+  #grid span.head { color: #c4c8ce; } /* days with no songs */
+  #grid .month { aspect-ratio: auto; padding: 0 6px; font-size: 0.9rem; justify-content: flex-start; }
+  #grid button.head:hover { background: #e8eef6; }
+  #grid .head[aria-pressed="true"] { background: #f28e2b; color: #fff; }
+  #grid .square { border: 1px solid #6baed6; border-radius: 3px; background: #6baed6; color: #fff; font-weight: 600; font-size: 0.75rem; line-height: 1; overflow: hidden; }
+  #grid .square.year { border-color: #9ecae1; background: #9ecae1; color: #08519c; }
+  #grid .square.unreal { border-color: #d6589b; background: #d6589b; color: #fff; } /* dates that don't exist */
+  #grid .square.empty { font-weight: normal; background: #fff; border: 1px dashed #e2e4e8; color: #d4d7dc; }
+  #grid .square:not(.empty):hover { border-color: #fdae6b; background: #fdae6b; color: #fff; }
+  #grid .square[aria-pressed="true"], #grid .square[aria-pressed="true"]:hover { background: #f28e2b; border-color: #f28e2b; color: #fff; }
+  .today { box-shadow: 0 0 0 2px #08519c; }
+  #grid button:focus-visible { outline: 2px solid #08519c; outline-offset: 1px; }
+  #key { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px; margin: -6px 0 16px; font-size: 0.85rem; color: #555; }
+  #key > * { display: inline-flex; align-items: center; }
+  /* the kinds of song: buttons that pick them, like chips */
+  #key button { font: inherit; padding: 3px 10px; border: 1px solid #ccd; border-radius: 999px; background: #f4f4f8; color: #333; cursor: pointer; }
+  #key button:hover { border-color: #f28e2b; background: #fff3e6; }
+  #key button[aria-pressed="true"] { border-color: #f28e2b; background: #f28e2b; color: #fff; }
+  #key button[aria-pressed="true"]::before { border-color: #fff; }
+  #key button:focus-visible { outline: 2px solid #08519c; outline-offset: 1px; }
+  #key .count { color: #888; font-size: 0.8rem; margin-left: 4px; }
+  #key button[aria-pressed="true"] .count { color: #fff3e6; }
+  #key > *::before { content: ""; display: inline-block; width: 0.9em; height: 0.9em; margin-right: 5px; vertical-align: -0.1em; border-radius: 2px; border: 1px solid; }
+  #key .k-no-year::before { border-color: #6baed6; background: #6baed6; }
+  #key .k-year::before { border-color: #9ecae1; background: #9ecae1; }
+  #key .k-unreal::before { border-color: #d6589b; background: #d6589b; }
+  #key .k-empty::before { border: 1px dashed #c8ccd2; background: #fff; }
+  #key .k-today::before { border-color: #fff; box-shadow: 0 0 0 2px #08519c; }
+  @media (max-width: 700px) {
+    #grid { gap: 1px; }
+    #grid > * { min-height: 0.7rem; }
+    #grid .head { font-size: 0.5rem; letter-spacing: -0.05em; }
+    #grid .month { font-size: 0.7rem; padding: 0 3px; }
+    #grid .square { border-radius: 2px; font-size: 0; } /* too small for the numbers */
+  }
+
+  /* the results: a header with the count and playlist links, then a grid of song cards */
+  #results-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid #ccd; }
+  #results-header button { font: inherit; font-size: 0.9rem; cursor: pointer; }
+  #play { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  #songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 8px; }
+  .song { display: flex; flex-direction: column; border: 1px solid #dde; border-radius: 6px; overflow: hidden; background: #fff; }
+  .thumb { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: none; background: #111; cursor: pointer; }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .thumb .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #fff; text-shadow: 0 0 8px rgba(0, 0, 0, 0.7); opacity: 0.85; }
+  .thumb:hover .play, .thumb:focus-visible .play { opacity: 1; color: #f28e2b; }
+  iframe.thumb { cursor: auto; }
+  .thumb.missing { display: flex; align-items: center; justify-content: center; background: #eee; color: #888; font-size: 0.9rem; cursor: auto; }
+  .info { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .title { font-size: 1.05rem; overflow-wrap: anywhere; }
+  .title a { color: inherit; font-weight: 600; }
+  .about { font-size: 0.85rem; color: #666; margin-top: 2px; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html" style="font-weight: bold">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="aatozz.html">Aa to Zz</a>&nbsp;· <b>Calendar</b>&nbsp;· <a href="chrismukkah.html">Chrismukkah</a>&nbsp;· <a href="classical.html">Classical</a>&nbsp;· <a href="countries.html">Countries</a>&nbsp;· <a href="lgbtq.html">LGBTQ</a>&nbsp;· <a href="lingtape.html">Lingtape</a>&nbsp;· <a href="stage.html">Stage</a>&nbsp;· <a href="women.html">Women</a></div></nav>
+<main>
+  <p class="intro"><b>Calendar</b>: songs named after dates through the year, from New Year's Day to New Year's Eve, some of them dates that don't exist. Pick a square, a month, a day or a kind of date. Also on <a href="https://music.apple.com/gb/playlist/calendar/pl.u-GgA529RH8lyxoD" target="_blank" rel="noopener">Apple Music</a>.</p>
+  <div id="grid" role="group" aria-label="Songs by month (rows) and day (columns)"></div>
+  <div id="key" role="group" aria-label="Kinds of song"><span class="k-empty">no song yet</span><span class="k-today">today</span></div>
+  <div id="results-header">
+    <span id="summary"></span>
+    <button type="button" id="clear" hidden>Show all</button>
+    <button type="button" id="random" title="Play a random song from these">Random song</button>
+    <span id="play"></span>
+  </div>
+  <div id="songs"></div>
+</main>
+<script>
+(() => {
+  // src/calendar/data.json
+  var data_default = { songs: [{ month: 1, day: 1, year: null, song: "New Year\u2019s Day", artist: "Taylor Swift", video: "KkvTYrFIxNM" }, { month: 1, day: 10, year: 2014, song: "January 10th, 2014", artist: "The World Is A Beautiful Place & I Am No Longer Afraid To Die", video: "zpQ3JdDUyS4" }, { month: 1, day: 11, year: 1980, song: "11 Janvier 80", artist: "Amos Heart & Ann Annie", video: "Sqg4S13k514" }, { month: 1, day: 12, year: null, song: "It's Thursday, January 12th and This Is the Last Time I'll Talk About Drowning", artist: "Flatsound", video: "2rbWw3ur83o" }, { month: 1, day: 15, year: 1996, song: "1*15*96", artist: "The Ataris", video: "ASidjo8J03U" }, { month: 1, day: 18, year: null, song: "January 18th", artist: "Beirut", video: "tv3M__plLRk" }, { month: 1, day: 22, year: 2022, song: "22.01.22", artist: "Bloc Party", video: "7KLI6H164ko" }, { month: 1, day: 28, year: null, song: "January 28th", artist: "J. Cole", video: "d15cxI5yx5c" }, { month: 2, day: 1, year: null, song: "Candlemas Eve", artist: "Kate Rusby", video: "8KOj5omJujw" }, { month: 2, day: 2, year: null, song: "Groundhog Day", artist: "CMAT", video: "vFx_wDHNow8" }, { month: 2, day: 3, year: null, song: "February 3rd", artist: "Jorja Smith", video: "DI5fYHCk318" }, { month: 2, day: 14, year: null, song: "Valentine's Day", artist: "LINKIN PARK", video: "GcW-shIxLD4" }, { month: 2, day: 15, year: null, song: "February 15th", artist: "Hobo Johnson", video: "4bKPD7mXArk" }, { month: 2, day: 22, year: null, song: "22 Februar", artist: "Amatorski", video: "diGbLAgPgmA" }, { month: 2, day: 30, year: null, song: "30. febru\xE1r", artist: "In\xE9 Kafe", video: "QsOfSKCZzds" }, { month: 3, day: 1, year: null, song: "March 1st", artist: "Cyberbully Mom Club", video: "eG0pyOPHfYE" }, { month: 3, day: 14, year: null, song: "March 14", artist: "Drake", video: "fTkK9pp4okU" }, { month: 3, day: 15, year: null, song: "The Ides of March", artist: "Silverstein", video: "cl1qk7Xi3qU" }, { month: 3, day: 17, year: null, song: "St. Patrick's Day", artist: "John Mayer", video: "3LPEEb8iH9c" }, { month: 4, day: 1, year: null, song: "April Fools", artist: "Rufus Wainwright", video: "dWkw3J9HCrE" }, { month: 4, day: 5, year: null, song: "April 5Th", artist: "Talk Talk", video: "VfMedHDt-nc" }, { month: 4, day: 8, year: 1992, song: "April 8th (1992)", artist: "Neutral Milk Hotel", video: "f2KlYU13Y3E" }, { month: 4, day: 14, year: null, song: "Avril 14th", artist: "Aphex Twin", video: "uxTdTaNIUxo" }, { month: 4, day: 19, year: null, song: "It's Sunday, April 19th and I Miss You", artist: "Flatsound", video: "LIXk2tC3xaA" }, { month: 4, day: 23, year: null, song: "St. George's Day", artist: "Thunder", video: "DHXQJ8Rnacc" }, { month: 4, day: 29, year: 1992, song: "April 29, 1992 (Miami)", artist: "Sublime", video: "Z6qvbycZXKI" }, { month: 5, day: 1, year: null, song: "First of May", artist: "Bee Gees", video: "yGxDx8ftX1I" }, { month: 5, day: 3, year: null, song: "Third of May / \u014Cdaigahara", artist: "Fleet Foxes", video: "fGpZ_36xcsg" }, { month: 5, day: 4, year: null, song: "Night of the 4th of May", artist: "Al Stewart", video: "aRArSWxWrII" }, { month: 5, day: 5, year: null, song: "Cinco De Mayo Shit Show", artist: "Marietta", video: "cAwyYUhdOgQ" }, { month: 5, day: 16, year: null, song: "May 16", artist: "Lagwagon", video: "_mOwsOUWKGI" }, { month: 5, day: 28, year: 2013, song: "untitled 03 l 05.28.2013.", artist: "Kendrick Lamar", video: "o4M4qssoaWU" }, { month: 6, day: 16, year: null, song: "June 16th", artist: "Minutemen", video: "e547HjQ16bg" }, { month: 6, day: 21, year: null, song: "June 21st", artist: "Jeff Rosenstock", video: "BhBLCenarHI" }, { month: 6, day: 23, year: 2014, song: "untitled 02 l 06.23.2014.", artist: "Kendrick Lamar", video: "_GghFQ8ryEU" }, { month: 6, day: 30, year: 1934, song: "The Last Day of June 1934", artist: "Al Stewart", video: "aBfB8KAK7LQ" }, { month: 7, day: 4, year: null, song: "4th of July, Asbury Park (Sandy)", artist: "Bruce Springsteen", video: "EiGfB0QBTV4" }, { month: 8, day: 1, year: null, song: "The First Day In August", artist: "Carole King", video: "wbfI9xiuNYU" }, { month: 8, day: 7, year: null, song: "August 7, 4:15", artist: "Jon Bon Jovi", video: "T-NyDZapJAM" }, { month: 8, day: 8, year: null, song: "August 8th", artist: "NOFX", video: "NySpenHzd1E" }, { month: 8, day: 10, year: null, song: "August 10", artist: "Julie Doiron", video: "6fjughcPjig" }, { month: 8, day: 14, year: null, song: "Friday Night, August 14th", artist: "Funkadelic", video: "dB5JlnHbEKw" }, { month: 8, day: 29, year: 1968, song: "Someday (August 29, 1968)", artist: "Chicago", video: "ORuS1-437bA" }, { month: 8, day: 33, year: null, song: "The 33rd of August", artist: "Joan Baez", video: "-7CZ_CAgxuA" }, { month: 9, day: 6, year: 2014, song: "untitled 08 l 09.06.2014.", artist: "Kendrick Lamar", video: "JXikcHwPolM" }, { month: 9, day: 12, year: 2001, song: "12 Septembre 2001", artist: "Abd al Malik", video: "gSBDdjddFOA" }, { month: 9, day: 21, year: 2014, song: "untitled 05 l 09.21.2014.", artist: "Kendrick Lamar", video: "inOEtUwSasc" }, { month: 10, day: 6, year: null, song: "6th Of October", artist: "Ashley McBryde", video: "nZzKoEwNMYo" }, { month: 10, day: 8, year: 1971, song: "Huit octobre 1971", artist: "Cortex", video: "-VqRYD4qPmI" }, { month: 10, day: 12, year: null, song: "October Twelfth", artist: "Roy Harper", video: "7YLUjSP5gjo" }, { month: 10, day: 31, year: null, song: "Halloween", artist: "Phoebe Bridgers", video: "bVZTMyQ3SsU" }, { month: 10, day: 33, year: null, song: "Oct 33", artist: "Black Pumas", video: "ErlETxrOsKc" }, { month: 11, day: 1, year: null, song: "All Saints Day", artist: "Van Morrison", video: "-zbrdyVieZU" }, { month: 11, day: 5, year: null, song: "Fireworks Night", artist: "New Model Army", video: "-zOkId1n1YE" }, { month: 11, day: 11, year: null, song: "Armistice Day", artist: "Paul Simon", video: "sjiHqEpTkVs" }, { month: 11, day: 16, year: null, song: "A New Holiday (November 16th)", artist: "Carissa's Wierd", video: "PvLjU7Jslmw" }, { month: 11, day: 18, year: null, song: "November 18th", artist: "Drake", video: "uyEEYxtlwUs" }, { month: 11, day: 30, year: null, song: "St. Andrew's Day", artist: "Burke Ingraffia", video: "kqBG3FBXRnE" }, { month: 12, day: 21, year: null, song: "Winter Solstice", artist: "Phoenix", video: "Xp5AqxdyD_o" }, { month: 12, day: 23, year: 1995, song: "12.23.95", artist: "Jimmy Eat World", video: "AOy7-ECjOkY" }, { month: 12, day: 24, year: null, song: "Xmas Eve", artist: "Mal Blum", video: "niKyq1iU8fc" }, { month: 12, day: 25, year: null, song: "Christmas", artist: "The Who", video: "Mu8ZA6GUBlk" }, { month: 12, day: 26, year: null, song: "Boxing Day", artist: "blink-182", video: "QGpbJlRwB-c" }, { month: 12, day: 31, year: null, song: "New Year's Eve", artist: "Mal Blum", video: "E9UAkUbfcsI" }] };
+
+  // src/calendar/filter.js
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var daysIn = (month) => [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  var isReal = (month, day) => day >= 1 && day <= daysIn(month);
+  var dateLabel = ({ month, day, year }) => `${day} ${MONTHS[month - 1]}${year ? ` ${year}` : ""}`;
+  var KINDS = { "no-year": "not naming a year", year: "naming the year", unreal: "on a date that doesn't exist" };
+  var kindOf = (song) => !isReal(song.month, song.day) ? "unreal" : song.year ? "year" : "no-year";
+  var matches = (song, { month, day, kind = null }) => (!month || song.month === month) && (!day || song.day === day) && (!kind || kindOf(song) === kind);
+  function toHash({ month, day, kind }) {
+    const params = new URLSearchParams();
+    if (month) params.set("month", month);
+    if (day) params.set("day", day);
+    if (kind) params.set("kind", kind);
+    const s = params.toString();
+    return s ? `#${s}` : "";
+  }
+  function fromHash(hash) {
+    const params = new URLSearchParams(hash.replace(/^#/, ""));
+    const number = (key2, max) => /^[1-9]\d?$/.test(params.get(key2) ?? "") && Number(params.get(key2)) <= max ? Number(params.get(key2)) : null;
+    const kind = params.get("kind");
+    return { month: number("month", 12), day: number("day", 99), kind: Object.hasOwn(KINDS, kind ?? "") ? kind : null };
+  }
+
+  // src/shared/songs.js
+  var el = (tag, props = {}, ...children) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...children.filter((c) => c != null && c !== false));
+    return e;
+  };
+  var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  var PLAYLIST_LIMIT = 50;
+  function playlistLinks(videos) {
+    const links = [];
+    for (let i = 0; i < videos.length; i += PLAYLIST_LIMIT) {
+      const chunk = videos.slice(i, i + PLAYLIST_LIMIT);
+      links.push({ from: i + 1, to: i + chunk.length, url: `https://www.youtube.com/watch_videos?video_ids=${chunk.join(",")}` });
+    }
+    return links;
+  }
+  function playLinks(videos) {
+    const links = playlistLinks(videos);
+    return links.map(({ from, to, url }, i) => el(
+      "a",
+      { href: url, target: "_blank", rel: "noopener", className: "play-link" },
+      links.length === 1 ? "\u25B6 Play on YouTube" : `${i ? "" : "\u25B6 Play on YouTube: "}${from}\u2013${to}`
+    ));
+  }
+  function createPlayer({ missing = () => el("div", { className: "thumb missing" }, "Not on YouTube") } = {}) {
+    let playing = null;
+    function thumbnail2(song) {
+      if (!song.video) return missing(song);
+      const button = el(
+        "button",
+        { type: "button", className: "thumb", title: `Play ${song.song}`, onclick: () => play(button.closest(".song")) },
+        el("img", { src: `https://i.ytimg.com/vi/${song.video}/mqdefault.jpg`, alt: "", loading: "lazy" }),
+        el("span", { className: "play", ariaHidden: "true" }, "\u25B6")
+      );
+      return button;
+    }
+    function play(card2) {
+      if (playing && playing !== card2) stop(playing);
+      playing = card2;
+      const song = card2.song;
+      card2.querySelector(".thumb").replaceWith(el("iframe", {
+        className: "thumb",
+        src: `https://www.youtube-nocookie.com/embed/${song.video}?autoplay=1&rel=0`,
+        title: `${song.song} by ${song.artist}`,
+        allow: "autoplay; encrypted-media; picture-in-picture; fullscreen",
+        allowFullscreen: true
+      }));
+    }
+    function stop(card2) {
+      card2.querySelector(".thumb").replaceWith(thumbnail2(card2.song));
+      if (playing === card2) playing = null;
+    }
+    function playRandom2(cards2) {
+      const playable = cards2.filter((c) => c.song.video);
+      if (!playable.length) return;
+      const card2 = playable[Math.floor(Math.random() * playable.length)];
+      card2.scrollIntoView({ block: "center", behavior: "smooth" });
+      play(card2);
+    }
+    return { thumbnail: thumbnail2, play, playRandom: playRandom2 };
+  }
+  function showCards(list, wanted) {
+    const keep = new Set(wanted);
+    for (const c of [...list.children]) if (!keep.has(c)) c.remove();
+    let next = list.firstElementChild;
+    for (const c of wanted) {
+      if (c === next) next = next.nextElementSibling;
+      else list.insertBefore(c, next);
+    }
+  }
+
+  // src/calendar/page.js
+  var $ = (id) => document.getElementById(id);
+  var { songs } = data_default;
+  var key = (month, day) => `${month}-${day}`;
+  var byDate = new Map(songs.map((s) => [key(s.month, s.day), s]));
+  var DAYS = Math.max(31, ...songs.map((s) => s.day));
+  var selection = fromHash(location.hash);
+  function select(changes) {
+    selection = { ...selection, ...changes };
+    history.replaceState(null, "", toHash(selection) || location.pathname + location.search);
+    render();
+  }
+  window.addEventListener("hashchange", () => {
+    selection = fromHash(location.hash);
+    render();
+  });
+  var pickMonth = (month) => select(selection.month === month && !selection.day ? { month: null } : { month, day: null });
+  var pickDay = (day) => select(selection.day === day && !selection.month ? { day: null } : { month: null, day });
+  var pickDate = (month, day) => select(selection.month === month && selection.day === day ? { month: null, day: null } : { month, day });
+  var header = (text, title, onclick) => el("button", { type: "button", className: "head", title, onclick }, text);
+  var squares = /* @__PURE__ */ new Map();
+  var monthHeads = /* @__PURE__ */ new Map();
+  var dayHeads = /* @__PURE__ */ new Map();
+  var grid = $("grid");
+  grid.style.setProperty("--days", DAYS);
+  grid.append(header("", "All songs", () => select({ month: null, day: null, kind: null })));
+  for (let d = 1; d <= DAYS; d++) {
+    const has = songs.some((s) => s.day === d);
+    const h = has ? header(String(d), `Songs on day ${d} of the month`, () => pickDay(d)) : el("span", { className: "head" }, String(d));
+    if (has) dayHeads.set(d, h);
+    grid.append(h);
+  }
+  var today = /* @__PURE__ */ new Date();
+  for (let m = 1; m <= 12; m++) {
+    const h = header(MONTHS[m - 1].slice(0, 3), `Songs in ${MONTHS[m - 1]}`, () => pickMonth(m));
+    h.classList.add("month");
+    monthHeads.set(m, h);
+    grid.append(h);
+    for (let d = 1; d <= DAYS; d++) {
+      const song = byDate.get(key(m, d));
+      const date = dateLabel({ month: m, day: d });
+      if (!song) {
+        grid.append(isReal(m, d) ? el("span", { className: "square empty", title: `${date}: no song yet` }, String(d)) : el("span"));
+        continue;
+      }
+      const square = el("button", {
+        type: "button",
+        className: `square ${kindOf(song)}`,
+        title: `${dateLabel(song)}: ${song.song} by ${song.artist}`,
+        ariaLabel: `${dateLabel(song)}: ${song.song} by ${song.artist}`,
+        onclick: () => pickDate(m, d)
+      }, String(d));
+      squares.set(song, square);
+      grid.append(square);
+    }
+  }
+  grid.children[(today.getMonth() + 1) * (DAYS + 1) + today.getDate()]?.classList.add("today");
+  var pickKind = (kind) => select({ kind: selection.kind === kind ? null : kind });
+  var kindButtons = /* @__PURE__ */ new Map();
+  for (const [kind, text] of [["no-year", "a song"], ["year", "a song naming the year too"], ["unreal", "a date that doesn't exist"]]) {
+    const n = songs.filter((s) => kindOf(s) === kind).length;
+    const b = el("button", { type: "button", className: `k-${kind}`, title: `Songs ${KINDS[kind]}: ${n}`, onclick: () => pickKind(kind) }, text, " ", el("span", { className: "count" }, String(n)));
+    kindButtons.set(kind, b);
+  }
+  $("key").prepend(...kindButtons.values());
+  var { thumbnail, playRandom } = createPlayer();
+  var cards = /* @__PURE__ */ new Map();
+  function card(song) {
+    if (cards.has(song)) return cards.get(song);
+    const c = el(
+      "article",
+      { className: "song" },
+      thumbnail(song),
+      el(
+        "div",
+        { className: "info" },
+        el("div", { className: "title" }, song.video ? el("a", { href: `https://youtu.be/${song.video}`, target: "_blank", rel: "noopener" }, song.song) : el("span", {}, song.song)),
+        el(
+          "div",
+          { className: "about" },
+          dateLabel(song),
+          isReal(song.month, song.day) ? "" : " (no such date)",
+          " \xB7 ",
+          song.artist
+        )
+      )
+    );
+    c.song = song;
+    cards.set(song, c);
+    return c;
+  }
+  var results = () => songs.filter((s) => matches(s, selection));
+  $("random").addEventListener("click", () => playRandom(results().map(card)));
+  function summary(n) {
+    const { month, day, kind } = selection;
+    if (month && day) return n ? dateLabel({ month, day }) : `No song on ${dateLabel({ month, day })} ${KINDS[kind]}`;
+    const songsKind = `${plural(n, "song")}${kind ? ` ${KINDS[kind]}` : ""}`;
+    if (month) return `${songsKind} in ${MONTHS[month - 1]}`;
+    if (day) return `${songsKind} on day ${day} of the month`;
+    return kind ? songsKind[0].toUpperCase() + songsKind.slice(1) : `All ${songsKind}`;
+  }
+  function render() {
+    const { month, day, kind } = selection;
+    for (const [song, square] of squares) square.ariaPressed = String(Boolean(month || day || kind) && matches(song, selection));
+    for (const [k, b] of kindButtons) b.ariaPressed = String(k === kind);
+    for (const [m, h] of monthHeads) h.ariaPressed = String(m === month);
+    for (const [d, h] of dayHeads) h.ariaPressed = String(d === day);
+    const shown = results();
+    $("summary").replaceChildren(el("b", {}, summary(shown.length)));
+    $("clear").hidden = !(month || day || kind);
+    $("random").disabled = !shown.some((s) => s.video);
+    $("play").replaceChildren(...playLinks(shown.map((s) => s.video).filter(Boolean)));
+    showCards($("songs"), shown.map(card));
+  }
+  $("clear").addEventListener("click", () => select({ month: null, day: null, kind: null }));
+  render();
+})();
+</script>
+<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
+</body>
+</html>
