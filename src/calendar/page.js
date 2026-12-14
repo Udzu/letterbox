@@ -38,7 +38,7 @@ grid.style.setProperty("--days", DAYS);
 grid.append(header("", "All songs", () => select({ month: null, day: null, kind: null })));
 for (let d = 1; d <= DAYS; d++) {
   const has = songs.some((s) => s.day === d);
-  const h = has ? header(String(d), `Songs on day ${d} of the month`, () => pickDay(d)) : el("span", { className: "head" }, String(d));
+  const h = has ? header(String(d), `Songs on day ${d} of the month`, () => pickDay(d)) : el("span", { className: "head" }, d > 31 ? "" : String(d)); // no label on an unused 32
   if (has) dayHeads.set(d, h);
   grid.append(h);
 }
