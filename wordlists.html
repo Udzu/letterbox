@@ -43,6 +43,9 @@
   /* "all" is outlined rather than coloured, so it doesn't look like another topic */
   .filters button.badge.all { background: #fff; color: #333; border-color: #bbb; }
   .filters button.badge[aria-pressed=true] { border-color: currentColor; }
+  /* the bar for loading, adding or downloading all the lists the filter shows */
+  .group { margin: 0 0 8px; }
+  .group-label { color: #666; }
   #lists li { margin: 0 -8px; padding: 12px 8px; border-bottom: 1px solid #ddd; }
   /* the word list's row is shaded green, and the @ list's blue, unless it's also the word list */
   #lists li.at { background: #eef4fc; }
@@ -82,7 +85,7 @@
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <a href="format.html">Format</a>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="tidy.html">Tidy</a>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <b>Wordlists</b>&nbsp;&nbsp;|&nbsp; <a href="ladders.html">Ladders</a>&nbsp;· <a href="search.html">Search</a>&nbsp;· <a href="words.html">Words</a></div></nav>
 <main>
-  <p class="intro">Word lists for the other pages that use one. Load one to use it on those pages straight away (it replaces any list already loaded), add it with <b>+</b> to combine it with the lists already loaded, or download it as a text file to load later. The <b>@</b> button loads a list as the @ list instead, which <a href="patterns.html">Patterns</a> uses for <code>@</code>, <a href="words.html">Words</a> for answers and <a href="ladders.html">Ladders</a> for puzzles. Unlike the other pages, this one needs an internet connection.</p>
+  <p class="intro">Word lists for the other pages that use one. Load one to use it on those pages straight away (it replaces any list already loaded), add it with <b>+</b> to combine it with the lists already loaded, or download it as a text file to load later; the buttons under the topics do the same for all the lists shown. The <b>@</b> button loads a list as the @ list instead, which <a href="patterns.html">Patterns</a> uses for <code>@</code>, <a href="words.html">Words</a> for answers and <a href="ladders.html">Ladders</a> for puzzles. Unlike the other pages, this one needs an internet connection.</p>
   <p class="nsfw"><span class="label" title="Whether the general lists include NSFW words, such as swear words and slurs">NSFW words:</span>
     <span id="nsfw" class="buttons" role="group" aria-label="NSFW words">
       <button type="button" data-nsfw="included" title="Include NSFW words in the general lists.">Included</button>
@@ -644,6 +647,7 @@ ${stripped}` : stripped;
       row.buttons.add.disabled = first;
       row.buttons.add.title = first ? "This is the word list already" : added ? "Take this list out of the word list" : "Add this list to the word list on the Anagrams, Pangrams and Patterns pages, after the words already in it";
     }
+    if (slot === SLOTS.words) markGroup();
   }
   async function refreshLoaded() {
     for (const slot of Object.values(SLOTS)) markSlot(slot, filesOf(await fetchList(slot)));
@@ -673,7 +677,7 @@ ${stripped}` : stripped;
       return;
     }
     markSlot(slot, []);
-    for (const other of rows.values()) setStatus(other, "");
+    for (const other of [...rows.values(), group]) setStatus(other, "");
     setStatus(row, slot === SLOTS.words ? "Unloaded. Reload any of the other pages that are already open to see it." : "No longer the @ list, so @ on the Patterns page stands for the word list again. Reload Patterns if it's already open.");
   }
   async function load(list, row, slot) {
@@ -692,20 +696,29 @@ ${stripped}` : stripped;
       return;
     }
     markSlot(slot, [list.file]);
-    for (const other of rows.values()) setStatus(other, "");
+    for (const other of [...rows.values(), group]) setStatus(other, "");
     const words = count(wordCount(text), "word");
     setStatus(row, slot === SLOTS.words ? `Loaded ${words}. Reload any of the other pages that are already open to see it.` : `Loaded ${words} as the @ list, so @ on the Patterns page stands for these words. Reload Patterns if it's already open.`);
   }
+  function nameOf(files) {
+    const themed = LISTS.filter((list) => list.tag !== "general");
+    const whole = (lists) => lists.length > 0 && lists.every((list) => files.includes(list.file));
+    const groups = whole(themed) ? [[null, themed]] : [...TOPICS, "other"].map((topic) => [topic, themed.filter((list) => filterOf(list) === topic)]).filter(([, lists]) => whole(lists));
+    const names = /* @__PURE__ */ new Map();
+    for (const [topic, lists] of groups) for (const list of lists) names.set(list.file, groupNameOf(topic));
+    return [...new Set(files.map((file) => names.get(file) ?? file))].join(" + ");
+  }
   async function storeWords(row, files, text, done) {
+    const name = nameOf(files);
     try {
-      await storeList(SLOTS.words, { name: files.join(" + "), text, files });
+      await storeList(SLOTS.words, { name, text, files });
     } catch {
       setStatus(row, "This browser won't store the list.", true);
       return;
     }
     markSlot(SLOTS.words, files);
-    for (const other of rows.values()) setStatus(other, "");
-    setStatus(row, `${done} The word list is now ${files.join(" + ")}, with ${count(wordCount(text), "word")}. Reload any of the other pages that are already open to see it.`);
+    for (const other of [...rows.values(), group]) setStatus(other, "");
+    setStatus(row, `${done} The word list is now ${name}, with ${count(wordCount(text), "word")}. Reload any of the other pages that are already open to see it.`);
   }
   async function add(list, row) {
     const stored = await fetchList(SLOTS.words);
@@ -844,14 +857,100 @@ ${stripped}` : stripped;
     for (const { list, li } of filtered) li.hidden = name !== null && filterOf(list) !== name;
     const shown = filtered.filter(({ li }) => !li.hidden);
     for (const { li } of filtered) li.classList.toggle("last", li === shown.at(-1)?.li);
+    setStatus(group, "");
+    markGroup();
   }
-  var group = null;
+  var groupLabel = element("span", "group-label");
+  var groupButtons = { load: element("button", "load", "Load"), add: element("button", "add", "+") };
+  var groupDownload = element("button", "", "Download");
+  var groupStatus = element("p", "status");
+  groupStatus.setAttribute("aria-live", "polite");
+  var groupBar = element("div", "group");
+  var groupTitle = element("div", "title");
+  groupTitle.append(groupLabel, groupButtons.load, groupButtons.add, groupDownload);
+  groupBar.append(groupTitle, groupStatus);
+  var group = { status: groupStatus };
+  var shownLists = () => filtered.map(({ list }) => list).filter((list) => filter === null || filterOf(list) === filter);
+  var groupNameOf = (topic) => topic === null ? "All themed lists" : `${topic[0].toUpperCase()}${topic.slice(1)} lists`;
+  var groupName = () => groupNameOf(filter);
+  var groupSlug = () => filter === null ? "themed" : filter.replace(/\W+/g, "-");
+  function markGroup() {
+    const files = shownLists().map((list) => list.file);
+    const current = SLOTS.words.current;
+    const loaded = current.length === files.length && files.every((file, i) => current[i] === file);
+    const added = !loaded && files.every((file) => current.includes(file));
+    groupLabel.textContent = `${groupName()} (${files.length}):`;
+    groupButtons.load.setAttribute("aria-pressed", String(loaded));
+    groupButtons.load.title = loaded ? "Unload the word list from the Anagrams, Pangrams, Patterns and Words pages" : `Load these ${files.length} lists together as the word list, replacing the one the other pages use now`;
+    groupButtons.add.setAttribute("aria-pressed", String(added));
+    groupButtons.add.disabled = loaded;
+    groupButtons.add.title = loaded ? "These lists are the word list already" : added ? "Take these lists out of the word list" : `Add these ${files.length} lists to the word list, after the words already in it`;
+    groupDownload.title = `Save these ${files.length} lists in one ZIP file, letterbox-${groupSlug()}-wordlists.zip`;
+  }
+  async function groupTexts(lists) {
+    try {
+      return await Promise.all(lists.map(listText));
+    } catch (e) {
+      setStatus(group, `Couldn't fetch the lists (${e.message}).`, true);
+      return null;
+    }
+  }
+  groupButtons.load.addEventListener("click", async () => {
+    if (groupButtons.load.getAttribute("aria-pressed") === "true") return unload(group, SLOTS.words);
+    const lists = shownLists();
+    setStatus(group, "Loading\u2026");
+    const texts2 = await groupTexts(lists);
+    if (texts2) await storeWords(group, lists.map((list) => list.file), texts2.reduce(appendList), "Loaded.");
+  });
+  groupButtons.add.addEventListener("click", async () => {
+    const lists = shownLists();
+    const stored = await fetchList(SLOTS.words);
+    const files = filesOf(stored);
+    if (groupButtons.add.getAttribute("aria-pressed") === "true") {
+      const shown = new Set(lists.map((list) => list.file));
+      const left = files.filter((file) => !shown.has(file));
+      if (left.length === 0) return unload(group, SLOTS.words);
+      setStatus(group, "Taking out\u2026");
+      const removed = await groupTexts(lists);
+      const kept = removed && await groupTexts(left.filter((file) => BY_FILE.has(file)).map((file) => BY_FILE.get(file)));
+      if (kept) await storeWords(group, left, removeList(stored.text, removed.reduce(appendList), kept), "Taken out.");
+      return;
+    }
+    const adding = lists.filter((list) => !files.includes(list.file));
+    setStatus(group, "Adding\u2026");
+    const texts2 = await groupTexts(adding);
+    if (!texts2) return;
+    if (stored === null) {
+      await storeWords(group, adding.map((list) => list.file), texts2.reduce(appendList), "Loaded.");
+      return;
+    }
+    const combined = texts2.reduce(appendList, stored.text);
+    const added = wordCount(combined) - wordCount(stored.text);
+    await storeWords(group, [...files, ...adding.map((list) => list.file)], combined, `Added ${count(added, "new word")}.`);
+  });
+  groupDownload.addEventListener("click", async () => {
+    const lists = shownLists();
+    groupDownload.disabled = true;
+    try {
+      const texts2 = await groupTexts(lists);
+      if (!texts2) return;
+      setStatus(group, "Compressing\u2026");
+      const zip = await zipFiles(lists.map((list, i) => ({ name: list.file, text: downloadText(texts2[i], list.attribution) })));
+      save(zip, `letterbox-${groupSlug()}-wordlists.zip`);
+      setStatus(group, "");
+    } catch (e) {
+      setStatus(group, `Couldn't download the lists (${e.message ?? e}).`, true);
+    } finally {
+      groupDownload.disabled = false;
+    }
+  });
+  var section = null;
   for (const list of LISTS) {
     const general = list.tag === "general";
-    if (group?.general !== general) {
-      group = { general, ul: element("ul") };
-      if (!general) listsBox.append(filterBox);
-      listsBox.append(group.ul);
+    if (section?.general !== general) {
+      section = { general, ul: element("ul") };
+      if (!general) listsBox.append(filterBox, groupBar);
+      listsBox.append(section.ul);
     }
     const buttons = { load: element("button", "load"), add: element("button", "add", "+"), at: element("button", "at") };
     const downloadButton = element("button", "", "Download");
@@ -876,7 +975,7 @@ ${stripped}` : stripped;
     li.append(title, element("p", "description", list.description));
     if (list.attribution) li.append(attributionElement(list.attribution));
     li.append(status);
-    group.ul.append(li);
+    section.ul.append(li);
     if (!general) filtered.push({ list, li });
     const row = { li, buttons, size, status };
     rows.set(list.file, row);

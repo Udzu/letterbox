@@ -127,6 +127,7 @@ function markSlot(slot, files) {
         ? "Take this list out of the word list"
         : "Add this list to the word list on the Anagrams, Pangrams and Patterns pages, after the words already in it";
   }
+  if (slot === SLOTS.words) markGroup();
 }
 
 // lists loaded or cleared elsewhere (on another page, or in another tab) show up on return
@@ -164,7 +165,7 @@ async function unload(row, slot) {
     return;
   }
   markSlot(slot, []);
-  for (const other of rows.values()) setStatus(other, "");
+  for (const other of [...rows.values(), group]) setStatus(other, "");
   setStatus(row, slot === SLOTS.words
     ? "Unloaded. Reload any of the other pages that are already open to see it."
     : "No longer the @ list, so @ on the Patterns page stands for the word list again. Reload Patterns if it's already open.");
@@ -186,24 +187,38 @@ async function load(list, row, slot) {
     return;
   }
   markSlot(slot, [list.file]);
-  for (const other of rows.values()) setStatus(other, "");
+  for (const other of [...rows.values(), group]) setStatus(other, "");
   const words = count(wordCount(text), "word");
   setStatus(row, slot === SLOTS.words
     ? `Loaded ${words}. Reload any of the other pages that are already open to see it.`
     : `Loaded ${words} as the @ list, so @ on the Patterns page stands for these words. Reload Patterns if it's already open.`);
 }
 
-// change the word list to the given files and text, reporting how it went in the row
+// The word list's name, for its files: the files joined by " + ", but with every list after the
+// general ones as "All themed lists", or each topic's lists, when all there, as "<Topic> lists".
+function nameOf(files) {
+  const themed = LISTS.filter((list) => list.tag !== "general");
+  const whole = (lists) => lists.length > 0 && lists.every((list) => files.includes(list.file));
+  const groups = whole(themed) ? [[null, themed]]
+    : [...TOPICS, "other"].map((topic) => [topic, themed.filter((list) => filterOf(list) === topic)]).filter(([, lists]) => whole(lists));
+  const names = new Map(); // file -> the name it's part of
+  for (const [topic, lists] of groups) for (const list of lists) names.set(list.file, groupNameOf(topic));
+  return [...new Set(files.map((file) => names.get(file) ?? file))].join(" + ");
+}
+
+// change the word list to the given files and text, reporting how it went in the row (or the
+// group bar)
 async function storeWords(row, files, text, done) {
+  const name = nameOf(files);
   try {
-    await storeList(SLOTS.words, { name: files.join(" + "), text, files });
+    await storeList(SLOTS.words, { name, text, files });
   } catch {
     setStatus(row, "This browser won't store the list.", true);
     return;
   }
   markSlot(SLOTS.words, files);
-  for (const other of rows.values()) setStatus(other, "");
-  setStatus(row, `${done} The word list is now ${files.join(" + ")}, with ${count(wordCount(text), "word")}. Reload any of the other pages that are already open to see it.`);
+  for (const other of [...rows.values(), group]) setStatus(other, "");
+  setStatus(row, `${done} The word list is now ${name}, with ${count(wordCount(text), "word")}. Reload any of the other pages that are already open to see it.`);
 }
 
 async function add(list, row) {
@@ -361,16 +376,121 @@ function setFilter(name) {
   // the last row shown has no border under it
   const shown = filtered.filter(({ li }) => !li.hidden);
   for (const { li } of filtered) li.classList.toggle("last", li === shown.at(-1)?.li);
+  setStatus(group, "");
+  markGroup();
 }
 
+// Under the badges, a bar for the lists the filter shows (all the lists after the general ones
+// with no filter): Load loads them all as the word list, + adds them all to it, and Download
+// saves them in one ZIP file, named after the filter. Load and + show as pressed, and take the
+// lists out again, like a row's.
+const groupLabel = element("span", "group-label");
+const groupButtons = { load: element("button", "load", "Load"), add: element("button", "add", "+") };
+const groupDownload = element("button", "", "Download");
+const groupStatus = element("p", "status");
+groupStatus.setAttribute("aria-live", "polite");
+const groupBar = element("div", "group");
+const groupTitle = element("div", "title");
+groupTitle.append(groupLabel, groupButtons.load, groupButtons.add, groupDownload);
+groupBar.append(groupTitle, groupStatus);
+const group = { status: groupStatus };
+
+const shownLists = () => filtered.map(({ list }) => list).filter((list) => filter === null || filterOf(list) === filter);
+// what the group is called: in the word list's name and the bar, and in the ZIP file's name
+const groupNameOf = (topic) => (topic === null ? "All themed lists" : `${topic[0].toUpperCase()}${topic.slice(1)} lists`);
+const groupName = () => groupNameOf(filter);
+const groupSlug = () => (filter === null ? "themed" : filter.replace(/\W+/g, "-"));
+
+function markGroup() {
+  const files = shownLists().map((list) => list.file);
+  const current = SLOTS.words.current;
+  const loaded = current.length === files.length && files.every((file, i) => current[i] === file);
+  const added = !loaded && files.every((file) => current.includes(file));
+  groupLabel.textContent = `${groupName()} (${files.length}):`;
+  groupButtons.load.setAttribute("aria-pressed", String(loaded));
+  groupButtons.load.title = loaded
+    ? "Unload the word list from the Anagrams, Pangrams, Patterns and Words pages"
+    : `Load these ${files.length} lists together as the word list, replacing the one the other pages use now`;
+  groupButtons.add.setAttribute("aria-pressed", String(added));
+  groupButtons.add.disabled = loaded;
+  groupButtons.add.title = loaded
+    ? "These lists are the word list already"
+    : added
+      ? "Take these lists out of the word list"
+      : `Add these ${files.length} lists to the word list, after the words already in it`;
+  groupDownload.title = `Save these ${files.length} lists in one ZIP file, letterbox-${groupSlug()}-wordlists.zip`;
+}
+
+async function groupTexts(lists) {
+  try {
+    return await Promise.all(lists.map(listText));
+  } catch (e) {
+    setStatus(group, `Couldn't fetch the lists (${e.message}).`, true);
+    return null;
+  }
+}
+
+groupButtons.load.addEventListener("click", async () => {
+  if (groupButtons.load.getAttribute("aria-pressed") === "true") return unload(group, SLOTS.words);
+  const lists = shownLists();
+  setStatus(group, "Loading…");
+  const texts = await groupTexts(lists);
+  if (texts) await storeWords(group, lists.map((list) => list.file), texts.reduce(appendList), "Loaded.");
+});
+
+groupButtons.add.addEventListener("click", async () => {
+  const lists = shownLists();
+  const stored = await fetchList(SLOTS.words);
+  const files = filesOf(stored);
+  if (groupButtons.add.getAttribute("aria-pressed") === "true") {
+    // take them out, keeping the words the remaining lists share with them
+    const shown = new Set(lists.map((list) => list.file));
+    const left = files.filter((file) => !shown.has(file));
+    if (left.length === 0) return unload(group, SLOTS.words);
+    setStatus(group, "Taking out…");
+    const removed = await groupTexts(lists);
+    const kept = removed && await groupTexts(left.filter((file) => BY_FILE.has(file)).map((file) => BY_FILE.get(file)));
+    if (kept) await storeWords(group, left, removeList(stored.text, removed.reduce(appendList), kept), "Taken out.");
+    return;
+  }
+  const adding = lists.filter((list) => !files.includes(list.file));
+  setStatus(group, "Adding…");
+  const texts = await groupTexts(adding);
+  if (!texts) return;
+  if (stored === null) {
+    await storeWords(group, adding.map((list) => list.file), texts.reduce(appendList), "Loaded.");
+    return;
+  }
+  const combined = texts.reduce(appendList, stored.text);
+  const added = wordCount(combined) - wordCount(stored.text);
+  await storeWords(group, [...files, ...adding.map((list) => list.file)], combined, `Added ${count(added, "new word")}.`);
+});
+
+groupDownload.addEventListener("click", async () => {
+  const lists = shownLists();
+  groupDownload.disabled = true;
+  try {
+    const texts = await groupTexts(lists);
+    if (!texts) return;
+    setStatus(group, "Compressing…");
+    const zip = await zipFiles(lists.map((list, i) => ({ name: list.file, text: downloadText(texts[i], list.attribution) })));
+    save(zip, `letterbox-${groupSlug()}-wordlists.zip`);
+    setStatus(group, "");
+  } catch (e) {
+    setStatus(group, `Couldn't download the lists (${e.message ?? e}).`, true);
+  } finally {
+    groupDownload.disabled = false;
+  }
+});
+
 // one <ul> for the general lists and another, after the badges, for the other lists
-let group = null;
+let section = null;
 for (const list of LISTS) {
   const general = list.tag === "general";
-  if (group?.general !== general) {
-    group = { general, ul: element("ul") };
-    if (!general) listsBox.append(filterBox);
-    listsBox.append(group.ul);
+  if (section?.general !== general) {
+    section = { general, ul: element("ul") };
+    if (!general) listsBox.append(filterBox, groupBar);
+    listsBox.append(section.ul);
   }
   const buttons = { load: element("button", "load"), add: element("button", "add", "+"), at: element("button", "at") };
   const downloadButton = element("button", "", "Download");
@@ -396,7 +516,7 @@ for (const list of LISTS) {
   li.append(title, element("p", "description", list.description));
   if (list.attribution) li.append(attributionElement(list.attribution));
   li.append(status);
-  group.ul.append(li);
+  section.ul.append(li);
   if (!general) filtered.push({ list, li });
 
   const row = { li, buttons, size, status };
