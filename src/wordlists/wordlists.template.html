@@ -42,6 +42,9 @@
   /* "all" is outlined rather than coloured, so it doesn't look like another topic */
   .filters button.badge.all { background: #fff; color: #333; border-color: #bbb; }
   .filters button.badge[aria-pressed=true] { border-color: currentColor; }
+  /* the bar for loading, adding or downloading all the lists the filter shows */
+  .group { margin: 0 0 8px; }
+  .group-label { color: #666; }
   #lists li { margin: 0 -8px; padding: 12px 8px; border-bottom: 1px solid #ddd; }
   /* the word list's row is shaded green, and the @ list's blue, unless it's also the word list */
   #lists li.at { background: #eef4fc; }
@@ -81,7 +84,7 @@
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html" style="font-weight: bold">Letters</a>&nbsp;· <a href="maths.html">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="anagrams.html">Anagrams</a>&nbsp;· <a href="format.html">Format</a>&nbsp;· <a href="lipograms.html">Lipograms</a>&nbsp;· <a href="palindromes.html">Palindromes</a>&nbsp;· <a href="pangrams.html">Pangrams</a>&nbsp;· <a href="patterns.html">Patterns</a>&nbsp;· <a href="rhymes.html">Rhymes</a>&nbsp;· <a href="tidy.html">Tidy</a>&nbsp;· <a href="unicode.html">Unicode</a>&nbsp;· <b>Wordlists</b>&nbsp;&nbsp;|&nbsp; <a href="ladders.html">Ladders</a>&nbsp;· <a href="search.html">Search</a>&nbsp;· <a href="words.html">Words</a></div></nav>
 <main>
-  <p class="intro">Word lists for the other pages that use one. Load one to use it on those pages straight away (it replaces any list already loaded), add it with <b>+</b> to combine it with the lists already loaded, or download it as a text file to load later. The <b>@</b> button loads a list as the @ list instead, which <a href="patterns.html">Patterns</a> uses for <code>@</code>, <a href="words.html">Words</a> for answers and <a href="ladders.html">Ladders</a> for puzzles. Unlike the other pages, this one needs an internet connection.</p>
+  <p class="intro">Word lists for the other pages that use one. Load one to use it on those pages straight away (it replaces any list already loaded), add it with <b>+</b> to combine it with the lists already loaded, or download it as a text file to load later; the buttons under the topics do the same for all the lists shown. The <b>@</b> button loads a list as the @ list instead, which <a href="patterns.html">Patterns</a> uses for <code>@</code>, <a href="words.html">Words</a> for answers and <a href="ladders.html">Ladders</a> for puzzles. Unlike the other pages, this one needs an internet connection.</p>
   <p class="nsfw"><span class="label" title="Whether the general lists include NSFW words, such as swear words and slurs">NSFW words:</span>
     <span id="nsfw" class="buttons" role="group" aria-label="NSFW words">
       <button type="button" data-nsfw="included" title="Include NSFW words in the general lists.">Included</button>
