@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { explained, generateRelations, neighbours, relationCount, relationRule, relationSolver } from "../src/squares/relations.js";
+import { brokenRelations, doneRelations, explained, generateRelations, neighbours, relationCount, relationRule, relationSolver } from "../src/squares/relations.js";
 import { findHint } from "../src/squares/hints.js";
 import { explainHint } from "../src/squares/hint-text.js";
 import { VARIANTS } from "../src/squares/variants.js";
@@ -89,4 +89,21 @@ test("a clue counts the neighbours in a row as different numbers", () => {
   // (= only counts diagonal neighbours: those in its own row and column can't be the same)
   const cands = new Array(16).fill(15);
   assert.equal(relationRule(4, { cell: 5, rel: "=", count: 5 }).prune(cands), -1);
+});
+
+test("clues go grey with just enough neighbours, and red with too many or too few left", () => {
+  const n = 4, clues = [{ cell: 5, rel: ">", count: 2 }];
+  const v = new Array(16).fill(0);
+  assert.deepEqual(doneRelations(n, clues, v), []); // (its own cell blank)
+  v[5] = 2;
+  v[0] = 1;
+  assert.deepEqual([doneRelations(n, clues, v), brokenRelations(n, clues, v)], [[], []]);
+  v[1] = 1;
+  assert.deepEqual([doneRelations(n, clues, v), brokenRelations(n, clues, v)], [[5], []]);
+  v[2] = 1;
+  assert.deepEqual([doneRelations(n, clues, v), brokenRelations(n, clues, v)], [[], [5, 0, 1, 2]]);
+  const w = new Array(16).fill(0);
+  w[5] = 2;
+  for (const t of [0, 1, 2, 4, 6, 8, 9]) w[t] = 3; // (one blank neighbour left, but two needed)
+  assert.deepEqual(brokenRelations(n, clues, w).sort((a, b) => a - b), [0, 1, 2, 4, 5, 6, 8, 9]);
 });

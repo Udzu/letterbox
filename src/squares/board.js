@@ -7,7 +7,8 @@
 // in units of a cell, such as Futoshiki's signs), under (SVG drawn under the cells, the same way), round (true to
 // show each cell as a circle, with no grid lines, as in Chain Sudoku), shaded (cells to shade lightly, as X Sudoku's
 // diagonals; colours entered show in their place), and broken(values), which gives the cells breaking any rules of its
-// own (shown as clashes), with values the numbers in every cell (0 for none).
+// own (shown as clashes), with values the numbers in every cell (0 for none), and done(values), the cells whose
+// labels are clues that are done (greyed out with the clashes shown).
 //
 // A puzzle may also be a rectangle, with width and height in place of n; show symbols other than its numbers
 // (symbols, the text for each number from 1); give thick lines of its own (lines, pairs of neighbouring cells
@@ -238,6 +239,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
     const revealed = new Set(entries.revealed);
     const clashing = options.clashes ? clashes(all, puzzle.groups) : new Set();
     if (options.clashes && puzzle.broken) for (const cell of puzzle.broken(all)) clashing.add(cell);
+    const done = new Set(options.clashes && puzzle.done ? puzzle.done(all) : []);
     // highlighting: with one cell selected, the cells sharing a group with it; and when the selected cells all hold
     // the same number, the other cells holding it, and the marks for it
     const hinting = hint && selected.size === 1 && selected.has(hint.cell);
@@ -264,7 +266,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       el.classList.toggle("wrong", options.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
       el.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
       const label = puzzle.labels?.[cell];
-      let html = label ? `<span class="label">${escape(label)}</span>` : "";
+      let html = label ? `<span class="label${done.has(cell) ? " done" : ""}">${escape(label)}</span>` : "";
       if (value) {
         el.innerHTML = html + `<span class="value${given ? " given" : ""}">${symbol(value)}</span>`;
         continue;

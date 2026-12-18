@@ -476,7 +476,7 @@ export function layoutCustom(puzzle, { editing = false, anySymbols = usesOtherSy
   for (const { a, b, text } of puzzle.edges) {
     const [r, c] = [Math.floor(a / width), a % width];
     const [x, y] = b === a + 1 ? [c + 1, r + 0.5] : [c + 0.5, r + 1];
-    marks.push(`<text class="edge-text" x="${x}" y="${y}">${escapeText(text)}</text>`);
+    marks.push(`<text class="edge-text" x="${x}" y="${y}" dy="0.35em">${escapeText(text)}</text>`);
   }
   return {
     width, height, n: Math.max(width, height), symbols,
