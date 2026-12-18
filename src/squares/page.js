@@ -93,7 +93,7 @@ let customState = null; // the Custom tab's board while another tab is shown
 
 // the stored form of a puzzle the board shows (without what the layout added)
 const stored = (puzzle) => {
-  const { groups, groupNames, regions, labels, labelSize, broken, marks, under, round, shaded, outside, ...rest } = puzzle;
+  const { groups, groupNames, regions, labels, labelSize, broken, done, marks, under, round, shaded, outside, ...rest } = puzzle;
   return rest;
 };
 

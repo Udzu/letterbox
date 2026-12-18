@@ -126,6 +126,7 @@
   #pad-row #try[aria-pressed="true"] { background: #0c8a4f; border-color: #0c8a4f; color: #fff; }
   .trial { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: #e3f4ea; color: #0b5a35; font-size: 0.95rem; }
   .cell.clash .value { color: #d00; }
+  .cell .label.done { color: #aaa; }
   .cell.revealed .value { color: #d26a00; }
   .cell.hinted .value { color: #7b3fbf; }
   .cell.hint::before { content: ""; position: absolute; inset: 0; background: rgba(123, 63, 191, 0.14); }
@@ -219,7 +220,7 @@
   #editor-panel .sides button { width: 2.4rem; }
   .choosing-givens .cell .value:not(.given) { opacity: 0.3; }
   .editor-note { color: #666; font-size: 0.85rem; margin: 4px 0; }
-  .board .lines .edge-text { text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #fff; stroke-linejoin: round; fill: #000; font-family: system-ui, sans-serif; }
+  .board .lines .edge-text { text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-linejoin: round; fill: #000; font-family: system-ui, sans-serif; }
   .board .lines .edge-text { font-size: 0.32px; stroke-width: 0.08px; }
   #pad button.symbol-only { background: #fff; }
 
@@ -319,7 +320,7 @@
     </div>
     <div class="row">
       <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
-      <label title="Show in red any number that's twice in a row, column, box, region or chain, any full cage that misses its number, and any two numbers that break the sign between them, and any number breaking a chess piece's rule"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Show in red any number that's twice in a row, column, box, region or chain, any full cage that misses its number, and any two numbers that break the sign between them, any number breaking a chess piece's rule, and any Relations clue with too many neighbours that fit it, or too few left to fill. Relations clues that have just enough turn grey."><input type="checkbox" id="show-clashes"> Show clashes</label>
       <label title="Shade the row and column (and box, region or chain) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
@@ -1459,7 +1460,7 @@ colours:
   // src/squares/relations.js
   var RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
   var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261"];
-  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "|", "\u22A5": "\u22A5", "\u2261": "\u2261" };
+  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261" };
   var gcd = (a, b) => b ? gcd(b, a % b) : a;
   var RELATE = {
     "=": (v, w) => v === w,
@@ -1585,14 +1586,26 @@ colours:
     return { cells: [cell, ...around], prune, range, kind: "relation" };
   }
   var relationRules = (n, clues) => clues.map((clue2) => relationRule(n, clue2));
+  function standing(n, { cell, rel }, values) {
+    const matching = [], others = [];
+    let blank = 0;
+    for (const t of neighbours2(n, cell)) {
+      if (!values[t]) blank++;
+      else (RELATE[rel](values[cell], values[t]) ? matching : others).push(t);
+    }
+    return { matching, others, blank };
+  }
   function brokenRelations(n, clues, values) {
     const bad = [];
     for (const clue2 of clues) {
-      const cells = [clue2.cell, ...neighbours2(n, clue2.cell)];
-      if (cells.every((c) => values[c]) && relationCount(n, clue2, values) !== clue2.count) bad.push(...cells);
+      if (!values[clue2.cell]) continue;
+      const { matching, others, blank } = standing(n, clue2, values);
+      if (matching.length > clue2.count) bad.push(clue2.cell, ...matching);
+      else if (matching.length + blank < clue2.count) bad.push(clue2.cell, ...others);
     }
     return bad;
   }
+  var doneRelations = (n, clues, values) => clues.filter((clue2) => values[clue2.cell] && standing(n, clue2, values).matching.length === clue2.count).map((c) => c.cell);
   var relationSolver = (n, clues) => solver(n, rowsAndColumns(n), [], [], relationRules(n, clues));
   function explained(n, clues, givens, solution) {
     const puzzle = { n, groups: rowsAndColumns(n), rules: relationRules(n, clues), solution };
@@ -2034,7 +2047,7 @@ colours:
     const [a, b] = clue2.cells;
     const x = (a % n + b % n + 1) / 2;
     const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
-    return `<text class="edge-text" x="${x}" y="${y}">${clueText(clue2)}</text>`;
+    return `<text class="edge-text" x="${x}" y="${y}" dy="0.35em">${clueText(clue2)}</text>`;
   }
   var CLUE_NAMES = { signs: "Signs", mixed: "Signs and arithmetic", arithmetic: "Arithmetic" };
   var SIGN_RULE = "each sign between two cells points to the smaller number";
@@ -2198,11 +2211,12 @@ colours:
         regions: new Array(n * n).fill(0),
         labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
         labelSize: 0.26,
-        broken: (values) => brokenRelations(n, clues, values)
+        broken: (values) => brokenRelations(n, clues, values),
+        done: (values) => doneRelations(n, clues, values)
       };
     },
     logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
-    rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, | divides, \u22A5 coprime with (no common factor but 1), \u2261 the same parity as (both odd or both even).`,
+    rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261 the same parity as (both odd or both even).`,
     details: ({ n, difficulty, givens, clues }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
     valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length
   };
@@ -3272,7 +3286,7 @@ colours:
   // src/squares/relations.js
   var RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
   var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261"];
-  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "|", "\u22A5": "\u22A5", "\u2261": "\u2261" };
+  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261" };
   var gcd = (a2, b) => b ? gcd(b, a2 % b) : a2;
   var RELATE = {
     "=": (v, w) => v === w,
@@ -3398,14 +3412,26 @@ colours:
     return { cells: [cell, ...around], prune, range, kind: "relation" };
   }
   var relationRules = (n, clues) => clues.map((clue2) => relationRule(n, clue2));
+  function standing(n, { cell, rel }, values) {
+    const matching = [], others = [];
+    let blank = 0;
+    for (const t of neighbours2(n, cell)) {
+      if (!values[t]) blank++;
+      else (RELATE[rel](values[cell], values[t]) ? matching : others).push(t);
+    }
+    return { matching, others, blank };
+  }
   function brokenRelations(n, clues, values) {
     const bad = [];
     for (const clue2 of clues) {
-      const cells = [clue2.cell, ...neighbours2(n, clue2.cell)];
-      if (cells.every((c) => values[c]) && relationCount(n, clue2, values) !== clue2.count) bad.push(...cells);
+      if (!values[clue2.cell]) continue;
+      const { matching, others, blank } = standing(n, clue2, values);
+      if (matching.length > clue2.count) bad.push(clue2.cell, ...matching);
+      else if (matching.length + blank < clue2.count) bad.push(clue2.cell, ...others);
     }
     return bad;
   }
+  var doneRelations = (n, clues, values) => clues.filter((clue2) => values[clue2.cell] && standing(n, clue2, values).matching.length === clue2.count).map((c) => c.cell);
   var relationSolver = (n, clues) => solver(n, rowsAndColumns(n), [], [], relationRules(n, clues));
   function explained(n, clues, givens, solution) {
     const puzzle = { n, groups: rowsAndColumns(n), rules: relationRules(n, clues), solution };
@@ -3848,7 +3874,7 @@ colours:
     const [a2, b] = clue2.cells;
     const x = (a2 % n + b % n + 1) / 2;
     const y = (Math.floor(a2 / n) + Math.floor(b / n) + 1) / 2;
-    return `<text class="edge-text" x="${x}" y="${y}">${clueText(clue2)}</text>`;
+    return `<text class="edge-text" x="${x}" y="${y}" dy="0.35em">${clueText(clue2)}</text>`;
   }
   var CLUE_NAMES = { signs: "Signs", mixed: "Signs and arithmetic", arithmetic: "Arithmetic" };
   var SIGN_RULE = "each sign between two cells points to the smaller number";
@@ -4012,11 +4038,12 @@ colours:
         regions: new Array(n * n).fill(0),
         labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
         labelSize: 0.26,
-        broken: (values) => brokenRelations(n, clues, values)
+        broken: (values) => brokenRelations(n, clues, values),
+        done: (values) => doneRelations(n, clues, values)
       };
     },
     logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
-    rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, | divides, \u22A5 coprime with (no common factor but 1), \u2261 the same parity as (both odd or both even).`,
+    rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261 the same parity as (both odd or both even).`,
     details: ({ n, difficulty, givens, clues }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
     valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length
   };
@@ -4196,6 +4223,7 @@ colours:
       const revealed = new Set(entries.revealed);
       const clashing = options2.clashes ? clashes(all, puzzle.groups) : /* @__PURE__ */ new Set();
       if (options2.clashes && puzzle.broken) for (const cell of puzzle.broken(all)) clashing.add(cell);
+      const done = new Set(options2.clashes && puzzle.done ? puzzle.done(all) : []);
       const hinting = hint && selected.size === 1 && selected.has(hint.cell);
       const related = new Set(hinting ? hint.area : options2.highlight && selected.size === 1 ? peers[[...selected][0]] : []);
       const hinted = new Set(entries.hinted);
@@ -4220,7 +4248,7 @@ colours:
         el2.classList.toggle("wrong", options2.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
         el2.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
         const label = puzzle.labels?.[cell];
-        let html = label ? `<span class="label">${escape(label)}</span>` : "";
+        let html = label ? `<span class="label${done.has(cell) ? " done" : ""}">${escape(label)}</span>` : "";
         if (value) {
           el2.innerHTML = html + `<span class="value${given ? " given" : ""}">${symbol(value)}</span>`;
           continue;
@@ -5266,7 +5294,7 @@ colours:
     for (const { a: a2, b, text } of puzzle.edges) {
       const [r, c] = [Math.floor(a2 / width), a2 % width];
       const [x, y] = b === a2 + 1 ? [c + 1, r + 0.5] : [c + 0.5, r + 1];
-      marks.push(`<text class="edge-text" x="${x}" y="${y}">${escapeText(text)}</text>`);
+      marks.push(`<text class="edge-text" x="${x}" y="${y}" dy="0.35em">${escapeText(text)}</text>`);
     }
     return {
       width,
@@ -6214,7 +6242,7 @@ ${puzzle.author.trim()}`;
   });
   var customState = null;
   var stored = (puzzle) => {
-    const { groups, groupNames: groupNames2, regions, labels, labelSize, broken, marks, under, round, shaded, outside, ...rest } = puzzle;
+    const { groups, groupNames: groupNames2, regions, labels, labelSize, broken, done, marks, under, round, shaded, outside, ...rest } = puzzle;
     return rest;
   };
   function update() {

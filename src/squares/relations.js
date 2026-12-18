@@ -12,7 +12,7 @@ import { findHint } from "./hints.js";
 
 export const RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
 export const RELS = ["=", ">", "<", "|", "⊥", "≡"];
-export const REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "|", "⊥": "⊥", "≡": "≡" };
+export const REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "∣", "⊥": "⊥", "≡": "≡" };
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 export const RELATE = {
@@ -167,16 +167,36 @@ export function relationRule(n, clue) {
 
 export const relationRules = (n, clues) => clues.map((clue) => relationRule(n, clue));
 
-// The cells breaking a clue: a clue whose count is settled (its cell and every neighbour filled) and wrong, with
-// those cells.
+// How a clue stands, with its cell filled: the neighbours that have its relation (matching), and those that don't
+// (others), and how many are still blank.
+function standing(n, { cell, rel }, values) {
+  const matching = [], others = [];
+  let blank = 0;
+  for (const t of neighbours(n, cell)) {
+    if (!values[t]) blank++;
+    else (RELATE[rel](values[cell], values[t]) ? matching : others).push(t);
+  }
+  return { matching, others, blank };
+}
+
+// The cells breaking a clue, with its cell filled: too many neighbours with its relation (the clue's cell and those
+// neighbours), or too few blank neighbours left to make up its count (the clue's cell and the filled neighbours
+// without it).
 export function brokenRelations(n, clues, values) {
   const bad = [];
   for (const clue of clues) {
-    const cells = [clue.cell, ...neighbours(n, clue.cell)];
-    if (cells.every((c) => values[c]) && relationCount(n, clue, values) !== clue.count) bad.push(...cells);
+    if (!values[clue.cell]) continue;
+    const { matching, others, blank } = standing(n, clue, values);
+    if (matching.length > clue.count) bad.push(clue.cell, ...matching);
+    else if (matching.length + blank < clue.count) bad.push(clue.cell, ...others);
   }
   return bad;
 }
+
+// The clues that are done (to grey out): their cell filled and exactly their count of neighbours with their
+// relation, so any blank neighbours must be without it.
+export const doneRelations = (n, clues, values) =>
+  clues.filter((clue) => values[clue.cell] && standing(n, clue, values).matching.length === clue.count).map((c) => c.cell);
 
 export const relationSolver = (n, clues) => solver(n, rowsAndColumns(n), [], [], relationRules(n, clues));
 

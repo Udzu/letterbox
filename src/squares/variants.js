@@ -22,7 +22,7 @@ import { JIGSAW_SIZES, joined, makeJigsaw } from "./jigsaw.js";
 import { cageOutlines, generateKiller, killerCages } from "./killer.js";
 import { fitGroups } from "./regions.js";
 import { SIDES, SKYSCRAPERS_SIZES, brokenClues, clueCages, generateSkyscrapers } from "./skyscrapers.js";
-import { RELATIONS_SIZES, RELS, REL_GLYPHS, brokenRelations, generateRelations, neighbours, relationRules } from "./relations.js";
+import { RELATIONS_SIZES, RELS, REL_GLYPHS, brokenRelations, doneRelations, generateRelations, neighbours, relationRules } from "./relations.js";
 import { CAPTURE_KINDS, CHESUDOKU_SIZES, RULES, TRUCE_KINDS, brokenCounts, captureRules, generateChesudoku, glyph, leaps, slides, truceGroups } from "./chesudoku.js";
 
 const givenCount = (givens) => {
@@ -165,7 +165,7 @@ function arithmeticText(n, clue) {
   const [a, b] = clue.cells;
   const x = ((a % n) + (b % n) + 1) / 2;
   const y = (Math.floor(a / n) + Math.floor(b / n) + 1) / 2;
-  return `<text class="edge-text" x="${x}" y="${y}">${clueText(clue)}</text>`;
+  return `<text class="edge-text" x="${x}" y="${y}" dy="0.35em">${clueText(clue)}</text>`;
 }
 
 // Futoshiki, stored with signs (less) and, with the option of arithmetic clues, clues (CLUES: "mixed" or
@@ -370,11 +370,12 @@ const relations = {
       labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
       labelSize: 0.26,
       broken: (values) => brokenRelations(n, clues, values),
+      done: (values) => doneRelations(n, clues, values),
     };
   },
   logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
   rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, `
-    + "sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, | divides, "
+    + "sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, ∣ divides, "
     + "⊥ coprime with (no common factor but 1), ≡ the same parity as (both odd or both even).",
   details: ({ n, difficulty, givens, clues }) => `${n} × ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
   valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues)

@@ -125,6 +125,7 @@
   #pad-row #try[aria-pressed="true"] { background: #0c8a4f; border-color: #0c8a4f; color: #fff; }
   .trial { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: #e3f4ea; color: #0b5a35; font-size: 0.95rem; }
   .cell.clash .value { color: #d00; }
+  .cell .label.done { color: #aaa; }
   .cell.revealed .value { color: #d26a00; }
   .cell.hinted .value { color: #7b3fbf; }
   .cell.hint::before { content: ""; position: absolute; inset: 0; background: rgba(123, 63, 191, 0.14); }
@@ -218,7 +219,7 @@
   #editor-panel .sides button { width: 2.4rem; }
   .choosing-givens .cell .value:not(.given) { opacity: 0.3; }
   .editor-note { color: #666; font-size: 0.85rem; margin: 4px 0; }
-  .board .lines .edge-text { text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #fff; stroke-linejoin: round; fill: #000; font-family: system-ui, sans-serif; }
+  .board .lines .edge-text { text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-linejoin: round; fill: #000; font-family: system-ui, sans-serif; }
   .board .lines .edge-text { font-size: 0.32px; stroke-width: 0.08px; }
   #pad button.symbol-only { background: #fff; }
 
@@ -318,7 +319,7 @@
     </div>
     <div class="row">
       <label title="Cross out the numbers you've entered that don't match the solution"><input type="checkbox" id="show-errors"> Show errors</label>
-      <label title="Show in red any number that's twice in a row, column, box, region or chain, any full cage that misses its number, and any two numbers that break the sign between them, and any number breaking a chess piece's rule"><input type="checkbox" id="show-clashes"> Show clashes</label>
+      <label title="Show in red any number that's twice in a row, column, box, region or chain, any full cage that misses its number, and any two numbers that break the sign between them, any number breaking a chess piece's rule, and any Relations clue with too many neighbours that fit it, or too few left to fill. Relations clues that have just enough turn grey."><input type="checkbox" id="show-clashes"> Show clashes</label>
       <label title="Shade the row and column (and box, region or chain) of the selected cell, and pick out the cells and marks with the same number"><input type="checkbox" id="highlight"> Highlight related cells</label>
     </div>
     <ul class="keys">
