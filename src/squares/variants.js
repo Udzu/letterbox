@@ -362,7 +362,7 @@ const relations = {
   options: [{
     key: "cages",
     label: "Cages",
-    title: "Add dashed cages whose relation every two of their numbers have: ≡₂ the same parity, ≡₃ the same remainder on division by 3, ⊥ coprime, ⊥̸ not coprime, ∣ one divides the other (for the next new puzzle)",
+    title: "Add dashed cages whose relation every two of their numbers have, as for the clues, with ∣ meaning one divides the other, and ⊥̸ not coprime (for the next new puzzle)",
     of: (p) => Boolean(p.cages),
   }],
   generate({ n, difficulty, cages = false }) {
@@ -387,9 +387,9 @@ const relations = {
   logic: ({ n, clues, cages }) => ({ rules: relationRules(n, clues), cages: relationCages(n, cages) }),
   rules: ({ n, cages }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, `
     + "sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, ∣ divides, "
-    + "⊥ coprime with (no common factor but 1), ≡₂ the same parity as (both odd or both even)."
-    + (cages ? " Every two numbers in a dashed cage have its relation: ≡₂ the same parity, ≡₃ the same remainder on division by 3, "
-      + "⊥ coprime, ⊥̸ not coprime, ∣ one divides the other. Numbers may repeat in a cage if not in the same row or column." : ""),
+    + "⊥ coprime with (no common factor but 1), ≡₂ the same parity as (both odd or both even), ≡₃ the same remainder on division by 3 as."
+    + (cages ? " Every two numbers in a dashed cage have its relation, with ∣ meaning one divides the other, and ⊥̸ not coprime. "
+      + "Numbers may repeat in a cage if not in the same row or column." : ""),
   details: ({ n, difficulty, givens, clues, cages }) => `${n} × ${n}${cages ? " with cages" : ""}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
   valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues)
     && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel)

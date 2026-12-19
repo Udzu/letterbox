@@ -4,7 +4,8 @@
 // - ">": greater than the neighbour's; "<": less than it;
 // - "|": divides the neighbour's (a number divides itself);
 // - "⊥": coprime with the neighbour's (no common factor but 1; only 1 is coprime with itself);
-// - "≡": the same parity as the neighbour's (both odd or both even).
+// - "≡": the same parity as the neighbour's (both odd or both even), shown as ≡₂;
+// - "≡₃": the same remainder on division by 3 as the neighbour's.
 // A clue is { cell, rel, count }.
 //
 // With the option of cages, some dashed cages of neighbouring cells also have a relation that every two numbers in
@@ -19,8 +20,8 @@ import { rowsAndColumns, shuffle, solver } from "./latin.js";
 import { findHint } from "./hints.js";
 
 export const RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
-export const RELS = ["=", ">", "<", "|", "⊥", "≡"];
-export const REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "∣", "⊥": "⊥", "≡": "≡₂" };
+export const RELS = ["=", ">", "<", "|", "⊥", "≡", "≡₃"];
+export const REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "∣", "⊥": "⊥", "≡": "≡₂", "≡₃": "≡₃" };
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 export const RELATE = {
@@ -30,6 +31,7 @@ export const RELATE = {
   "|": (v, w) => w % v === 0,
   "⊥": (v, w) => gcd(v, w) === 1,
   "≡": (v, w) => (v - w) % 2 === 0,
+  "≡₃": (v, w) => (v - w) % 3 === 0,
 };
 
 // The cells around a cell.

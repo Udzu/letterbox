@@ -18,6 +18,8 @@ test("neighbours and relation counts", () => {
   assert.equal(relationCount(3, { cell: 1, rel: "|" }, grid), 1); // (2 divides itself, below)
   assert.equal(relationCount(3, { cell: 4, rel: "⊥" }, grid), 6); // (3 isn't coprime with itself)
   assert.equal(relationCount(3, { cell: 4, rel: "≡" }, grid), 5); // (the 1s and 3s)
+  assert.equal(relationCount(3, { cell: 4, rel: "≡₃" }, grid), 2); // (only the other 3s)
+  assert.equal(relationCount(4, { cell: 0, rel: "≡₃" }, [1, 4, 2, 3, 4, 2, 3, 1, 2, 3, 1, 4, 3, 1, 4, 2]), 2); // (the 4s)
 });
 
 test("a clue rules out the numbers that can't meet its count", () => {

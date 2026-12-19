@@ -1462,8 +1462,8 @@ colours:
 
   // src/squares/relations.js
   var RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
-  var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261"];
-  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261\u2082" };
+  var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261", "\u2261\u2083"];
+  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261\u2082", "\u2261\u2083": "\u2261\u2083" };
   var gcd = (a, b) => b ? gcd(b, a % b) : a;
   var RELATE = {
     "=": (v, w) => v === w,
@@ -1471,7 +1471,8 @@ colours:
     "<": (v, w) => v < w,
     "|": (v, w) => w % v === 0,
     "\u22A5": (v, w) => gcd(v, w) === 1,
-    "\u2261": (v, w) => (v - w) % 2 === 0
+    "\u2261": (v, w) => (v - w) % 2 === 0,
+    "\u2261\u2083": (v, w) => (v - w) % 3 === 0
   };
   function neighbours2(n, cell) {
     const [r, c] = [Math.floor(cell / n), cell % n];
@@ -2268,7 +2269,7 @@ colours:
     options: [{
       key: "cages",
       label: "Cages",
-      title: "Add dashed cages whose relation every two of their numbers have: \u2261\u2082 the same parity, \u2261\u2083 the same remainder on division by 3, \u22A5 coprime, \u22A5\u0338 not coprime, \u2223 one divides the other (for the next new puzzle)",
+      title: "Add dashed cages whose relation every two of their numbers have, as for the clues, with \u2223 meaning one divides the other, and \u22A5\u0338 not coprime (for the next new puzzle)",
       of: (p) => Boolean(p.cages)
     }],
     generate({ n, difficulty, cages = false }) {
@@ -2291,7 +2292,7 @@ colours:
       };
     },
     logic: ({ n, clues, cages }) => ({ rules: relationRules(n, clues), cages: relationCages(n, cages) }),
-    rules: ({ n, cages }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261\u2082 the same parity as (both odd or both even).` + (cages ? " Every two numbers in a dashed cage have its relation: \u2261\u2082 the same parity, \u2261\u2083 the same remainder on division by 3, \u22A5 coprime, \u22A5\u0338 not coprime, \u2223 one divides the other. Numbers may repeat in a cage if not in the same row or column." : ""),
+    rules: ({ n, cages }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261\u2082 the same parity as (both odd or both even), \u2261\u2083 the same remainder on division by 3 as.` + (cages ? " Every two numbers in a dashed cage have its relation, with \u2223 meaning one divides the other, and \u22A5\u0338 not coprime. Numbers may repeat in a cage if not in the same row or column." : ""),
     details: ({ n, difficulty, givens, clues, cages }) => `${n} \xD7 ${n}${cages ? " with cages" : ""}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
     valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length && (p.cages === void 0 || Array.isArray(p.cages) && p.cages.every((c) => c && CAGE_RELS.includes(c.rel) && Array.isArray(c.cells) && c.cells.length > 1 && c.cells.every((d, i) => Number.isInteger(d) && d >= 0 && d < p.n * p.n && (i === 0 || d > c.cells[i - 1]))) && new Set(p.cages.flatMap((c) => c.cells)).size === p.cages.flatMap((c) => c.cells).length && !p.clues.some((k) => p.cages.some((c) => c.cells[0] === k.cell)))
   };
@@ -3361,8 +3362,8 @@ colours:
 
   // src/squares/relations.js
   var RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
-  var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261"];
-  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261\u2082" };
+  var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261", "\u2261\u2083"];
+  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261\u2082", "\u2261\u2083": "\u2261\u2083" };
   var gcd = (a2, b) => b ? gcd(b, a2 % b) : a2;
   var RELATE = {
     "=": (v, w) => v === w,
@@ -3370,7 +3371,8 @@ colours:
     "<": (v, w) => v < w,
     "|": (v, w) => w % v === 0,
     "\u22A5": (v, w) => gcd(v, w) === 1,
-    "\u2261": (v, w) => (v - w) % 2 === 0
+    "\u2261": (v, w) => (v - w) % 2 === 0,
+    "\u2261\u2083": (v, w) => (v - w) % 3 === 0
   };
   function neighbours2(n, cell) {
     const [r, c] = [Math.floor(cell / n), cell % n];
@@ -4168,7 +4170,7 @@ colours:
     options: [{
       key: "cages",
       label: "Cages",
-      title: "Add dashed cages whose relation every two of their numbers have: \u2261\u2082 the same parity, \u2261\u2083 the same remainder on division by 3, \u22A5 coprime, \u22A5\u0338 not coprime, \u2223 one divides the other (for the next new puzzle)",
+      title: "Add dashed cages whose relation every two of their numbers have, as for the clues, with \u2223 meaning one divides the other, and \u22A5\u0338 not coprime (for the next new puzzle)",
       of: (p) => Boolean(p.cages)
     }],
     generate({ n, difficulty, cages = false }) {
@@ -4191,7 +4193,7 @@ colours:
       };
     },
     logic: ({ n, clues, cages }) => ({ rules: relationRules(n, clues), cages: relationCages(n, cages) }),
-    rules: ({ n, cages }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261\u2082 the same parity as (both odd or both even).` + (cages ? " Every two numbers in a dashed cage have its relation: \u2261\u2082 the same parity, \u2261\u2083 the same remainder on division by 3, \u22A5 coprime, \u22A5\u0338 not coprime, \u2223 one divides the other. Numbers may repeat in a cage if not in the same row or column." : ""),
+    rules: ({ n, cages }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261\u2082 the same parity as (both odd or both even), \u2261\u2083 the same remainder on division by 3 as.` + (cages ? " Every two numbers in a dashed cage have its relation, with \u2223 meaning one divides the other, and \u22A5\u0338 not coprime. Numbers may repeat in a cage if not in the same row or column." : ""),
     details: ({ n, difficulty, givens, clues, cages }) => `${n} \xD7 ${n}${cages ? " with cages" : ""}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
     valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length && (p.cages === void 0 || Array.isArray(p.cages) && p.cages.every((c) => c && CAGE_RELS.includes(c.rel) && Array.isArray(c.cells) && c.cells.length > 1 && c.cells.every((d, i) => Number.isInteger(d) && d >= 0 && d < p.n * p.n && (i === 0 || d > c.cells[i - 1]))) && new Set(p.cages.flatMap((c) => c.cells)).size === p.cages.flatMap((c) => c.cells).length && !p.clues.some((k) => p.cages.some((c) => c.cells[0] === k.cell)))
   };
@@ -4914,7 +4916,8 @@ colours:
     "<": ["bigger", "bigger"],
     "|": ["a multiple of it", "multiples of it"],
     "\u22A5": ["coprime with it", "coprime with it"],
-    "\u2261": ["of the same parity", "of the same parity"]
+    "\u2261": ["of the same parity", "of the same parity"],
+    "\u2261\u2083": ["the same as it mod 3", "the same as it mod 3"]
   };
   var join = (items, word = "and") => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}`;
   var numbersIn = (mask) => Array.from({ length: 31 }, (_, i) => i + 1).filter((d) => mask & 1 << d - 1);
