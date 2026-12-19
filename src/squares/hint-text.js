@@ -9,6 +9,7 @@ import { PIECE_NAMES } from "./chesudoku.js";
 const RELATION_WORDS = {
   "=": ["the same", "the same"], ">": ["smaller", "smaller"], "<": ["bigger", "bigger"], "|": ["a multiple of it", "multiples of it"],
   "⊥": ["coprime with it", "coprime with it"], "≡": ["of the same parity", "of the same parity"],
+  "≡₃": ["the same as it mod 3", "the same as it mod 3"],
 };
 import { clueText, fitsClue } from "./futoshiki.js";
 

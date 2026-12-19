@@ -126,6 +126,8 @@
   .trial { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: #e3f4ea; color: #0b5a35; font-size: 0.95rem; }
   .cell.clash .value { color: #d00; }
   .cell .label.done { color: #aaa; }
+  .slashed { position: relative; }
+  .slashed::after { content: ""; position: absolute; left: 5%; right: 5%; top: 58%; border-top: 0.07em solid currentColor; transform: rotate(-65deg); }
   .cell.revealed .value { color: #d26a00; }
   .cell.hinted .value { color: #7b3fbf; }
   .cell.hint::before { content: ""; position: absolute; inset: 0; background: rgba(123, 63, 191, 0.14); }

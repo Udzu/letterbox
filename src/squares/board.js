@@ -60,6 +60,9 @@ export const emptyEntries = (cells) => ({
 const copyEntries = (e) => ({ values: e.values.slice(), corner: e.corner.map((m) => m.slice()), centre: e.centre.map((m) => m.slice()), colours: e.colours.map((m) => m.slice()), revealed: (e.revealed || []).slice(), hinted: (e.hinted || []).slice(), hints: e.hints || 0 });
 const sameEntries = (a, b) => KINDS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// Text as HTML, with a character followed by a combining long slash (U+0338, as in ⊥̸) drawn slashed by the page, as
+// many fonts can't put the two together.
+export const slashed = (text) => escape(text).replace(/(\P{M})\u0338/gu, '<span class="slashed">$1</span>');
 
 // a puzzle's width and height, number of cells, and number of symbols
 const widthOf = (p) => p.width ?? p.n;
@@ -266,7 +269,7 @@ export function createBoard(root, { modesEl, padEl, onChange = () => {} }) {
       el.classList.toggle("wrong", options.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
       el.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
       const label = puzzle.labels?.[cell];
-      let html = label ? `<span class="label${done.has(cell) ? " done" : ""}">${escape(label)}</span>` : "";
+      let html = label ? `<span class="label${done.has(cell) ? " done" : ""}">${slashed(label)}</span>` : "";
       if (value) {
         el.innerHTML = html + `<span class="value${given ? " given" : ""}">${symbol(value)}</span>`;
         continue;

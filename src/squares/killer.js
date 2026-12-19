@@ -121,8 +121,9 @@ export function generateKiller(n, groups, difficulty = "medium", { random = Math
 
 // The cages' outlines, as SVG (in units of a cell): dashed lines a little inside each cage's edge, broken in each
 // cage's first cell to leave room for its label (by default its total) in the top left. n is the grid's width,
-// and height its height.
-export function cageOutlines(n, cages, { height = n, label = (cage) => String(cage.total) } = {}) {
+// height its height, size the labels' size as a share of a cell (as the board's labelSize), and labels any other
+// labels in cages' cells (an object from cell to text), which the lines are broken for in the same way.
+export function cageOutlines(n, cages, { height = n, label = (cage) => String(cage.total), size = 0.2, labels = {} } = {}) {
   const e = 0.1; // how far in from the cell's edge
   const owner = new Array(n * height);
   cages.forEach((cage, i) => cage.cells.forEach((c) => (owner[c] = i)));
@@ -136,8 +137,10 @@ export function cageOutlines(n, cages, { height = n, label = (cage) => String(ca
       // where a side's line ends at a corner: inside this cell if the cage turns there, at the cell's edge if it
       // goes straight on, and just into the next cell if it turns the other way (round an inside corner)
       const end = (along, across, sign) => (!has(...along) ? sign * e : has(...along) && has(along[0] + across[0], along[1] + across[1]) ? -sign * e : 0);
-      const labelled = cell === cells[0] && text.length > 0;
-      const labelWidth = Math.min(0.06 + 0.11 * [...text].length, 1); // (past the label, in the first cell)
+      const here = cell === cells[0] ? text : labels[cell] ?? "";
+      const labelled = here.length > 0;
+      // (past the label, in the first cell; combining marks such as a slash take no room of their own)
+      const labelWidth = Math.min(0.06 + 0.55 * size * [...here.replace(/\p{M}/gu, "")].length, 1);
       // top and bottom
       for (const [dr, y] of [[-1, r + e], [1, r + 1 - e]]) {
         if (has(dr, 0)) continue;
@@ -151,7 +154,7 @@ export function cageOutlines(n, cages, { height = n, label = (cage) => String(ca
         if (has(0, dc)) continue;
         let y0 = r + end([-1, 0], [0, dc], 1);
         const y1 = r + 1 - end([1, 0], [0, dc], 1);
-        if (labelled && dc < 0) y0 = Math.max(y0, r + 0.28);
+        if (labelled && dc < 0) y0 = Math.max(y0, r + 0.08 + size);
         segments.push(`M${x.toFixed(2)} ${y0.toFixed(2)}V${y1.toFixed(2)}`);
       }
     }

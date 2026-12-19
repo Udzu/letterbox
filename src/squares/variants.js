@@ -22,7 +22,7 @@ import { JIGSAW_SIZES, joined, makeJigsaw } from "./jigsaw.js";
 import { cageOutlines, generateKiller, killerCages } from "./killer.js";
 import { fitGroups } from "./regions.js";
 import { SIDES, SKYSCRAPERS_SIZES, brokenClues, clueCages, generateSkyscrapers } from "./skyscrapers.js";
-import { RELATIONS_SIZES, RELS, REL_GLYPHS, brokenRelations, doneRelations, generateRelations, neighbours, relationRules } from "./relations.js";
+import { CAGE_GLYPHS, CAGE_RELS, RELATIONS_SIZES, RELS, REL_GLYPHS, brokenCages, brokenRelations, doneRelations, generateRelations, neighbours, relationCages, relationRules } from "./relations.js";
 import { CAPTURE_KINDS, CHESUDOKU_SIZES, RULES, TRUCE_KINDS, brokenCounts, captureRules, generateChesudoku, glyph, leaps, slides, truceGroups } from "./chesudoku.js";
 
 const givenCount = (givens) => {
@@ -352,36 +352,53 @@ const chesudoku = {
     && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length,
 };
 
-// Relations, stored with clues ({ cell, rel, count }), shown in the cells' corners as the relation and the count.
+// Relations, stored with clues ({ cell, rel, count }), shown in the cells' corners as the relation and the count,
+// and with the option of cages, cages ({ cells, rel }), dashed, with the relation in their first cell.
+const RELATION_LABEL_SIZE = 0.26;
 const relations = {
   name: "Relations",
   sizes: RELATIONS_SIZES,
   size: 6,
-  generate({ n, difficulty }) {
-    return { n, difficulty, ...generateRelations(n, difficulty) };
+  options: [{
+    key: "cages",
+    label: "Cages",
+    title: "Add dashed cages whose relation every two of their numbers have, as for the clues, with ∣ meaning one divides the other, and ⊥̸ not coprime (for the next new puzzle)",
+    of: (p) => Boolean(p.cages),
+  }],
+  generate({ n, difficulty, cages = false }) {
+    return { n, difficulty, ...generateRelations(n, difficulty, { cages }) };
   },
   layout(stored) {
-    const { n, clues } = stored;
+    const { n, clues, cages } = stored;
+    const labels = Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count]));
+    for (const cage of cages ?? []) labels[cage.cells[0]] = CAGE_GLYPHS[cage.rel];
     return {
       ...stored,
       groups: rowsAndColumns(n),
       groupNames: groupNames(n),
       regions: new Array(n * n).fill(0),
-      labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
-      labelSize: 0.26,
-      broken: (values) => brokenRelations(n, clues, values),
+      labels,
+      labelSize: RELATION_LABEL_SIZE,
+      marks: cages ? cageOutlines(n, cages, { label: (cage) => CAGE_GLYPHS[cage.rel], size: RELATION_LABEL_SIZE, labels }) : "",
+      broken: (values) => [...brokenRelations(n, clues, values), ...(cages ? brokenCages(cages, values) : [])],
       done: (values) => doneRelations(n, clues, values),
     };
   },
-  logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
-  rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, `
+  logic: ({ n, clues, cages }) => ({ rules: relationRules(n, clues), cages: relationCages(n, cages) }),
+  rules: ({ n, cages }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, `
     + "sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, ∣ divides, "
-    + "⊥ coprime with (no common factor but 1), ≡ the same parity as (both odd or both even).",
-  details: ({ n, difficulty, givens, clues }) => `${n} × ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
+    + "⊥ coprime with (no common factor but 1), ≡₂ the same parity as (both odd or both even), ≡₃ the same remainder on division by 3 as."
+    + (cages ? " Every two numbers in a dashed cage have its relation, with ∣ meaning one divides the other, and ⊥̸ not coprime. "
+      + "Numbers may repeat in a cage if not in the same row or column." : ""),
+  details: ({ n, difficulty, givens, clues, cages }) => `${n} × ${n}${cages ? " with cages" : ""}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
   valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues)
     && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel)
       && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours(p.n, c.cell).length)
-    && new Set(p.clues.map((c) => c.cell)).size === p.clues.length,
+    && new Set(p.clues.map((c) => c.cell)).size === p.clues.length
+    && (p.cages === undefined || (Array.isArray(p.cages) && p.cages.every((c) => c && CAGE_RELS.includes(c.rel) && Array.isArray(c.cells) && c.cells.length > 1
+      && c.cells.every((d, i) => Number.isInteger(d) && d >= 0 && d < p.n * p.n && (i === 0 || d > c.cells[i - 1])))
+      && new Set(p.cages.flatMap((c) => c.cells)).size === p.cages.flatMap((c) => c.cells).length
+      && !p.clues.some((k) => p.cages.some((c) => c.cells[0] === k.cell)))),
 };
 
 export const VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku, relations };

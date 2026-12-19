@@ -7,7 +7,7 @@
 
 import { DIFFICULTIES, rowsAndColumns } from "./latin.js";
 import { VARIANTS } from "./variants.js";
-import { createBoard } from "./board.js";
+import { createBoard, slashed } from "./board.js";
 import { findHint } from "./hints.js";
 import { explainHint } from "./hint-text.js";
 import { createEditor } from "./editor.js";
@@ -113,7 +113,7 @@ function update() {
     messageEl.textContent = making ? "Making a puzzle…" : active === "custom" ? "Choose a puzzle from the puzzle box to play it." : "";
     return;
   }
-  rulesEl.textContent = active === "custom" ? custom.rules() : tab.variant.rules(board.puzzle);
+  rulesEl.innerHTML = slashed(active === "custom" ? custom.rules() : tab.variant.rules(board.puzzle));
   detailsEl.textContent = active === "custom" ? custom.details() : tab.variant.details(board.puzzle);
   const { solved, revealed, hints, unchecked } = board.progress();
   messageEl.className = solved && !revealed && !unchecked ? "message solved" : "message";
@@ -360,7 +360,9 @@ function hintText({ rule, value, group, area }, puzzle) {
   return {
     place: [`Look at this ${name}: one of the numbers it still needs can only go in the selected cell.`, `${value} can only go here in this ${name}.`],
     single: [`Look at the selected cell: only one number isn't already in its ${groups}.`, `${value} is the only number not already in its ${groups}.`],
-    cage: ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
+    cage: puzzle.cages?.some((c) => c.rel)
+      ? ["Look at this cage: with what its cells can hold, only one number in the selected cell lets every two of its numbers have its relation.", `Only ${value} here fits the cage's relation.`]
+      : ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
     clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
     arithmetic: ["Look at the clue by the selected cell: with what the cell on its other side can hold, it leaves only one number.", `The clue leaves only ${value} here.`],
     signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],
