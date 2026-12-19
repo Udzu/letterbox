@@ -6,13 +6,21 @@
 // - "⊥": coprime with the neighbour's (no common factor but 1; only 1 is coprime with itself);
 // - "≡": the same parity as the neighbour's (both odd or both even).
 // A clue is { cell, rel, count }.
+//
+// With the option of cages, some dashed cages of neighbouring cells also have a relation that every two numbers in
+// the cage have (numbers may repeat in a cage where they share no row or column):
+// - "≡": the same parity; "≡₃": the same remainder on division by 3;
+// - "⊥": coprime; "⊥̸": not coprime (a common factor other than 1);
+// - "|": one divides the other.
+// A cage is { cells, rel }, its cells in order, its relation shown in its first (top-left) cell, which never has a
+// clue.
 
 import { rowsAndColumns, shuffle, solver } from "./latin.js";
 import { findHint } from "./hints.js";
 
 export const RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
 export const RELS = ["=", ">", "<", "|", "⊥", "≡"];
-export const REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "∣", "⊥": "⊥", "≡": "≡" };
+export const REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "∣", "⊥": "⊥", "≡": "≡₂" };
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 export const RELATE = {
@@ -198,12 +206,90 @@ export function brokenRelations(n, clues, values) {
 export const doneRelations = (n, clues, values) =>
   clues.filter((clue) => values[clue.cell] && standing(n, clue, values).matching.length === clue.count).map((c) => c.cell);
 
-export const relationSolver = (n, clues) => solver(n, rowsAndColumns(n), [], [], relationRules(n, clues));
+export const CAGE_RELS = ["≡", "≡₃", "⊥", "⊥̸", "|"];
+export const CAGE_GLYPHS = { "≡": "≡₂", "≡₃": "≡₃", "⊥": "⊥", "⊥̸": "⊥̸", "|": "∣" };
+export const CAGE_RELATE = {
+  "≡": (v, w) => (v - w) % 2 === 0,
+  "≡₃": (v, w) => (v - w) % 3 === 0,
+  "⊥": (v, w) => gcd(v, w) === 1,
+  "⊥̸": (v, w) => gcd(v, w) > 1,
+  "|": (v, w) => v % w === 0 || w % v === 0,
+};
+
+// Whether every two of the numbers (an array) have the relation.
+export const cageHolds = (rel, numbers) => numbers.every((v, i) => numbers.every((w, j) => j <= i || CAGE_RELATE[rel](v, w)));
+
+// Every way of filling a cage that meets its relation, as arrays in the order of its cells: numbers from 1 to n,
+// different where cells share a row or column.
+export function relationCageTuples(n, { cells, rel }) {
+  const tuples = [];
+  const tuple = [];
+  const clash = (i, d) => tuple.some((e, j) => e === d && (Math.floor(cells[i] / n) === Math.floor(cells[j] / n) || cells[i] % n === cells[j] % n));
+  (function fill(i) {
+    if (i === cells.length) {
+      tuples.push(tuple.slice());
+      return;
+    }
+    for (let d = 1; d <= n; d++) {
+      if (clash(i, d) || !tuple.every((e) => CAGE_RELATE[rel](e, d))) continue;
+      tuple.push(d);
+      fill(i + 1);
+      tuple.pop();
+    }
+  })(0);
+  return tuples;
+}
+
+// The cages for the solver (see solver in latin.js).
+export const relationCages = (n, cages = []) => cages.map((cage) => ({ cells: cage.cells, tuples: relationCageTuples(n, cage) }));
+
+// The cells of full cages whose numbers break their relation.
+export const brokenCages = (cages, values) => cages.filter((c) => c.cells.every((d) => values[d]) && !cageHolds(c.rel, c.cells.map((d) => values[d])))
+  .flatMap((c) => c.cells);
+
+// How big cages tend to be: the chances of sizes 2, 3 and 4.
+const CAGE_SIZES = [0.45, 0.38, 0.17];
+
+// Cages for a solution, grown from cells in a random order: each takes neighbouring cells (in a random order) while
+// some relation still holds for all its numbers, up to a size picked at random, and gets the relation that holds
+// allowing fewest ways to fill it (as it says the most). A cell that can't start a cage of two is left out.
+export function makeRelationCages(n, solution, random = Math.random) {
+  const owner = new Array(n * n).fill(-1);
+  const next = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+  const cages = [];
+  for (const start of shuffle([...owner.keys()], random)) {
+    if (owner[start] >= 0) continue;
+    let r = random();
+    let size = 2;
+    for (const chance of CAGE_SIZES) {
+      if ((r -= chance) < 0) break;
+      size++;
+    }
+    const cells = [start];
+    let rels = CAGE_RELS;
+    while (cells.length < size) {
+      const free = shuffle([...new Set(cells.flatMap(next))].filter((c) => owner[c] < 0 && !cells.includes(c)), random);
+      const found = free.map((c) => [c, rels.filter((rel) => cageHolds(rel, [...cells, c].map((d) => solution[d])))]).find(([, still]) => still.length);
+      if (!found) break;
+      cells.push(found[0]);
+      rels = found[1];
+    }
+    if (cells.length < 2) continue;
+    cells.sort((a, b) => a - b);
+    for (const c of cells) owner[c] = cages.length;
+    const ways = shuffle(rels.map((rel) => [rel, relationCageTuples(n, { cells, rel }).length]), random);
+    cages.push({ cells, rel: ways.reduce((best, w) => (w[1] < best[1] ? w : best))[0] });
+  }
+  return cages.sort((a, b) => a.cells[0] - b.cells[0]);
+}
+
+// A solver for the clues and any cages (given as for the solver: see relationCages).
+export const relationSolver = (n, clues, cages = []) => solver(n, rowsAndColumns(n), cages, [], relationRules(n, clues));
 
 // Whether a puzzle can be solved by hints the page explains, one after another (see hints.js): a number with one
 // place left in a row or column, a cell with one number left, or one clue's count leaving one number.
-export function explained(n, clues, givens, solution) {
-  const puzzle = { n, groups: rowsAndColumns(n), rules: relationRules(n, clues), solution };
+export function explained(n, clues, givens, solution, cages = []) {
+  const puzzle = { n, groups: rowsAndColumns(n), cages, rules: relationRules(n, clues), solution };
   const grid = givens.slice();
   while (grid.includes(0)) {
     const { rule, cell, value } = findHint(puzzle, grid);
@@ -222,13 +308,14 @@ const EASY_CLUES = 0.45;
 // away instead if it can, and clues in cells with numbers go first. By difficulty:
 // - easy: hints the page explains solve it, one after another (see explained), with about 45% of the cells as
 //   clues;
-// - medium: those rules solve it, with as few clues as that allows;
-// - hard: as few clues as keep the answer unique, needing more than those rules if it can find one within the time
-//   allowed (in ms).
+// - medium: the same, with as few clues as that allows;
+// - hard: as few clues as keep the answer unique, needing more than the solver's simplest rules (see singlesSolve
+//   in latin.js) if it can find one within the time allowed (in ms).
 // Clues stop being taken away after three times the time allowed, so a big hard puzzle may keep a few extra. If a
 // cell keeps both a number and a clue, it tries again within the time allowed, and otherwise gives the puzzle with
-// fewest such cells.
-export function generateRelations(n, difficulty = "medium", { rels = RELS, random = Math.random, time = 1500 } = {}) {
+// fewest such cells. With cages (true), it first makes cages for the solution (see makeRelationCages), which stay,
+// and gives them too ({ clues, cages, givens, solution }), with no clue in a cage's first cell.
+export function generateRelations(n, difficulty = "medium", { rels = RELS, cages: caged = false, random = Math.random, time = 1500 } = {}) {
   const empty = new Array(n * n).fill(0);
   const until = Date.now() + time;
   const deadline = until + 2 * time;
@@ -236,7 +323,10 @@ export function generateRelations(n, difficulty = "medium", { rels = RELS, rando
   for (let attempt = 0; attempt < 100; attempt++) {
     if (fallback && Date.now() > until) break;
     const solution = solver(n, rowsAndColumns(n)).solve(empty, { limit: 1, random }).solution;
-    let clues = empty.map((_, cell) => {
+    const cages = caged ? makeRelationCages(n, solution, random) : [];
+    const solverCages = relationCages(n, cages);
+    const labelled = new Set(cages.map((c) => c.cells[0]));
+    let clues = empty.flatMap((_, cell) => (labelled.has(cell) ? [] : [cell])).map((cell) => {
       const clue = { cell, rel: rels[Math.floor(random() * rels.length)] };
       clue.count = relationCount(n, clue, solution);
       return clue;
@@ -247,12 +337,11 @@ export function generateRelations(n, difficulty = "medium", { rels = RELS, rando
     // (a hard puzzle is first made as a medium one, which is quick to check, then thinned with the full solver)
     for (const hard of difficulty === "hard" ? [false, true] : [false]) {
       const settled = (s, without = clues) => {
-        if (difficulty === "easy") return s.singlesSolve(givens) && explained(n, without, givens, solution);
-        if (!hard) return s.singlesSolve(givens);
+        if (!hard) return s.singlesSolve(givens) && explained(n, without, givens, solution, solverCages);
         const { count, gaveUp } = s.solve(givens, { steps: 3000 });
         return count === 1 && !gaveUp;
       };
-      let all = relationSolver(n, clues);
+      let all = relationSolver(n, clues, solverCages);
       for (const cell of shuffle([...empty.keys()], random)) {
         if (total <= keep || Date.now() > deadline) break;
         if (!givens[cell]) continue;
@@ -264,7 +353,7 @@ export function generateRelations(n, difficulty = "medium", { rels = RELS, rando
         givens[cell] = solution[cell];
         const without = clues.filter((p) => p.cell !== cell);
         if (without.length === clues.length) continue;
-        const fewer = relationSolver(n, without);
+        const fewer = relationSolver(n, without, solverCages);
         if (settled(fewer, without)) {
           clues = without;
           all = fewer;
@@ -275,16 +364,16 @@ export function generateRelations(n, difficulty = "medium", { rels = RELS, rando
       for (const clue of [...shuffled.filter((p) => givens[p.cell]), ...shuffled.filter((p) => !givens[p.cell])]) {
         if (!givens[clue.cell] && (total <= keep || Date.now() > deadline)) break;
         const without = clues.filter((p) => p !== clue);
-        if (settled(relationSolver(n, without), without)) {
+        if (settled(relationSolver(n, without, solverCages), without)) {
           clues = without;
           total--;
         }
       }
     }
     clues.sort((a, b) => a.cell - b.cell);
-    const result = { clues, givens, solution };
+    const result = caged ? { clues, cages, givens, solution } : { clues, givens, solution };
     const both = clues.filter((p) => givens[p.cell]).length;
-    const short = 2 * both + (difficulty === "hard" && relationSolver(n, clues).singlesSolve(givens) ? 1 : 0);
+    const short = 2 * both + (difficulty === "hard" && relationSolver(n, clues, solverCages).singlesSolve(givens) ? 1 : 0);
     if (!short) return result;
     if (!fallback || short < fallback.short) fallback = { result, short };
   }

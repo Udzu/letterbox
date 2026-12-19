@@ -127,6 +127,8 @@
   .trial { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: #e3f4ea; color: #0b5a35; font-size: 0.95rem; }
   .cell.clash .value { color: #d00; }
   .cell .label.done { color: #aaa; }
+  .slashed { position: relative; }
+  .slashed::after { content: ""; position: absolute; left: 5%; right: 5%; top: 58%; border-top: 0.07em solid currentColor; transform: rotate(-65deg); }
   .cell.revealed .value { color: #d26a00; }
   .cell.hinted .value { color: #7b3fbf; }
   .cell.hint::before { content: ""; position: absolute; inset: 0; background: rgba(123, 63, 191, 0.14); }
@@ -1167,7 +1169,7 @@ colours:
     const { filled, ...result } = fallback;
     return result;
   }
-  function cageOutlines(n, cages, { height = n, label = (cage) => String(cage.total) } = {}) {
+  function cageOutlines(n, cages, { height = n, label = (cage) => String(cage.total), size = 0.2, labels = {} } = {}) {
     const e = 0.1;
     const owner = new Array(n * height);
     cages.forEach((cage, i) => cage.cells.forEach((c) => owner[c] = i));
@@ -1179,8 +1181,9 @@ colours:
         const [r, c] = [Math.floor(cell / n), cell % n];
         const has = (dr, dc) => r + dr >= 0 && r + dr < height && c + dc >= 0 && c + dc < n && owner[(r + dr) * n + c + dc] === i;
         const end = (along, across, sign) => !has(...along) ? sign * e : has(...along) && has(along[0] + across[0], along[1] + across[1]) ? -sign * e : 0;
-        const labelled = cell === cells[0] && text.length > 0;
-        const labelWidth = Math.min(0.06 + 0.11 * [...text].length, 1);
+        const here = cell === cells[0] ? text : labels[cell] ?? "";
+        const labelled = here.length > 0;
+        const labelWidth = Math.min(0.06 + 0.55 * size * [...here.replace(/\p{M}/gu, "")].length, 1);
         for (const [dr, y] of [[-1, r + e], [1, r + 1 - e]]) {
           if (has(dr, 0)) continue;
           let x0 = c + end([0, -1], [dr, 0], 1);
@@ -1192,7 +1195,7 @@ colours:
           if (has(0, dc)) continue;
           let y0 = r + end([-1, 0], [0, dc], 1);
           const y1 = r + 1 - end([1, 0], [0, dc], 1);
-          if (labelled && dc < 0) y0 = Math.max(y0, r + 0.28);
+          if (labelled && dc < 0) y0 = Math.max(y0, r + 0.08 + size);
           segments.push(`M${x.toFixed(2)} ${y0.toFixed(2)}V${y1.toFixed(2)}`);
         }
       }
@@ -1460,7 +1463,7 @@ colours:
   // src/squares/relations.js
   var RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
   var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261"];
-  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261" };
+  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261\u2082" };
   var gcd = (a, b) => b ? gcd(b, a % b) : a;
   var RELATE = {
     "=": (v, w) => v === w,
@@ -1606,9 +1609,69 @@ colours:
     return bad;
   }
   var doneRelations = (n, clues, values) => clues.filter((clue2) => values[clue2.cell] && standing(n, clue2, values).matching.length === clue2.count).map((c) => c.cell);
-  var relationSolver = (n, clues) => solver(n, rowsAndColumns(n), [], [], relationRules(n, clues));
-  function explained(n, clues, givens, solution) {
-    const puzzle = { n, groups: rowsAndColumns(n), rules: relationRules(n, clues), solution };
+  var CAGE_RELS = ["\u2261", "\u2261\u2083", "\u22A5", "\u22A5\u0338", "|"];
+  var CAGE_GLYPHS = { "\u2261": "\u2261\u2082", "\u2261\u2083": "\u2261\u2083", "\u22A5": "\u22A5", "\u22A5\u0338": "\u22A5\u0338", "|": "\u2223" };
+  var CAGE_RELATE = {
+    "\u2261": (v, w) => (v - w) % 2 === 0,
+    "\u2261\u2083": (v, w) => (v - w) % 3 === 0,
+    "\u22A5": (v, w) => gcd(v, w) === 1,
+    "\u22A5\u0338": (v, w) => gcd(v, w) > 1,
+    "|": (v, w) => v % w === 0 || w % v === 0
+  };
+  var cageHolds = (rel, numbers) => numbers.every((v, i) => numbers.every((w, j) => j <= i || CAGE_RELATE[rel](v, w)));
+  function relationCageTuples(n, { cells, rel }) {
+    const tuples = [];
+    const tuple = [];
+    const clash = (i, d) => tuple.some((e, j) => e === d && (Math.floor(cells[i] / n) === Math.floor(cells[j] / n) || cells[i] % n === cells[j] % n));
+    (function fill(i) {
+      if (i === cells.length) {
+        tuples.push(tuple.slice());
+        return;
+      }
+      for (let d = 1; d <= n; d++) {
+        if (clash(i, d) || !tuple.every((e) => CAGE_RELATE[rel](e, d))) continue;
+        tuple.push(d);
+        fill(i + 1);
+        tuple.pop();
+      }
+    })(0);
+    return tuples;
+  }
+  var relationCages = (n, cages = []) => cages.map((cage) => ({ cells: cage.cells, tuples: relationCageTuples(n, cage) }));
+  var brokenCages = (cages, values) => cages.filter((c) => c.cells.every((d) => values[d]) && !cageHolds(c.rel, c.cells.map((d) => values[d]))).flatMap((c) => c.cells);
+  var CAGE_SIZES3 = [0.45, 0.38, 0.17];
+  function makeRelationCages(n, solution, random = Math.random) {
+    const owner = new Array(n * n).fill(-1);
+    const next = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    const cages = [];
+    for (const start of shuffle([...owner.keys()], random)) {
+      if (owner[start] >= 0) continue;
+      let r = random();
+      let size = 2;
+      for (const chance of CAGE_SIZES3) {
+        if ((r -= chance) < 0) break;
+        size++;
+      }
+      const cells = [start];
+      let rels = CAGE_RELS;
+      while (cells.length < size) {
+        const free = shuffle([...new Set(cells.flatMap(next))].filter((c) => owner[c] < 0 && !cells.includes(c)), random);
+        const found = free.map((c) => [c, rels.filter((rel) => cageHolds(rel, [...cells, c].map((d) => solution[d])))]).find(([, still]) => still.length);
+        if (!found) break;
+        cells.push(found[0]);
+        rels = found[1];
+      }
+      if (cells.length < 2) continue;
+      cells.sort((a, b) => a - b);
+      for (const c of cells) owner[c] = cages.length;
+      const ways = shuffle(rels.map((rel) => [rel, relationCageTuples(n, { cells, rel }).length]), random);
+      cages.push({ cells, rel: ways.reduce((best, w) => w[1] < best[1] ? w : best)[0] });
+    }
+    return cages.sort((a, b) => a.cells[0] - b.cells[0]);
+  }
+  var relationSolver = (n, clues, cages = []) => solver(n, rowsAndColumns(n), cages, [], relationRules(n, clues));
+  function explained(n, clues, givens, solution, cages = []) {
+    const puzzle = { n, groups: rowsAndColumns(n), cages, rules: relationRules(n, clues), solution };
     const grid = givens.slice();
     while (grid.includes(0)) {
       const { rule, cell, value } = findHint(puzzle, grid);
@@ -1618,7 +1681,7 @@ colours:
     return true;
   }
   var EASY_CLUES3 = 0.45;
-  function generateRelations(n, difficulty = "medium", { rels = RELS, random = Math.random, time = 1500 } = {}) {
+  function generateRelations(n, difficulty = "medium", { rels = RELS, cages: caged = false, random = Math.random, time = 1500 } = {}) {
     const empty = new Array(n * n).fill(0);
     const until = Date.now() + time;
     const deadline = until + 2 * time;
@@ -1626,7 +1689,10 @@ colours:
     for (let attempt = 0; attempt < 100; attempt++) {
       if (fallback && Date.now() > until) break;
       const solution = solver(n, rowsAndColumns(n)).solve(empty, { limit: 1, random }).solution;
-      let clues = empty.map((_, cell) => {
+      const cages = caged ? makeRelationCages(n, solution, random) : [];
+      const solverCages = relationCages(n, cages);
+      const labelled = new Set(cages.map((c) => c.cells[0]));
+      let clues = empty.flatMap((_, cell) => labelled.has(cell) ? [] : [cell]).map((cell) => {
         const clue2 = { cell, rel: rels[Math.floor(random() * rels.length)] };
         clue2.count = relationCount(n, clue2, solution);
         return clue2;
@@ -1636,12 +1702,11 @@ colours:
       let total = n * n + clues.length;
       for (const hard of difficulty === "hard" ? [false, true] : [false]) {
         const settled = (s, without = clues) => {
-          if (difficulty === "easy") return s.singlesSolve(givens) && explained(n, without, givens, solution);
-          if (!hard) return s.singlesSolve(givens);
+          if (!hard) return s.singlesSolve(givens) && explained(n, without, givens, solution, solverCages);
           const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
           return count2 === 1 && !gaveUp;
         };
-        let all = relationSolver(n, clues);
+        let all = relationSolver(n, clues, solverCages);
         for (const cell of shuffle([...empty.keys()], random)) {
           if (total <= keep || Date.now() > deadline) break;
           if (!givens[cell]) continue;
@@ -1653,7 +1718,7 @@ colours:
           givens[cell] = solution[cell];
           const without = clues.filter((p) => p.cell !== cell);
           if (without.length === clues.length) continue;
-          const fewer = relationSolver(n, without);
+          const fewer = relationSolver(n, without, solverCages);
           if (settled(fewer, without)) {
             clues = without;
             all = fewer;
@@ -1664,16 +1729,16 @@ colours:
         for (const clue2 of [...shuffled.filter((p) => givens[p.cell]), ...shuffled.filter((p) => !givens[p.cell])]) {
           if (!givens[clue2.cell] && (total <= keep || Date.now() > deadline)) break;
           const without = clues.filter((p) => p !== clue2);
-          if (settled(relationSolver(n, without), without)) {
+          if (settled(relationSolver(n, without, solverCages), without)) {
             clues = without;
             total--;
           }
         }
       }
       clues.sort((a, b) => a.cell - b.cell);
-      const result = { clues, givens, solution };
+      const result = caged ? { clues, cages, givens, solution } : { clues, givens, solution };
       const both = clues.filter((p) => givens[p.cell]).length;
-      const short = 2 * both + (difficulty === "hard" && relationSolver(n, clues).singlesSolve(givens) ? 1 : 0);
+      const short = 2 * both + (difficulty === "hard" && relationSolver(n, clues, solverCages).singlesSolve(givens) ? 1 : 0);
       if (!short) return result;
       if (!fallback || short < fallback.short) fallback = { result, short };
     }
@@ -2195,30 +2260,40 @@ colours:
     details: ({ n, difficulty, givens, rules, pieces }) => `${n} \xD7 ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
     valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces) && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n && (piece.count === void 0 ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind) : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0) && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0)) && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length
   };
+  var RELATION_LABEL_SIZE = 0.26;
   var relations = {
     name: "Relations",
     sizes: RELATIONS_SIZES,
     size: 6,
-    generate({ n, difficulty }) {
-      return { n, difficulty, ...generateRelations(n, difficulty) };
+    options: [{
+      key: "cages",
+      label: "Cages",
+      title: "Add dashed cages whose relation every two of their numbers have: \u2261\u2082 the same parity, \u2261\u2083 the same remainder on division by 3, \u22A5 coprime, \u22A5\u0338 not coprime, \u2223 one divides the other (for the next new puzzle)",
+      of: (p) => Boolean(p.cages)
+    }],
+    generate({ n, difficulty, cages = false }) {
+      return { n, difficulty, ...generateRelations(n, difficulty, { cages }) };
     },
     layout(stored) {
-      const { n, clues } = stored;
+      const { n, clues, cages } = stored;
+      const labels = Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count]));
+      for (const cage of cages ?? []) labels[cage.cells[0]] = CAGE_GLYPHS[cage.rel];
       return {
         ...stored,
         groups: rowsAndColumns(n),
         groupNames: groupNames(n),
         regions: new Array(n * n).fill(0),
-        labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
-        labelSize: 0.26,
-        broken: (values) => brokenRelations(n, clues, values),
+        labels,
+        labelSize: RELATION_LABEL_SIZE,
+        marks: cages ? cageOutlines(n, cages, { label: (cage) => CAGE_GLYPHS[cage.rel], size: RELATION_LABEL_SIZE, labels }) : "",
+        broken: (values) => [...brokenRelations(n, clues, values), ...cages ? brokenCages(cages, values) : []],
         done: (values) => doneRelations(n, clues, values)
       };
     },
-    logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
-    rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261 the same parity as (both odd or both even).`,
-    details: ({ n, difficulty, givens, clues }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
-    valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length
+    logic: ({ n, clues, cages }) => ({ rules: relationRules(n, clues), cages: relationCages(n, cages) }),
+    rules: ({ n, cages }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261\u2082 the same parity as (both odd or both even).` + (cages ? " Every two numbers in a dashed cage have its relation: \u2261\u2082 the same parity, \u2261\u2083 the same remainder on division by 3, \u22A5 coprime, \u22A5\u0338 not coprime, \u2223 one divides the other. Numbers may repeat in a cage if not in the same row or column." : ""),
+    details: ({ n, difficulty, givens, clues, cages }) => `${n} \xD7 ${n}${cages ? " with cages" : ""}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
+    valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length && (p.cages === void 0 || Array.isArray(p.cages) && p.cages.every((c) => c && CAGE_RELS.includes(c.rel) && Array.isArray(c.cells) && c.cells.length > 1 && c.cells.every((d, i) => Number.isInteger(d) && d >= 0 && d < p.n * p.n && (i === 0 || d > c.cells[i - 1]))) && new Set(p.cages.flatMap((c) => c.cells)).size === p.cages.flatMap((c) => c.cells).length && !p.clues.some((k) => p.cages.some((c) => c.cells[0] === k.cell)))
   };
   var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku, relations };
 
@@ -2993,7 +3068,7 @@ colours:
     const { filled, ...result } = fallback;
     return result;
   }
-  function cageOutlines(n, cages, { height = n, label = (cage) => String(cage.total) } = {}) {
+  function cageOutlines(n, cages, { height = n, label = (cage) => String(cage.total), size = 0.2, labels = {} } = {}) {
     const e = 0.1;
     const owner = new Array(n * height);
     cages.forEach((cage, i) => cage.cells.forEach((c) => owner[c] = i));
@@ -3005,8 +3080,9 @@ colours:
         const [r, c] = [Math.floor(cell / n), cell % n];
         const has = (dr, dc) => r + dr >= 0 && r + dr < height && c + dc >= 0 && c + dc < n && owner[(r + dr) * n + c + dc] === i;
         const end = (along, across, sign) => !has(...along) ? sign * e : has(...along) && has(along[0] + across[0], along[1] + across[1]) ? -sign * e : 0;
-        const labelled = cell === cells[0] && text.length > 0;
-        const labelWidth = Math.min(0.06 + 0.11 * [...text].length, 1);
+        const here = cell === cells[0] ? text : labels[cell] ?? "";
+        const labelled = here.length > 0;
+        const labelWidth = Math.min(0.06 + 0.55 * size * [...here.replace(/\p{M}/gu, "")].length, 1);
         for (const [dr, y] of [[-1, r + e], [1, r + 1 - e]]) {
           if (has(dr, 0)) continue;
           let x0 = c + end([0, -1], [dr, 0], 1);
@@ -3018,7 +3094,7 @@ colours:
           if (has(0, dc)) continue;
           let y0 = r + end([-1, 0], [0, dc], 1);
           const y1 = r + 1 - end([1, 0], [0, dc], 1);
-          if (labelled && dc < 0) y0 = Math.max(y0, r + 0.28);
+          if (labelled && dc < 0) y0 = Math.max(y0, r + 0.08 + size);
           segments.push(`M${x.toFixed(2)} ${y0.toFixed(2)}V${y1.toFixed(2)}`);
         }
       }
@@ -3286,7 +3362,7 @@ colours:
   // src/squares/relations.js
   var RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
   var RELS = ["=", ">", "<", "|", "\u22A5", "\u2261"];
-  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261" };
+  var REL_GLYPHS = { "=": "=", ">": ">", "<": "<", "|": "\u2223", "\u22A5": "\u22A5", "\u2261": "\u2261\u2082" };
   var gcd = (a2, b) => b ? gcd(b, a2 % b) : a2;
   var RELATE = {
     "=": (v, w) => v === w,
@@ -3432,9 +3508,69 @@ colours:
     return bad;
   }
   var doneRelations = (n, clues, values) => clues.filter((clue2) => values[clue2.cell] && standing(n, clue2, values).matching.length === clue2.count).map((c) => c.cell);
-  var relationSolver = (n, clues) => solver(n, rowsAndColumns(n), [], [], relationRules(n, clues));
-  function explained(n, clues, givens, solution) {
-    const puzzle = { n, groups: rowsAndColumns(n), rules: relationRules(n, clues), solution };
+  var CAGE_RELS = ["\u2261", "\u2261\u2083", "\u22A5", "\u22A5\u0338", "|"];
+  var CAGE_GLYPHS = { "\u2261": "\u2261\u2082", "\u2261\u2083": "\u2261\u2083", "\u22A5": "\u22A5", "\u22A5\u0338": "\u22A5\u0338", "|": "\u2223" };
+  var CAGE_RELATE = {
+    "\u2261": (v, w) => (v - w) % 2 === 0,
+    "\u2261\u2083": (v, w) => (v - w) % 3 === 0,
+    "\u22A5": (v, w) => gcd(v, w) === 1,
+    "\u22A5\u0338": (v, w) => gcd(v, w) > 1,
+    "|": (v, w) => v % w === 0 || w % v === 0
+  };
+  var cageHolds = (rel, numbers) => numbers.every((v, i) => numbers.every((w, j) => j <= i || CAGE_RELATE[rel](v, w)));
+  function relationCageTuples(n, { cells, rel }) {
+    const tuples = [];
+    const tuple = [];
+    const clash = (i, d) => tuple.some((e, j) => e === d && (Math.floor(cells[i] / n) === Math.floor(cells[j] / n) || cells[i] % n === cells[j] % n));
+    (function fill(i) {
+      if (i === cells.length) {
+        tuples.push(tuple.slice());
+        return;
+      }
+      for (let d = 1; d <= n; d++) {
+        if (clash(i, d) || !tuple.every((e) => CAGE_RELATE[rel](e, d))) continue;
+        tuple.push(d);
+        fill(i + 1);
+        tuple.pop();
+      }
+    })(0);
+    return tuples;
+  }
+  var relationCages = (n, cages = []) => cages.map((cage) => ({ cells: cage.cells, tuples: relationCageTuples(n, cage) }));
+  var brokenCages = (cages, values) => cages.filter((c) => c.cells.every((d) => values[d]) && !cageHolds(c.rel, c.cells.map((d) => values[d]))).flatMap((c) => c.cells);
+  var CAGE_SIZES3 = [0.45, 0.38, 0.17];
+  function makeRelationCages(n, solution, random = Math.random) {
+    const owner = new Array(n * n).fill(-1);
+    const next = (c) => [c % n > 0 && c - 1, c % n < n - 1 && c + 1, c >= n && c - n, c < n * (n - 1) && c + n].filter((x) => x !== false);
+    const cages = [];
+    for (const start of shuffle([...owner.keys()], random)) {
+      if (owner[start] >= 0) continue;
+      let r = random();
+      let size = 2;
+      for (const chance of CAGE_SIZES3) {
+        if ((r -= chance) < 0) break;
+        size++;
+      }
+      const cells = [start];
+      let rels = CAGE_RELS;
+      while (cells.length < size) {
+        const free = shuffle([...new Set(cells.flatMap(next))].filter((c) => owner[c] < 0 && !cells.includes(c)), random);
+        const found = free.map((c) => [c, rels.filter((rel) => cageHolds(rel, [...cells, c].map((d) => solution[d])))]).find(([, still]) => still.length);
+        if (!found) break;
+        cells.push(found[0]);
+        rels = found[1];
+      }
+      if (cells.length < 2) continue;
+      cells.sort((a2, b) => a2 - b);
+      for (const c of cells) owner[c] = cages.length;
+      const ways = shuffle(rels.map((rel) => [rel, relationCageTuples(n, { cells, rel }).length]), random);
+      cages.push({ cells, rel: ways.reduce((best, w) => w[1] < best[1] ? w : best)[0] });
+    }
+    return cages.sort((a2, b) => a2.cells[0] - b.cells[0]);
+  }
+  var relationSolver = (n, clues, cages = []) => solver(n, rowsAndColumns(n), cages, [], relationRules(n, clues));
+  function explained(n, clues, givens, solution, cages = []) {
+    const puzzle = { n, groups: rowsAndColumns(n), cages, rules: relationRules(n, clues), solution };
     const grid = givens.slice();
     while (grid.includes(0)) {
       const { rule, cell, value } = findHint(puzzle, grid);
@@ -3444,7 +3580,7 @@ colours:
     return true;
   }
   var EASY_CLUES3 = 0.45;
-  function generateRelations(n, difficulty = "medium", { rels = RELS, random = Math.random, time = 1500 } = {}) {
+  function generateRelations(n, difficulty = "medium", { rels = RELS, cages: caged = false, random = Math.random, time = 1500 } = {}) {
     const empty = new Array(n * n).fill(0);
     const until = Date.now() + time;
     const deadline = until + 2 * time;
@@ -3452,7 +3588,10 @@ colours:
     for (let attempt = 0; attempt < 100; attempt++) {
       if (fallback && Date.now() > until) break;
       const solution = solver(n, rowsAndColumns(n)).solve(empty, { limit: 1, random }).solution;
-      let clues = empty.map((_, cell) => {
+      const cages = caged ? makeRelationCages(n, solution, random) : [];
+      const solverCages = relationCages(n, cages);
+      const labelled = new Set(cages.map((c) => c.cells[0]));
+      let clues = empty.flatMap((_, cell) => labelled.has(cell) ? [] : [cell]).map((cell) => {
         const clue2 = { cell, rel: rels[Math.floor(random() * rels.length)] };
         clue2.count = relationCount(n, clue2, solution);
         return clue2;
@@ -3462,12 +3601,11 @@ colours:
       let total = n * n + clues.length;
       for (const hard of difficulty === "hard" ? [false, true] : [false]) {
         const settled = (s, without = clues) => {
-          if (difficulty === "easy") return s.singlesSolve(givens) && explained(n, without, givens, solution);
-          if (!hard) return s.singlesSolve(givens);
+          if (!hard) return s.singlesSolve(givens) && explained(n, without, givens, solution, solverCages);
           const { count: count2, gaveUp } = s.solve(givens, { steps: 3e3 });
           return count2 === 1 && !gaveUp;
         };
-        let all = relationSolver(n, clues);
+        let all = relationSolver(n, clues, solverCages);
         for (const cell of shuffle([...empty.keys()], random)) {
           if (total <= keep || Date.now() > deadline) break;
           if (!givens[cell]) continue;
@@ -3479,7 +3617,7 @@ colours:
           givens[cell] = solution[cell];
           const without = clues.filter((p) => p.cell !== cell);
           if (without.length === clues.length) continue;
-          const fewer = relationSolver(n, without);
+          const fewer = relationSolver(n, without, solverCages);
           if (settled(fewer, without)) {
             clues = without;
             all = fewer;
@@ -3490,16 +3628,16 @@ colours:
         for (const clue2 of [...shuffled.filter((p) => givens[p.cell]), ...shuffled.filter((p) => !givens[p.cell])]) {
           if (!givens[clue2.cell] && (total <= keep || Date.now() > deadline)) break;
           const without = clues.filter((p) => p !== clue2);
-          if (settled(relationSolver(n, without), without)) {
+          if (settled(relationSolver(n, without, solverCages), without)) {
             clues = without;
             total--;
           }
         }
       }
       clues.sort((a2, b) => a2.cell - b.cell);
-      const result = { clues, givens, solution };
+      const result = caged ? { clues, cages, givens, solution } : { clues, givens, solution };
       const both = clues.filter((p) => givens[p.cell]).length;
-      const short = 2 * both + (difficulty === "hard" && relationSolver(n, clues).singlesSolve(givens) ? 1 : 0);
+      const short = 2 * both + (difficulty === "hard" && relationSolver(n, clues, solverCages).singlesSolve(givens) ? 1 : 0);
       if (!short) return result;
       if (!fallback || short < fallback.short) fallback = { result, short };
     }
@@ -4022,30 +4160,40 @@ colours:
     details: ({ n, difficulty, givens, rules, pieces }) => `${n} \xD7 ${n} ${RULE_NAMES[rules]}, ${difficulty}, ${givenCount(givens)} and ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"} given.`,
     valid: (p) => validBasics(p, chesudoku.sizes) && RULES.includes(p.rules) && Array.isArray(p.pieces) && p.pieces.every((piece) => piece && Number.isInteger(piece.cell) && piece.cell >= 0 && piece.cell < p.n * p.n && (piece.count === void 0 ? p.rules !== "capture" && TRUCE_KINDS.includes(piece.kind) : p.rules !== "truce" && CAPTURE_KINDS.includes(piece.kind) && Number.isInteger(piece.count) && piece.count >= 0) && (slides(piece.kind) || leaps(p.n, piece.cell, piece.kind).length > 0)) && new Set(p.pieces.map((piece) => piece.cell)).size === p.pieces.length
   };
+  var RELATION_LABEL_SIZE = 0.26;
   var relations = {
     name: "Relations",
     sizes: RELATIONS_SIZES,
     size: 6,
-    generate({ n, difficulty }) {
-      return { n, difficulty, ...generateRelations(n, difficulty) };
+    options: [{
+      key: "cages",
+      label: "Cages",
+      title: "Add dashed cages whose relation every two of their numbers have: \u2261\u2082 the same parity, \u2261\u2083 the same remainder on division by 3, \u22A5 coprime, \u22A5\u0338 not coprime, \u2223 one divides the other (for the next new puzzle)",
+      of: (p) => Boolean(p.cages)
+    }],
+    generate({ n, difficulty, cages = false }) {
+      return { n, difficulty, ...generateRelations(n, difficulty, { cages }) };
     },
     layout(stored2) {
-      const { n, clues } = stored2;
+      const { n, clues, cages } = stored2;
+      const labels = Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count]));
+      for (const cage of cages ?? []) labels[cage.cells[0]] = CAGE_GLYPHS[cage.rel];
       return {
         ...stored2,
         groups: rowsAndColumns(n),
         groupNames: groupNames(n),
         regions: new Array(n * n).fill(0),
-        labels: Object.fromEntries(clues.map((c) => [c.cell, REL_GLYPHS[c.rel] + c.count])),
-        labelSize: 0.26,
-        broken: (values) => brokenRelations(n, clues, values),
+        labels,
+        labelSize: RELATION_LABEL_SIZE,
+        marks: cages ? cageOutlines(n, cages, { label: (cage) => CAGE_GLYPHS[cage.rel], size: RELATION_LABEL_SIZE, labels }) : "",
+        broken: (values) => [...brokenRelations(n, clues, values), ...cages ? brokenCages(cages, values) : []],
         done: (values) => doneRelations(n, clues, values)
       };
     },
-    logic: ({ n, clues }) => ({ rules: relationRules(n, clues) }),
-    rules: ({ n }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261 the same parity as (both odd or both even).`,
-    details: ({ n, difficulty, givens, clues }) => `${n} \xD7 ${n}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
-    valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length
+    logic: ({ n, clues, cages }) => ({ rules: relationRules(n, clues), cages: relationCages(n, cages) }),
+    rules: ({ n, cages }) => `Fill each row and column with 1 to ${n}. A clue such as >3 says how many of the cells around its cell, sideways and diagonally, its number has that relation with: = the same as, > greater than, < less than, \u2223 divides, \u22A5 coprime with (no common factor but 1), \u2261\u2082 the same parity as (both odd or both even).` + (cages ? " Every two numbers in a dashed cage have its relation: \u2261\u2082 the same parity, \u2261\u2083 the same remainder on division by 3, \u22A5 coprime, \u22A5\u0338 not coprime, \u2223 one divides the other. Numbers may repeat in a cage if not in the same row or column." : ""),
+    details: ({ n, difficulty, givens, clues, cages }) => `${n} \xD7 ${n}${cages ? " with cages" : ""}, ${difficulty}, ${givenCount(givens)} and ${clues.length} ${clues.length === 1 ? "clue" : "clues"} given.`,
+    valid: (p) => validBasics(p, relations.sizes) && Array.isArray(p.clues) && p.clues.every((c) => c && Number.isInteger(c.cell) && c.cell >= 0 && c.cell < p.n * p.n && RELS.includes(c.rel) && Number.isInteger(c.count) && c.count >= 0 && c.count <= neighbours2(p.n, c.cell).length) && new Set(p.clues.map((c) => c.cell)).size === p.clues.length && (p.cages === void 0 || Array.isArray(p.cages) && p.cages.every((c) => c && CAGE_RELS.includes(c.rel) && Array.isArray(c.cells) && c.cells.length > 1 && c.cells.every((d, i) => Number.isInteger(d) && d >= 0 && d < p.n * p.n && (i === 0 || d > c.cells[i - 1]))) && new Set(p.cages.flatMap((c) => c.cells)).size === p.cages.flatMap((c) => c.cells).length && !p.clues.some((k) => p.cages.some((c) => c.cells[0] === k.cell)))
   };
   var VARIANTS = { sudoku, chain, calcudoku, futoshiki, renzoku, skyscrapers, chesudoku, relations };
 
@@ -4075,6 +4223,7 @@ colours:
   var copyEntries = (e) => ({ values: e.values.slice(), corner: e.corner.map((m) => m.slice()), centre: e.centre.map((m) => m.slice()), colours: e.colours.map((m) => m.slice()), revealed: (e.revealed || []).slice(), hinted: (e.hinted || []).slice(), hints: e.hints || 0 });
   var sameEntries = (a2, b) => KINDS.every((k) => JSON.stringify(a2[k]) === JSON.stringify(b[k]));
   var escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  var slashed = (text) => escape(text).replace(/(\P{M})\u0338/gu, '<span class="slashed">$1</span>');
   var widthOf = (p) => p.width ?? p.n;
   var heightOf = (p) => p.height ?? p.n;
   var cellCount = (p) => widthOf(p) * heightOf(p);
@@ -4248,7 +4397,7 @@ colours:
         el2.classList.toggle("wrong", options2.errors && !given && value !== 0 && puzzle.solution[cell] !== 0 && value !== puzzle.solution[cell]);
         el2.style.background = colourFill(colours) || colourFill(puzzle.fills?.[cell] ?? [], PALE_COLOURS);
         const label = puzzle.labels?.[cell];
-        let html = label ? `<span class="label${done.has(cell) ? " done" : ""}">${escape(label)}</span>` : "";
+        let html = label ? `<span class="label${done.has(cell) ? " done" : ""}">${slashed(label)}</span>` : "";
         if (value) {
           el2.innerHTML = html + `<span class="value${given ? " given" : ""}">${symbol(value)}</span>`;
           continue;
@@ -6260,7 +6409,7 @@ ${puzzle.author.trim()}`;
       messageEl.textContent = making ? "Making a puzzle\u2026" : active === "custom" ? "Choose a puzzle from the puzzle box to play it." : "";
       return;
     }
-    rulesEl.textContent = active === "custom" ? custom.rules() : tab.variant.rules(board.puzzle);
+    rulesEl.innerHTML = slashed(active === "custom" ? custom.rules() : tab.variant.rules(board.puzzle));
     detailsEl.textContent = active === "custom" ? custom.details() : tab.variant.details(board.puzzle);
     const { solved, revealed, hints, unchecked } = board.progress();
     messageEl.className = solved && !revealed && !unchecked ? "message solved" : "message";
@@ -6463,7 +6612,7 @@ ${puzzle.author.trim()}`;
     return {
       place: [`Look at this ${name}: one of the numbers it still needs can only go in the selected cell.`, `${value} can only go here in this ${name}.`],
       single: [`Look at the selected cell: only one number isn't already in its ${groups}.`, `${value} is the only number not already in its ${groups}.`],
-      cage: ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
+      cage: puzzle.cages?.some((c) => c.rel) ? ["Look at this cage: with what its cells can hold, only one number in the selected cell lets every two of its numbers have its relation.", `Only ${value} here fits the cage's relation.`] : ["Look at this cage: only one number in the selected cell lets it make its number.", `Only ${value} here lets the cage make its number.`],
       clue: [`Look at the clues for this ${line}: with what its cells can hold, only one number in the selected cell fits them.`, `Only ${value} here fits the clues for this ${line}.`],
       arithmetic: ["Look at the clue by the selected cell: with what the cell on its other side can hold, it leaves only one number.", `The clue leaves only ${value} here.`],
       signs: ["Look at the signs by the selected cell: with what the cells next to it can hold, they leave only one number.", `The signs leave only ${value} here.`],

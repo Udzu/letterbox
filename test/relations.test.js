@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { brokenRelations, doneRelations, explained, generateRelations, neighbours, relationCount, relationRule, relationSolver } from "../src/squares/relations.js";
+import { brokenCages, brokenRelations, cageHolds, doneRelations, explained, generateRelations, neighbours, relationCageTuples, relationCages, relationCount, relationRule, relationSolver } from "../src/squares/relations.js";
 import { findHint } from "../src/squares/hints.js";
 import { explainHint } from "../src/squares/hint-text.js";
 import { VARIANTS } from "../src/squares/variants.js";
@@ -42,7 +42,7 @@ test("generated puzzles have one solution, and clues that hold", () => {
       assert.equal(result.count, 1, `${n} ${difficulty}`);
       assert.deepEqual(result.solution, solution);
       if (difficulty !== "hard") assert.ok(s.singlesSolve(givens));
-      if (difficulty === "easy") assert.ok(explained(n, clues, givens, solution), `${n} easy needs a step hints don't explain`);
+      if (difficulty !== "hard") assert.ok(explained(n, clues, givens, solution), `${n} ${difficulty} needs a step hints don't explain`);
       assert.ok(clues.every((c) => !givens[c.cell]), `a number and a clue in one cell: ${n} ${difficulty}`);
     }
   }
@@ -106,4 +106,66 @@ test("clues go grey with just enough neighbours, and red with too many or too fe
   w[5] = 2;
   for (const t of [0, 1, 2, 4, 6, 8, 9]) w[t] = 3; // (one blank neighbour left, but two needed)
   assert.deepEqual(brokenRelations(n, clues, w).sort((a, b) => a - b), [0, 1, 2, 4, 5, 6, 8, 9]);
+});
+
+test("cage relations hold for every two numbers, and cages are filled only in ways that keep them", () => {
+  assert.ok(cageHolds("≡", [1, 3, 5]) && !cageHolds("≡", [1, 2]));
+  assert.ok(cageHolds("≡₃", [1, 4, 7]) && !cageHolds("≡₃", [5, 7]));
+  assert.ok(cageHolds("⊥", [1, 1, 5, 7]) && !cageHolds("⊥", [5, 5]) && !cageHolds("⊥", [2, 3, 4]));
+  assert.ok(cageHolds("⊥̸", [2, 4, 6, 8]) && cageHolds("⊥̸", [5, 5]) && !cageHolds("⊥̸", [6, 9, 4]));
+  assert.ok(cageHolds("|", [1, 2, 4, 8]) && !cageHolds("|", [2, 3]));
+  // (two cells in a row can't repeat; two diagonal ones can)
+  assert.deepEqual(relationCageTuples(4, { cells: [0, 1], rel: "|" }).map(String), ["1,2", "1,3", "1,4", "2,1", "2,4", "3,1", "4,1", "4,2"]);
+  assert.ok(relationCageTuples(4, { cells: [0, 5], rel: "⊥̸" }).map(String).includes("3,3"));
+  const values = [1, 2, ...new Array(14).fill(0)];
+  assert.deepEqual(brokenCages([{ cells: [0, 1], rel: "≡" }, { cells: [4, 5], rel: "≡" }], values), [0, 1]);
+});
+
+test("generated puzzles with cages have one solution, cages and clues that hold, and no clue under a cage's label", () => {
+  const random = seeded(11);
+  for (const n of [4, 6, 7]) {
+    for (const difficulty of ["easy", "medium", "hard"]) {
+      const { clues, cages, givens, solution } = generateRelations(n, difficulty, { cages: true, random, time: 60000 });
+      assert.ok(cages.length > 0);
+      for (const cage of cages) assert.ok(cageHolds(cage.rel, cage.cells.map((c) => solution[c])), `${n} ${difficulty} ${cage.rel}`);
+      assert.equal(new Set(cages.flatMap((c) => c.cells)).size, cages.flatMap((c) => c.cells).length);
+      for (const clue of clues) assert.equal(relationCount(n, clue, solution), clue.count);
+      assert.ok(!clues.some((k) => cages.some((c) => c.cells[0] === k.cell)), `a clue under a cage's label: ${n} ${difficulty}`);
+      const s = relationSolver(n, clues, relationCages(n, cages));
+      const result = s.solve(givens);
+      assert.equal(result.count, 1, `${n} ${difficulty}`);
+      assert.deepEqual(result.solution, solution);
+      if (difficulty !== "hard") assert.ok(s.singlesSolve(givens));
+      if (difficulty !== "hard") assert.ok(explained(n, clues, givens, solution, relationCages(n, cages)), `${n} ${difficulty} needs a step hints don't explain`);
+    }
+  }
+});
+
+test("the Relations tab with cages draws them, finds broken ones and gives hints that fit", () => {
+  const v = VARIANTS.relations;
+  const stored = v.generate({ n: 6, difficulty: "medium", cages: true });
+  assert.ok(v.valid(stored));
+  assert.equal(v.options[0].of(stored), true);
+  const puzzle = v.layout(stored);
+  assert.equal(Object.keys(puzzle.labels).length, stored.clues.length + stored.cages.length);
+  assert.match(puzzle.marks, /class="cage"/);
+  assert.deepEqual(puzzle.broken(stored.solution), []);
+  assert.match(v.details(stored), /^6 × 6 with cages, medium, /);
+  assert.match(v.rules(stored), /dashed cage/);
+  const grid = stored.givens.slice();
+  while (grid.some((x) => !x)) {
+    const hint = findHint({ ...puzzle, ...v.logic(stored) }, grid);
+    assert.notEqual(hint.rule, "none");
+    assert.equal(hint.value, stored.solution[hint.cell]);
+    const text = explainHint(hint, puzzle);
+    if (text !== null) assert.doesNotMatch(text, /undefined|NaN|null|Infinity/, text);
+    grid[hint.cell] = hint.value;
+  }
+  const cage = stored.cages[0];
+  assert.ok(!v.valid({ ...stored, clues: [{ cell: cage.cells[0], rel: ">", count: 0 }] })); // (a clue under its label)
+  assert.ok(!v.valid({ ...stored, cages: [{ ...cage, rel: "<" }] }));
+  const wrong = stored.solution.slice();
+  [wrong[cage.cells[0]], wrong[cage.cells[1]]] = [1, 2];
+  if (!cageHolds(cage.rel, cage.cells.map((c) => wrong[c]))) assert.ok(puzzle.broken(wrong).includes(cage.cells[0]));
+  assert.equal(v.options[0].of(VARIANTS.relations.generate({ n: 4, difficulty: "medium" })), false);
 });
