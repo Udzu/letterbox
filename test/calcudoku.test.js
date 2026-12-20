@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CALCUDOKU_SIZES, cageMet, cageTuples, clue, generateCalcudoku, makes } from "../src/squares/calcudoku.js";
 import { rowsAndColumns, solver } from "../src/squares/latin.js";
+import { hintsSolve } from "../src/squares/hints.js";
 import { VARIANTS } from "../src/squares/variants.js";
 
 const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -45,6 +46,11 @@ test("generated puzzles have one solution and cages that cover the grid", () => 
         assert.equal(result.count, 1, `${n} ${difficulty} ${hidden}`);
         assert.deepEqual(result.solution, solution);
         if (difficulty !== "hard") assert.ok(check.singlesSolve(new Array(n * n).fill(0)), `${n} ${difficulty} ${hidden}`);
+        // (easy and medium: hints solve it, from the cages of one cell)
+        const start = new Array(n * n).fill(0);
+        for (const cage of cages) if (cage.cells.length === 1) start[cage.cells[0]] = cage.target;
+        const puzzle = { n, groups: rowsAndColumns(n), cages: cages.map((cage) => ({ cells: cage.cells, tuples: cageTuples(n, cage, hidden) })), solution };
+        if (difficulty !== "hard") assert.ok(hintsSolve(puzzle, start), `${n} ${difficulty} ${hidden} needs a step hints don't explain`);
       }
     }
   }

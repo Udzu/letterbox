@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RENZOKU_SIZES, brokenDots, dotCages, dotsOf, generateRenzoku, neighbours } from "../src/squares/renzoku.js";
-import { findHint } from "../src/squares/hints.js";
+import { findHint, hintsSolve } from "../src/squares/hints.js";
 import { rowsAndColumns, solver } from "../src/squares/latin.js";
 import { VARIANTS } from "../src/squares/variants.js";
 
@@ -30,16 +30,18 @@ test("dots, and missing dots, narrow the candidates", () => {
 test("generated puzzles have one solution, with every dot", () => {
   const random = seeded(5);
   for (const n of RENZOKU_SIZES.filter((n) => n <= 7)) {
-    for (const difficulty of ["easy", "medium", "hard"]) {
-      const { givens, dots, black, solution } = generateRenzoku(n, difficulty, { random, time: 60000 });
-      assert.equal(black, null);
-      assert.deepEqual(dots, dotsOf(n, solution).dots);
+    for (const difficulty of ["easy", "medium", "hard"]) for (const kropki of [false, true]) {
+      const { givens, dots, black, solution } = generateRenzoku(n, difficulty, { kropki, random, time: 60000 });
+      if (!kropki) assert.equal(black, null);
+      if (!kropki) assert.deepEqual(dots, dotsOf(n, solution).dots);
       givens.forEach((g, c) => g && assert.equal(g, solution[c]));
-      const s = solver(n, rowsAndColumns(n), dotCages(n, dots));
+      const cages = dotCages(n, dots, black);
+      const s = solver(n, rowsAndColumns(n), cages);
       const result = s.solve(givens);
       assert.equal(result.count, 1, `${n} ${difficulty}`);
       assert.deepEqual(result.solution, solution);
       if (difficulty !== "hard") assert.ok(s.singlesSolve(givens), `${n} ${difficulty}`);
+      if (difficulty !== "hard") assert.ok(hintsSolve({ n, groups: rowsAndColumns(n), cages, solution }, givens), `${n} ${difficulty} ${kropki} needs a step hints don't explain`);
       if (difficulty === "easy") assert.ok(givens.filter(Boolean).length >= n * n * 0.35);
     }
   }

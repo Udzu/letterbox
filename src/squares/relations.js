@@ -17,7 +17,7 @@
 // clue.
 
 import { rowsAndColumns, shuffle, solver } from "./latin.js";
-import { findHint } from "./hints.js";
+import { hintsSolve } from "./hints.js";
 
 export const RELATIONS_SIZES = [4, 5, 6, 7, 8, 9];
 export const RELS = ["=", ">", "<", "|", "⊥", "≡", "≡₃"];
@@ -291,14 +291,7 @@ export const relationSolver = (n, clues, cages = []) => solver(n, rowsAndColumns
 // Whether a puzzle can be solved by hints the page explains, one after another (see hints.js): a number with one
 // place left in a row or column, a cell with one number left, or one clue's count leaving one number.
 export function explained(n, clues, givens, solution, cages = []) {
-  const puzzle = { n, groups: rowsAndColumns(n), cages, rules: relationRules(n, clues), solution };
-  const grid = givens.slice();
-  while (grid.includes(0)) {
-    const { rule, cell, value } = findHint(puzzle, grid);
-    if (rule === "steps" || rule === "none") return false;
-    grid[cell] = value;
-  }
-  return true;
+  return hintsSolve({ n, groups: rowsAndColumns(n), cages, rules: relationRules(n, clues), solution }, givens);
 }
 
 // How many numbers and clues an easy puzzle keeps, as a share of the cells.
