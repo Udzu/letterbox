@@ -216,3 +216,20 @@ export function findHint({ n, groups, cages = [], less = [], rules = [], solutio
   const cell = open.reduce((best, c) => (count(left[c]) < count(left[best]) ? c : best));
   return { rule: "none", cell, value: solution[cell], area: [] };
 }
+
+// How far hints the page explains, taken one after another from a grid, get (as for findHint): { stuck, left },
+// with stuck the cell of the first hint needing "steps" or "none" (-1 if they solve the puzzle), and left how many
+// cells are still empty there.
+export function hintsRun(puzzle, grid) {
+  const values = grid.slice();
+  let left = values.filter((v) => !v).length;
+  for (; left; left--) {
+    const { rule, cell, value } = findHint(puzzle, values);
+    if (rule === "steps" || rule === "none") return { stuck: cell, left };
+    values[cell] = value;
+  }
+  return { stuck: -1, left: 0 };
+}
+
+// Whether hints the page explains solve a puzzle from a grid, one after another (see hintsRun).
+export const hintsSolve = (puzzle, grid) => hintsRun(puzzle, grid).stuck < 0;

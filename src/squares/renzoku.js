@@ -5,6 +5,7 @@
 // consecutive), and neighbours with no dot are neither. 1 and 2 are both, so either dot may join them.
 
 import { rowsAndColumns, shuffle, solver } from "./latin.js";
+import { hintsSolve } from "./hints.js";
 
 export const RENZOKU_SIZES = [4, 5, 6, 7, 8, 9];
 
@@ -73,11 +74,11 @@ export function brokenDots(n, dots, values, black = null) {
 // A new puzzle: { givens, dots, black, solution }, with a single solution (black null unless kropki). The dots come
 // from the solution (all of them, as missing ones are clues too), and numbers are taken away in a random order while
 // the answer stays unique and, by difficulty:
-// - easy: the simplest rules (singles, and the numbers each pair of neighbours may hold) solve it, with over 35% of
-//   the cells given;
-// - medium: those rules solve it, with as few numbers as that allows;
-// - hard: as few numbers as keep the answer unique, needing more than those rules if it can find one within the
-//   time allowed (in ms).
+// - easy: hints the page explains solve it, one after another (see hintsSolve in hints.js), with over 35% of the
+//   cells given;
+// - medium: the same, with as few numbers as that allows;
+// - hard: as few numbers as keep the answer unique, needing more than the simplest rules (singles, and the numbers
+//   each pair of neighbours may hold) if it can find one within the time allowed (in ms).
 export function generateRenzoku(n, difficulty = "medium", { kropki = false, random = Math.random, time = 1000 } = {}) {
   const groups = rowsAndColumns(n);
   const latin = solver(n, groups);
@@ -88,7 +89,9 @@ export function generateRenzoku(n, difficulty = "medium", { kropki = false, rand
     if (fallback && Date.now() > until) break;
     const solution = latin.solve(empty, { limit: 1, random }).solution;
     const { dots, black } = dotsOf(n, solution, { kropki, random });
-    const s = solver(n, groups, dotCages(n, dots, black));
+    const cages = dotCages(n, dots, black);
+    const s = solver(n, groups, cages);
+    const explained = (grid) => hintsSolve({ n, groups, cages, solution }, grid);
     const givens = solution.slice();
     const keep = difficulty === "easy" ? Math.ceil(n * n * EASY_GIVENS) : 0;
     let count = n * n;
@@ -97,7 +100,7 @@ export function generateRenzoku(n, difficulty = "medium", { kropki = false, rand
       givens[cell] = 0;
       // (a number is kept if the solver can't settle the answer without it within a few thousand steps)
       const { count: answers, gaveUp } = s.solve(givens, { steps: 2000 });
-      if (answers === 1 && !gaveUp && (difficulty === "hard" || s.singlesSolve(givens))) count--;
+      if (answers === 1 && !gaveUp && (difficulty === "hard" || (s.singlesSolve(givens) && explained(givens)))) count--;
       else givens[cell] = solution[cell];
     }
     const result = { givens, dots, black, solution };

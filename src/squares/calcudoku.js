@@ -6,6 +6,7 @@
 // A cage is { cells, op, target }, with op one of "+", "×", "−", "÷", "=".
 
 import { rowsAndColumns, shuffle, solver } from "./latin.js";
+import { hintsRun } from "./hints.js";
 
 export const CALCUDOKU_SIZES = [3, 4, 5, 6, 7, 8, 9];
 export const OPS = ["+", "−", "×", "÷"];
@@ -207,10 +208,37 @@ function makeUnique(n, cages, solution, { hidden, singles, random, until = Infin
   return null;
 }
 
+// The most cages of one cell the last resort may make (see generateCalcudoku), as a share of the cells.
+const MOST_SINGLES = 1 / 12;
+
+// Change cage i (in place) to say more: a clue its numbers allow with fewer fillings, or else split it in two (into
+// a cage of one cell only with singles). False if it can't.
+function repair(n, cages, i, solution, { hidden, singles, random }) {
+  const { cells } = cages[i];
+  if (!hidden && cells.length > 1) {
+    const now = cageTuples(n, cages[i]).length;
+    const better = cluesFor(cells, solution).map((clue) => ({ clue, count: cageTuples(n, { cells, ...clue }).length }))
+      .filter((option) => option.count < now).sort((a, b) => a.count - b.count)[0];
+    if (better) {
+      cages[i] = { cells, ...better.clue };
+      return true;
+    }
+  }
+  const parts = cells.length > 1 && split(n, cells, random);
+  if (!parts || (!singles && parts.some((part) => part.length === 1))) return false;
+  cages.splice(i, 1, ...parts.map((part) => ({ cells: part, ...clueFor(part, solution, random) })));
+  return true;
+}
+
 // A new puzzle: { cages, solution }, with a single solution, the cages in reading order of their first cells. By
-// difficulty, as for Sudoku: easy and medium puzzles can be solved with the simplest rules (singles, and the cages'
-// possible fillings), and hard ones need more; if it can't find one that does within the time allowed (in ms), it
-// settles for the first it found. With hidden operations, the answer is unique without knowing them.
+// difficulty: easy and medium puzzles can be solved by hints the page explains, one after another (see hintsSolve
+// in hints.js), and hard ones need more than the simplest rules (singles, and the cages' possible fillings); if it
+// can't find one that does within the time allowed (in ms), it settles for the first it found (for easy and medium,
+// the one hints get furthest through). For easy and medium,
+// where hints get stuck it gives the stuck cell's cage (or else one sharing its row or column) a clue with fewer
+// fillings, or splits it (as a last resort, once half the time has gone, into a cage of one cell even where those
+// aren't otherwise made, up to one for every 12 cells), and
+// makes the answer unique again, while there's time. With hidden operations, the answer is unique without knowing them.
 export function generateCalcudoku(n, difficulty = "medium", { hidden = false, random = Math.random, time = 1500 } = {}) {
   const latin = solver(n, rowsAndColumns(n));
   const empty = new Array(n * n).fill(0);
@@ -222,12 +250,44 @@ export function generateCalcudoku(n, difficulty = "medium", { hidden = false, ra
     const sizes = (hidden ? HIDDEN_CAGE_SIZES : CAGE_SIZES)[difficulty];
     const cages = cagesFor(n, sizes, random).map((cells) => ({ cells, ...clueFor(cells, solution, random) }));
     // (an attempt that's slow to make unique is dropped for a fresh one, which is usually quicker)
-    const check = makeUnique(n, cages, solution, { hidden, singles: sizes[0] > 0, random, until: Math.min(Date.now() + 400, fallback ? until : Infinity) });
+    const singles = sizes[0] > 0;
+    const attemptUntil = Math.min(Date.now() + 400, fallback ? until : Infinity);
+    let check = makeUnique(n, cages, solution, { hidden, singles, random, until: attemptUntil });
     if (!check) continue;
-    cages.sort((a, b) => a.cells[0] - b.cells[0]);
-    const easy = check.singlesSolve(empty);
-    if (difficulty !== "hard" ? easy : !easy) return { cages, solution };
-    fallback ??= { cages, solution };
+    if (difficulty === "hard") {
+      cages.sort((a, b) => a.cells[0] - b.cells[0]);
+      if (!check.singlesSolve(empty)) return { cages, solution };
+      fallback ??= { cages, solution };
+      continue;
+    }
+    let left = Infinity;
+    for (let round = 0; check && round < n * n && Date.now() < attemptUntil + 400; round++) {
+      // (cages of one cell show their numbers as given)
+      const start = empty.slice();
+      for (const { cells, target } of cages) if (cells.length === 1) start[cells[0]] = target;
+      const run = hintsRun({ n, groups: rowsAndColumns(n), cages: cages.map((cage) => ({ cells: cage.cells, tuples: cageTuples(n, cage, hidden) })), solution }, start);
+      const { stuck } = run;
+      left = run.left;
+      if (stuck < 0) {
+        cages.sort((a, b) => a.cells[0] - b.cells[0]);
+        return { cages, solution };
+      }
+      // (the stuck cell's cage, or else one sharing its row or column)
+      const line = (c) => Math.floor(c / n) === Math.floor(stuck / n) || c % n === stuck % n;
+      const own = cages.findIndex((cage) => cage.cells.includes(stuck));
+      const near = shuffle(cages.map((_, i) => i).filter((i) => i !== own && cages[i].cells.some(line)), random);
+      // (as a last resort, splitting off a cage of one cell, shown as given)
+      const fix = (allow) => [own, ...near].some((i) => repair(n, cages, i, solution, { hidden, singles: allow, random }));
+      const lone = cages.filter((cage) => cage.cells.length === 1).length;
+      if (!fix(singles) && (singles || Date.now() < until - time / 2 || lone >= MOST_SINGLES * n * n || !fix(true))) break;
+      check = makeUnique(n, cages, solution, { hidden, singles, random, until: attemptUntil });
+    }
+    // (an attempt that ran out of time still counts, if its answer is unique: left is from its last check)
+    if (check && (!fallback || left < fallback.left)) {
+      cages.sort((a, b) => a.cells[0] - b.cells[0]);
+      fallback = { cages, solution, left };
+    }
   }
+  if (fallback) delete fallback.left;
   return fallback;
 }
