@@ -71,6 +71,26 @@
   .dot[data-level="silent"] { --colour: #7d8494; border-style: dashed; background: none; }
   .dot.lit { background: var(--colour); color: #000; }
   .dot[data-level="silent"].lit { background: #50576a; color: #d5dae4; }
+  /* with a cross-rhythm: a line for each row, with the circles placed by time (the margins leave room for the first) */
+  #bar.timeline { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+  .track { position: relative; height: 60px; margin: 0 8px 0 30px; container-type: inline-size; }
+  .track::before { content: ""; position: absolute; top: calc(50% - 1px); left: 0; right: 0; height: 2px; background: #3a3f4b; }
+  .track .dot {
+    --size: max(var(--least, 6px), min(var(--full, 22px), var(--room) * 100cqw - 2px));
+    position: absolute;
+    top: 50%;
+    left: calc(var(--at) * 100%);
+    width: var(--size);
+    height: var(--size);
+    transform: translate(-50%, -50%);
+    font-size: min(1rem, var(--size) * 0.5);
+  }
+  .track .dot.beat { --full: 46px; --least: 18px; z-index: 1; } /* (on top where they slightly overlap) */
+  .track .dot.first { --full: 58px; }
+  .track .dot.cross { border-radius: 25%; }
+  .track .dot[data-level="silent"] { background: #222; }
+  .track .dot[data-level="silent"].lit { background: #50576a; }
+  .track .dot::after { inset: -8px 0; }
   #pending { min-height: 1.3em; margin: 6px 0; text-align: center; }
 
   #start { min-width: 7em; padding: 8px 20px; border: 1px solid #1757c2; border-radius: 6px; background: #1757c2; color: #fff; font-size: 1.15rem; font-weight: 600; }
@@ -126,6 +146,9 @@
     <label id="split-label" title="How many notes to play in each beat, such as 2 for eighth notes in 4/4">Notes per beat <select id="split"></select></label>
     <label title="Delay the second note of each pair, in beats of 2 or 4 notes: the percentage is the first note's share of the pair">Swing <input type="range" id="swing" list="swing-marks"> <span id="swing-value"></span></label>
     <datalist id="swing-marks"></datalist>
+  </div>
+  <div class="row">
+    <label title="Play a second row of this many even notes across the bar, such as 3 in 2/4 for 3 against 2">Cross-rhythm notes per bar <select id="cross"></select></label>
   </div>
   <p id="groups-error" class="note" aria-live="polite"></p>
   <p class="note">Beats can be different lengths: 7/8 can be 2+2+3 or 3+2+2. The tempo counts the note shown beside it, which in compound time such as 6/8 is the dotted beat.</p>

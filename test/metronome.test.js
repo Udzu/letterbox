@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOTTOMS, Clock, MAX_TOP, beatStarts, canSwing, defaultGroups, isMeter, levels, nextLevel, noteLengths, noteSeconds, parseGroups, setAccent, tapTempo, tempoNote } from "../src/metronome/metronome.js";
+import { BOTTOMS, Clock, MAX_TOP, barNotes, beatStarts, canSwing, defaultGroups, isMeter, levels, nextLevel, noteLengths, noteSeconds, parseGroups, setAccent, tapTempo, tempoNote } from "../src/metronome/metronome.js";
 
 const meter = (top, bottom, groups = defaultGroups(top, bottom)) => ({ top, bottom, groups });
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} isn't ${b}`);
@@ -135,4 +135,38 @@ test("changing the swing while running leaves the beats on time", () => {
   clock.setSwing(75);
   const times = clock.take(3.9).map((n) => n.time);
   [0.5, 1, 1.75, 2, 2.75, 3, 3.75].forEach((t, i) => close(times[i], t));
+});
+
+test("a cross-rhythm is evenly spaced across the bar, meeting the beats where it should", () => {
+  const m = { ...meter(3, 4), cross: 4 };
+  assert.ok(isMeter(m));
+  assert.deepEqual(barNotes(m).map((n) => [n.row, n.at]), [[0, 0], [1, 0], [1, 0.75], [0, 1], [1, 1.5], [0, 2], [1, 2.25]]);
+  const seven = new Clock({ ...meter(7, 8), cross: 5 }, 120, 0).take(1.74).filter((n) => n.row === 1); // a 1.75 second bar
+  assert.equal(seven.length, 5);
+  seven.forEach((n, i) => close(n.time, i * 0.35));
+  for (const cross of [1, 17, 2.5]) assert.equal(isMeter({ ...meter(3, 4), cross }), false, cross);
+});
+
+test("the rows of a cross-rhythm stay together through tempo and swing changes", () => {
+  const clock = new Clock({ ...meter(2, 4), split: 2, cross: 3 }, 60, 0);
+  const notes = [];
+  for (let i = 0; i < 400; i++) {
+    if (i % 7 === 0) clock.setTempo(40 + ((i * 37) % 200), i * 0.05);
+    if (i % 5 === 0) clock.setSwing(50 + (i % 26));
+    notes.push(...clock.take(i * 0.05 + 0.1));
+  }
+  const starts = [0, 1].map((row) => notes.filter((n) => n.row === row && n.index === 0).map((n) => n.time));
+  assert.ok(starts[0].length > 10);
+  assert.deepEqual(starts[0], starts[1]);
+  for (const [row, size] of [[0, 4], [1, 3]]) notes.filter((n) => n.row === row).forEach((n, i) => assert.equal(n.index, i % size));
+});
+
+test("the cross-rhythm has accents of its own", () => {
+  const m = { ...meter(2, 4), cross: 3 };
+  setAccent(m, 1, -1, 1);
+  assert.deepEqual([levels(m), levels(m, 1)], [[2, 1], [1, -1, 1]]);
+  assert.ok(isMeter(m));
+  assert.equal(isMeter({ ...meter(2, 4), crossAccents: [1, 1, 1] }), false);
+  setAccent(m, 1, 1, 1);
+  assert.equal(m.crossAccents, undefined);
 });

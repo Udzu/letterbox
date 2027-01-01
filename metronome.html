@@ -72,6 +72,26 @@
   .dot[data-level="silent"] { --colour: #7d8494; border-style: dashed; background: none; }
   .dot.lit { background: var(--colour); color: #000; }
   .dot[data-level="silent"].lit { background: #50576a; color: #d5dae4; }
+  /* with a cross-rhythm: a line for each row, with the circles placed by time (the margins leave room for the first) */
+  #bar.timeline { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+  .track { position: relative; height: 60px; margin: 0 8px 0 30px; container-type: inline-size; }
+  .track::before { content: ""; position: absolute; top: calc(50% - 1px); left: 0; right: 0; height: 2px; background: #3a3f4b; }
+  .track .dot {
+    --size: max(var(--least, 6px), min(var(--full, 22px), var(--room) * 100cqw - 2px));
+    position: absolute;
+    top: 50%;
+    left: calc(var(--at) * 100%);
+    width: var(--size);
+    height: var(--size);
+    transform: translate(-50%, -50%);
+    font-size: min(1rem, var(--size) * 0.5);
+  }
+  .track .dot.beat { --full: 46px; --least: 18px; z-index: 1; } /* (on top where they slightly overlap) */
+  .track .dot.first { --full: 58px; }
+  .track .dot.cross { border-radius: 25%; }
+  .track .dot[data-level="silent"] { background: #222; }
+  .track .dot[data-level="silent"].lit { background: #50576a; }
+  .track .dot::after { inset: -8px 0; }
   #pending { min-height: 1.3em; margin: 6px 0; text-align: center; }
 
   #start { min-width: 7em; padding: 8px 20px; border: 1px solid #1757c2; border-radius: 6px; background: #1757c2; color: #fff; font-size: 1.15rem; font-weight: 600; }
@@ -127,6 +147,9 @@
     <label id="split-label" title="How many notes to play in each beat, such as 2 for eighth notes in 4/4">Notes per beat <select id="split"></select></label>
     <label title="Delay the second note of each pair, in beats of 2 or 4 notes: the percentage is the first note's share of the pair">Swing <input type="range" id="swing" list="swing-marks"> <span id="swing-value"></span></label>
     <datalist id="swing-marks"></datalist>
+  </div>
+  <div class="row">
+    <label title="Play a second row of this many even notes across the bar, such as 3 in 2/4 for 3 against 2">Cross-rhythm notes per bar <select id="cross"></select></label>
   </div>
   <p id="groups-error" class="note" aria-live="polite"></p>
   <p class="note">Beats can be different lengths: 7/8 can be 2+2+3 or 3+2+2. The tempo counts the note shown beside it, which in compound time such as 6/8 is the dotted beat.</p>
@@ -228,6 +251,8 @@
   var MAX_TOP = 32;
   var BOTTOMS = [1, 2, 4, 8, 16];
   var MAX_SPLIT = 4;
+  var MIN_CROSS = 2;
+  var MAX_CROSS = 16;
   var MIN_SWING = 50;
   var MAX_SWING = 75;
   var TRIPLET_SWING = 67;
@@ -236,7 +261,8 @@
   var QUIET = 0;
   var SILENT = -1;
   var nextLevel = (level) => level === SILENT ? STRONG : level - 1;
-  var isMeter = (m) => Number.isInteger(m?.top) && m.top >= 1 && m.top <= MAX_TOP && BOTTOMS.includes(m.bottom) && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top && (m.split === void 0 || canSplit(m) && Number.isInteger(m.split) && m.split >= 2 && m.split <= MAX_SPLIT) && (m.accents === void 0 || Array.isArray(m.accents) && m.accents.length === sum(beatSizes(m)) && m.accents.every((a) => [STRONG, MEDIUM, QUIET, SILENT].includes(a)));
+  var isMeter = (m) => Number.isInteger(m?.top) && m.top >= 1 && m.top <= MAX_TOP && BOTTOMS.includes(m.bottom) && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top && (m.split === void 0 || canSplit(m) && Number.isInteger(m.split) && m.split >= 2 && m.split <= MAX_SPLIT) && (m.cross === void 0 || Number.isInteger(m.cross) && m.cross >= MIN_CROSS && m.cross <= MAX_CROSS) && areAccents(m.accents, sum(beatSizes(m))) && areAccents(m.crossAccents, m.cross);
+  var areAccents = (accents, length) => accents === void 0 || Array.isArray(accents) && accents.length === length && accents.every((a) => [STRONG, MEDIUM, QUIET, SILENT].includes(a));
   var sum = (ns) => ns.reduce((a, b) => a + b, 0);
   var canSplit = ({ groups }) => groups.every((g) => g === 1);
   var beatSizes = ({ groups, split = 1 }) => groups.map((g) => g * split);
@@ -271,28 +297,49 @@
     const count = bottom >= 8 ? 2 : 1;
     return { ...singleNote(count, bottom), count };
   }
-  var defaultLevels = (meter) => beatSizes(meter).flatMap((g, i) => Array.from({ length: g }, (_, j) => j ? QUIET : i ? MEDIUM : STRONG));
-  var levels = (meter) => meter.accents ?? defaultLevels(meter);
-  function setAccent(meter, index, level) {
-    const accents = levels(meter).with(index, level);
-    if (defaultLevels(meter).every((l, i) => l === accents[i])) delete meter.accents;
-    else meter.accents = accents;
+  var defaultLevels = (meter, row = 0) => row ? new Array(meter.cross ?? 0).fill(MEDIUM) : beatSizes(meter).flatMap((g, i) => Array.from({ length: g }, (_, j) => j ? QUIET : i ? MEDIUM : STRONG));
+  var accentsKey = (row) => row ? "crossAccents" : "accents";
+  var levels = (meter, row = 0) => meter[accentsKey(row)] ?? defaultLevels(meter, row);
+  function setAccent(meter, index, level, row = 0) {
+    const accents = levels(meter, row).with(index, level);
+    if (defaultLevels(meter, row).every((l, i) => l === accents[i])) delete meter[accentsKey(row)];
+    else meter[accentsKey(row)] = accents;
   }
-  var beatStarts = (meter) => beatSizes(meter).flatMap((g) => Array.from({ length: g }, (_, j) => j === 0));
   var noteSeconds = (meter, bpm) => 60 / bpm / tempoNote(meter).count;
+  function barNotes(meter, swing = MIN_SWING) {
+    const lengths = noteLengths(meter, swing);
+    const notes = [];
+    let start2 = 0;
+    beatSizes(meter).forEach((size, beat) => {
+      let at = start2;
+      for (let i = 0; i < size; i++) {
+        const length = lengths[notes.length];
+        notes.push({ row: 0, index: notes.length, beat: i === 0, at, length });
+        at += length;
+      }
+      start2 += meter.groups[beat];
+    });
+    const { top, cross = 0 } = meter;
+    for (let i = 0; i < cross; i++) notes.push({ row: 1, index: i, beat: false, at: top * i / cross, length: top / cross });
+    return notes.sort((a, b) => a.at - b.at || a.row - b.row);
+  }
   var Clock = class {
     constructor(meter, bpm, start2, swing = MIN_SWING) {
       this.bpm = bpm;
       this.swing = swing;
       this.next = start2;
-      this.index = 0;
+      this.position = 0;
       this.pending = null;
       this.#use(meter);
     }
     #use(meter) {
       this.meter = meter;
-      this.beats = beatStarts(meter);
       this.unit = noteSeconds(meter, this.bpm);
+      this.#arrange();
+    }
+    #arrange() {
+      this.notes = barNotes(this.meter, this.swing);
+      this.arranged = this.swing;
     }
     // Change the tempo now, including for the rest of the wait for the next note.
     setTempo(bpm, now) {
@@ -308,22 +355,23 @@
     setMeter(meter) {
       this.pending = meter;
     }
-    // The notes due before a time, each { time, seconds, index, level, beat, meter }, leaving out any before now (when the caller
-    // was held up, so they're too late to play) while still counting them.
+    // The notes due before a time, each { time, seconds, row, index, level, beat, meter }, leaving out any before now
+    // (when the caller was held up, so they're too late to play) while still counting them.
     take(until, now = -Infinity) {
-      const notes = [];
+      const due = [];
       while (this.next < until) {
-        if (this.index === 0 && this.pending) {
+        if (this.position === 0 && this.pending) {
           this.#use(this.pending);
           this.pending = null;
         }
-        if (this.beats[this.index]) this.lengths = noteLengths(this.meter, this.swing);
-        const seconds = this.unit * this.lengths[this.index];
-        if (this.next >= now) notes.push({ time: this.next, seconds, index: this.index, level: levels(this.meter)[this.index], beat: this.beats[this.index], meter: this.meter });
-        this.next += seconds;
-        this.index = (this.index + 1) % this.beats.length;
+        if (this.swing !== this.arranged && this.notes[this.position].beat) this.#arrange();
+        const { row, index, beat, at, length } = this.notes[this.position];
+        if (this.next >= now) due.push({ time: this.next, seconds: this.unit * length, row, index, level: levels(this.meter, row)[index], beat, meter: this.meter });
+        this.position++;
+        this.next += this.unit * ((this.notes[this.position]?.at ?? this.meter.top) - at);
+        if (this.position === this.notes.length) this.position = 0;
       }
-      return notes;
+      return due;
     }
   };
   function tapTempo(times) {
@@ -360,28 +408,32 @@
   };
   var CLICKS = [{ hz: 800, gain: 0.3 }, { hz: 1100, gain: 0.6 }, { hz: 1650, gain: 0.9 }];
   var CLICK_SECONDS = 0.04;
+  var CROSS_CLICKS = [{ hz: 430, gain: 0.2 }, { hz: 480, gain: 0.4 }, { hz: 560, gain: 0.55 }];
+  var OVERTONE = 2.42;
   var audio = null;
   function makeAudio() {
     const context = new AudioContext({ latencyHint: "interactive" });
     const volume = context.createGain();
     volume.gain.value = gainOf(settings.volume);
     volume.connect(context.destination);
-    const clicks = CLICKS.map(({ hz, gain }) => {
+    const makeClick = ({ hz, gain }, cross) => {
       const buffer = context.createBuffer(1, Math.ceil(CLICK_SECONDS * context.sampleRate), context.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) {
         const t = i / context.sampleRate;
-        data[i] = gain * Math.sin(2 * Math.PI * hz * t) * Math.exp(-t * 130) * Math.min(1, t * 1e3);
+        const wave = (f) => Math.sin(2 * Math.PI * f * t);
+        data[i] = gain * (cross ? 0.6 * wave(hz) + 0.4 * wave(hz * OVERTONE) : wave(hz)) * Math.exp(-t * 130) * Math.min(1, t * 1e3);
       }
       return buffer;
-    });
+    };
+    const clicks = [CLICKS.map((c) => makeClick(c, false)), CROSS_CLICKS.map((c) => makeClick(c, true))];
     return { context, volume, clicks };
   }
   var gainOf = (volume) => (volume / 100) ** 2;
   function playClick(note) {
-    if (note.level === SILENT || !note.beat && !settings.subdivisions) return;
+    if (note.level === SILENT || note.row === 0 && !note.beat && !settings.subdivisions) return;
     const source = audio.context.createBufferSource();
-    source.buffer = audio.clicks[note.level];
+    source.buffer = audio.clicks[note.row][note.level];
     source.connect(audio.volume);
     source.start(note.time);
     sources.add(source);
@@ -393,7 +445,7 @@
   var clock = null;
   var timer = null;
   var queue = [];
-  var current = null;
+  var current = [null, null];
   var sources = /* @__PURE__ */ new Set();
   var starting = false;
   function schedule() {
@@ -429,7 +481,7 @@
     sources.clear();
     clock = null;
     queue = [];
-    current = null;
+    current = [null, null];
     buildBar(settings.meter);
     renderRunning();
     audio.context.suspend();
@@ -438,67 +490,99 @@
   function frame() {
     if (!clock) return;
     const heard = audio.context.currentTime - (audio.context.outputLatency || audio.context.baseLatency || 0);
-    while (queue.length && queue[0].time <= heard) current = queue.shift();
-    if (current) {
-      if (current.meter !== shown) buildBar(current.meter);
-      light(heard < current.time + current.seconds * 0.7 ? current.index : null);
+    while (queue.length && queue[0].time <= heard) {
+      const note = queue.shift();
+      if (note.meter !== shown) {
+        buildBar(note.meter);
+        current = [null, null];
+      }
+      current[note.row] = note;
     }
+    current.forEach((note, row) => {
+      if (note) light(row, heard < note.time + note.seconds * 0.7 ? note.index : null);
+    });
     requestAnimationFrame(frame);
   }
   document.addEventListener("visibilitychange", () => {
     if (clock) schedule();
   });
   var shown = null;
-  var dots = [];
-  var lit = null;
+  var dots = [[], []];
+  var lit = [null, null];
+  function makeDot(meter, row, className, name, number) {
+    const dot = document.createElement("button");
+    const index = dots[row].length;
+    dot.type = "button";
+    dot.className = `dot ${className}`;
+    dot.dataset.name = name;
+    if (number) dot.textContent = number;
+    dot.addEventListener("click", () => {
+      setAccent(meter, index, nextLevel(levels(meter, row)[index]), row);
+      renderAccents();
+      saveSettings();
+    });
+    dots[row].push(dot);
+    return dot;
+  }
   function buildBar(meter) {
     shown = meter;
-    dots = [];
-    lit = null;
-    const beats = beatStarts(meter);
-    $("bar").replaceChildren(...beatSizes(meter).map((size, beat) => {
-      const group = document.createElement("span");
-      group.className = "group";
-      for (let i = 0; i < size; i++) {
-        const dot = document.createElement("button");
-        const index = dots.length;
-        dot.type = "button";
-        dot.className = index === 0 ? "dot beat first" : beats[index] ? "dot beat" : "dot";
-        dot.dataset.name = `Beat ${beat + 1}${i ? `, note ${i + 1}` : ""}`;
-        if (i === 0) dot.textContent = beat + 1;
-        dot.addEventListener("click", () => {
-          setAccent(meter, index, nextLevel(levels(meter)[index]));
-          renderAccents();
-          saveSettings();
-        });
-        dots.push(dot);
-        group.append(dot);
-      }
-      return group;
-    }));
-    $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}${meter.split ? `, each split into ${meter.split}` : ""}`);
+    dots = [[], []];
+    lit = [null, null];
+    const groups = beatSizes(meter).map((size, beat) => Array.from({ length: size }, (_, i) => makeDot(
+      meter,
+      0,
+      i ? "" : beat ? "beat" : "beat first",
+      `Beat ${beat + 1}${i ? `, note ${i + 1}` : ""}`,
+      i ? null : beat + 1
+    )));
+    for (let i = 0; i < (meter.cross ?? 0); i++) makeDot(meter, 1, "beat cross", `Cross-rhythm ${i + 1}`, i + 1);
+    const box = (className, children) => {
+      const span = document.createElement("span");
+      span.className = className;
+      span.append(...children);
+      return span;
+    };
+    $("bar").classList.toggle("timeline", Boolean(meter.cross));
+    $("bar").replaceChildren(...meter.cross ? dots.map((row) => box("track", row)) : groups.map((group) => box("group", group)));
+    $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}${meter.split ? `, each split into ${meter.split}` : ""}${meter.cross ? `, against ${meter.cross} even notes` : ""}`);
+    placeDots();
     renderAccents();
     renderPending();
   }
+  function placeDots() {
+    if (!shown.cross) return;
+    const notes = barNotes(shown, settings.swing);
+    for (const row of [0, 1]) {
+      const places = notes.filter((n) => n.row === row).map((n) => n.at / shown.top);
+      places.forEach((place, i) => {
+        dots[row][i].style.setProperty("--at", place);
+        dots[row][i].style.setProperty("--room", Math.min((places[i + 1] ?? 1) - place, i ? place - places[i - 1] : 1));
+      });
+    }
+  }
   var LEVEL_NAMES = { 2: "strong", 1: "medium", 0: "quiet", [SILENT]: "silent" };
   function renderAccents() {
-    levels(shown).forEach((level, i) => {
-      dots[i].dataset.level = LEVEL_NAMES[level];
-      dots[i].setAttribute("aria-label", `${dots[i].dataset.name}: ${LEVEL_NAMES[level]}`);
-      dots[i].title = `${dots[i].dataset.name}: ${LEVEL_NAMES[level]} (click to change)`;
-    });
-    $("reset").hidden = !settings.meter.accents;
+    dots.forEach((row, r) => row.forEach((dot, i) => {
+      const name = LEVEL_NAMES[levels(shown, r)[i]];
+      dot.dataset.level = name;
+      dot.setAttribute("aria-label", `${dot.dataset.name}: ${name}`);
+      dot.title = `${dot.dataset.name}: ${name} (click to change)`;
+    }));
+    renderReset();
   }
-  function light(index) {
-    if (index === lit) return;
-    if (lit !== null) dots[lit].classList.remove("lit");
-    if (index !== null) dots[index].classList.add("lit");
-    lit = index;
+  var renderReset = () => {
+    $("reset").hidden = !settings.meter.accents && !settings.meter.crossAccents;
+  };
+  function light(row, index) {
+    if (index === lit[row]) return;
+    if (lit[row] !== null) dots[row][lit[row]].classList.remove("lit");
+    if (index !== null) dots[row][index].classList.add("lit");
+    lit[row] = index;
   }
   function renderPending() {
     const pending = Boolean(clock) && settings.meter !== shown;
-    $("pending").textContent = pending ? "The new time signature starts at the next bar." : "";
-    for (const dot of dots) dot.disabled = pending;
+    $("pending").textContent = pending ? "The change starts at the next bar." : "";
+    for (const dot of dots.flat()) dot.disabled = pending;
   }
   function renderRunning() {
     $("start").textContent = clock ? "Stop" : "Start";
@@ -566,7 +650,8 @@
     $("split-label").hidden = !canSplit(meter);
     $("split").value = meter.split ?? 1;
     $("swing").disabled = !canSwing(meter);
-    $("reset").hidden = !meter.accents;
+    $("cross").value = meter.cross ?? "";
+    renderReset();
     drawNote(tempoNote(meter));
     renderPending();
     saveSettings();
@@ -575,8 +660,14 @@
     $("groups").setAttribute("aria-invalid", show);
     $("groups-error").textContent = show ? `The beats need to add up to ${settings.meter.top}, such as ${defaultGroups(settings.meter.top, settings.meter.bottom).join("+")}.` : "";
   }
-  var withSplit = (meter, split = 1) => split > 1 && canSplit(meter) ? { ...meter, split } : meter;
-  var setSignature = (top, bottom, from) => setMeter(withSplit({ top, bottom, groups: defaultGroups(top, bottom) }, settings.meter.split), from);
+  var makeMeter = ({ top, bottom, groups = defaultGroups(top, bottom), split = 1, cross }) => ({
+    top,
+    bottom,
+    groups,
+    ...split > 1 && canSplit({ groups }) && { split },
+    ...cross && { cross }
+  });
+  var setSignature = (top, bottom, from) => setMeter(makeMeter({ top, bottom, split: settings.meter.split, cross: settings.meter.cross }), from);
   $("presets").append(...PRESETS.map((name) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -599,13 +690,16 @@
   $("groups").addEventListener("input", () => {
     const groups = parseGroups($("groups").value, settings.meter.top);
     if (groups?.join() === settings.meter.groups.join()) showGroupsError(false);
-    else if (groups) setMeter({ top: settings.meter.top, bottom: settings.meter.bottom, groups }, $("groups"));
+    else if (groups) setMeter(makeMeter({ ...settings.meter, groups, split: 1 }), $("groups"));
     else showGroupsError(true);
   });
   $("split").append(...Array.from({ length: MAX_SPLIT }, (_, i) => new Option(i + 1, i + 1)));
-  $("split").addEventListener("change", () => {
-    const { top, bottom, groups } = settings.meter;
-    setMeter(withSplit({ top, bottom, groups }, Number($("split").value)));
+  $("split").addEventListener("change", () => setMeter(makeMeter({ ...settings.meter, split: Number($("split").value) })));
+  $("cross").append(new Option("Off", ""), ...Array.from({ length: MAX_CROSS - MIN_CROSS + 1 }, (_, i) => new Option(MIN_CROSS + i, MIN_CROSS + i)));
+  $("cross").addEventListener("change", () => {
+    const meter = makeMeter({ ...settings.meter, cross: Number($("cross").value) });
+    if (settings.meter.accents) meter.accents = settings.meter.accents;
+    setMeter(meter);
   });
   $("groups").addEventListener("change", () => {
     $("groups").value = settings.meter.groups.join("+");
@@ -621,6 +715,7 @@
     settings.swing = $("swing").valueAsNumber;
     clock?.setSwing(settings.swing);
     renderSwing();
+    placeDots();
     saveSettings();
   });
   $("subdivisions").addEventListener("change", () => {
@@ -634,6 +729,7 @@
   });
   $("reset").addEventListener("click", () => {
     delete settings.meter.accents;
+    delete settings.meter.crossAccents;
     renderAccents();
     saveSettings();
   });
