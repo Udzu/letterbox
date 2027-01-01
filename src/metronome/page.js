@@ -1,4 +1,4 @@
-import { BOTTOMS, Clock, MAX_BPM, MAX_SPLIT, MAX_SWING, MAX_TOP, MIN_BPM, MIN_SWING, SILENT, TRIPLET_SWING, beatSizes, beatStarts, canSplit, canSwing, defaultGroups, isMeter, levels, nextLevel, parseGroups, setAccent, tapTempo, tempoNote } from "./metronome.js";
+import { BOTTOMS, Clock, MAX_BPM, MAX_CROSS, MAX_SPLIT, MAX_SWING, MAX_TOP, MIN_BPM, MIN_CROSS, MIN_SWING, SILENT, TRIPLET_SWING, barNotes, beatSizes, beatStarts, canSplit, canSwing, defaultGroups, isMeter, levels, nextLevel, parseGroups, setAccent, tapTempo, tempoNote } from "./metronome.js";
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = "metronome-settings";
@@ -29,6 +29,9 @@ const saveSettings = () => { try { localStorage.setItem(SETTINGS, JSON.stringify
 // the clicks for quiet, medium and strong notes
 const CLICKS = [{ hz: 800, gain: 0.3 }, { hz: 1100, gain: 0.6 }, { hz: 1650, gain: 0.9 }];
 const CLICK_SECONDS = 0.04;
+// and for the cross-rhythm, more like a woodblock: a lower note with an overtone that doesn't fit it
+const CROSS_CLICKS = [{ hz: 430, gain: 0.2 }, { hz: 480, gain: 0.4 }, { hz: 560, gain: 0.55 }];
+const OVERTONE = 2.42;
 
 let audio = null; // { context, volume, clicks }, made on the first start (browsers only allow sound after a click)
 
@@ -37,25 +40,27 @@ function makeAudio() {
   const volume = context.createGain();
   volume.gain.value = gainOf(settings.volume);
   volume.connect(context.destination);
-  const clicks = CLICKS.map(({ hz, gain }) => {
+  const makeClick = ({ hz, gain }, cross) => {
     const buffer = context.createBuffer(1, Math.ceil(CLICK_SECONDS * context.sampleRate), context.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) {
       const t = i / context.sampleRate;
+      const wave = (f) => Math.sin(2 * Math.PI * f * t);
       // a short sine fading out, with a 1 ms fade in
-      data[i] = gain * Math.sin(2 * Math.PI * hz * t) * Math.exp(-t * 130) * Math.min(1, t * 1000);
+      data[i] = gain * (cross ? 0.6 * wave(hz) + 0.4 * wave(hz * OVERTONE) : wave(hz)) * Math.exp(-t * 130) * Math.min(1, t * 1000);
     }
     return buffer;
-  });
+  };
+  const clicks = [CLICKS.map((c) => makeClick(c, false)), CROSS_CLICKS.map((c) => makeClick(c, true))]; // for each row
   return { context, volume, clicks };
 }
 
 const gainOf = (volume) => (volume / 100) ** 2; // (squared, as loudness isn't linear)
 
 function playClick(note) {
-  if (note.level === SILENT || (!note.beat && !settings.subdivisions)) return;
+  if (note.level === SILENT || (note.row === 0 && !note.beat && !settings.subdivisions)) return;
   const source = audio.context.createBufferSource();
-  source.buffer = audio.clicks[note.level];
+  source.buffer = audio.clicks[note.row][note.level];
   source.connect(audio.volume);
   source.start(note.time);
   sources.add(source);
@@ -71,7 +76,7 @@ const AHEAD_HIDDEN = 2.5; // the same in a background tab, where browsers slow t
 let clock = null; // the Clock when running
 let timer = null;
 let queue = []; // scheduled notes not yet shown
-let current = null; // the note being shown
+let current = [null, null]; // the note being shown in each row
 const sources = new Set(); // clicks scheduled or playing
 let starting = false;
 
@@ -110,7 +115,7 @@ function stop() {
   sources.clear();
   clock = null;
   queue = [];
-  current = null;
+  current = [null, null];
   buildBar(settings.meter);
   renderRunning();
   audio.context.suspend();
@@ -122,12 +127,16 @@ function frame() {
   if (!clock) return;
   // what's being heard now left the audio clock a little earlier (noticeably so on Bluetooth headphones)
   const heard = audio.context.currentTime - (audio.context.outputLatency || audio.context.baseLatency || 0);
-  while (queue.length && queue[0].time <= heard) current = queue.shift();
-  if (current) {
-    if (current.meter !== shown) buildBar(current.meter);
-    // (lit for part of the note, so a bar of one note still flashes)
-    light(heard < current.time + current.seconds * 0.7 ? current.index : null);
+  while (queue.length && queue[0].time <= heard) {
+    const note = queue.shift();
+    if (note.meter !== shown) {
+      buildBar(note.meter);
+      current = [null, null];
+    }
+    current[note.row] = note;
   }
+  // (lit for part of the note, so a bar of one note still flashes)
+  current.forEach((note, row) => { if (note) light(row, heard < note.time + note.seconds * 0.7 ? note.index : null); });
   requestAnimationFrame(frame);
 }
 
@@ -136,61 +145,86 @@ document.addEventListener("visibilitychange", () => { if (clock) schedule(); });
 // ---- drawing
 
 let shown = null; // the meter drawn
-let dots = [];
-let lit = null;
+let dots = [[], []]; // the circles of each row
+let lit = [null, null]; // the one lit in each row
 
+function makeDot(meter, row, className, name, number) {
+  const dot = document.createElement("button");
+  const index = dots[row].length;
+  dot.type = "button";
+  dot.className = `dot ${className}`;
+  dot.dataset.name = name;
+  if (number) dot.textContent = number;
+  dot.addEventListener("click", () => {
+    setAccent(meter, index, nextLevel(levels(meter, row)[index]), row);
+    renderAccents();
+    saveSettings();
+  });
+  dots[row].push(dot);
+  return dot;
+}
+
+// Without a cross-rhythm the circles are in a group for each beat, which can wrap. With one, each row is a line with
+// its circles placed by time (see placeDots).
 function buildBar(meter) {
   shown = meter;
-  dots = [];
-  lit = null;
-  const beats = beatStarts(meter);
-  $("bar").replaceChildren(...beatSizes(meter).map((size, beat) => {
-    const group = document.createElement("span");
-    group.className = "group";
-    for (let i = 0; i < size; i++) {
-      const dot = document.createElement("button");
-      const index = dots.length;
-      dot.type = "button";
-      dot.className = index === 0 ? "dot beat first" : beats[index] ? "dot beat" : "dot";
-      dot.dataset.name = `Beat ${beat + 1}${i ? `, note ${i + 1}` : ""}`;
-      if (i === 0) dot.textContent = beat + 1;
-      dot.addEventListener("click", () => {
-        setAccent(meter, index, nextLevel(levels(meter)[index]));
-        renderAccents();
-        saveSettings();
-      });
-      dots.push(dot);
-      group.append(dot);
-    }
-    return group;
-  }));
-  $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}${meter.split ? `, each split into ${meter.split}` : ""}`);
+  dots = [[], []];
+  lit = [null, null];
+  const groups = beatSizes(meter).map((size, beat) => Array.from({ length: size }, (_, i) => makeDot(meter, 0,
+    i ? "" : beat ? "beat" : "beat first", `Beat ${beat + 1}${i ? `, note ${i + 1}` : ""}`, i ? null : beat + 1)));
+  for (let i = 0; i < (meter.cross ?? 0); i++) makeDot(meter, 1, "beat cross", `Cross-rhythm ${i + 1}`, i + 1);
+  const box = (className, children) => {
+    const span = document.createElement("span");
+    span.className = className;
+    span.append(...children);
+    return span;
+  };
+  $("bar").classList.toggle("timeline", Boolean(meter.cross));
+  $("bar").replaceChildren(...(meter.cross ? dots.map((row) => box("track", row)) : groups.map((group) => box("group", group))));
+  $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}${meter.split ? `, each split into ${meter.split}` : ""}${meter.cross ? `, against ${meter.cross} even notes` : ""}`);
+  placeDots();
   renderAccents();
   renderPending();
+}
+
+// Place the circles of a cross-rhythm's rows by time, each no wider than the gap to its nearest neighbour.
+function placeDots() {
+  if (!shown.cross) return;
+  const notes = barNotes(shown, settings.swing);
+  for (const row of [0, 1]) {
+    const places = notes.filter((n) => n.row === row).map((n) => n.at / shown.top);
+    places.forEach((place, i) => {
+      dots[row][i].style.setProperty("--at", place);
+      dots[row][i].style.setProperty("--room", Math.min((places[i + 1] ?? 1) - place, i ? place - places[i - 1] : 1));
+    });
+  }
 }
 
 const LEVEL_NAMES = { 2: "strong", 1: "medium", 0: "quiet", [SILENT]: "silent" };
 
 function renderAccents() {
-  levels(shown).forEach((level, i) => {
-    dots[i].dataset.level = LEVEL_NAMES[level];
-    dots[i].setAttribute("aria-label", `${dots[i].dataset.name}: ${LEVEL_NAMES[level]}`);
-    dots[i].title = `${dots[i].dataset.name}: ${LEVEL_NAMES[level]} (click to change)`;
-  });
-  $("reset").hidden = !settings.meter.accents;
+  dots.forEach((row, r) => row.forEach((dot, i) => {
+    const name = LEVEL_NAMES[levels(shown, r)[i]];
+    dot.dataset.level = name;
+    dot.setAttribute("aria-label", `${dot.dataset.name}: ${name}`);
+    dot.title = `${dot.dataset.name}: ${name} (click to change)`;
+  }));
+  renderReset();
 }
 
-function light(index) {
-  if (index === lit) return;
-  if (lit !== null) dots[lit].classList.remove("lit");
-  if (index !== null) dots[index].classList.add("lit");
-  lit = index;
+const renderReset = () => { $("reset").hidden = !settings.meter.accents && !settings.meter.crossAccents; };
+
+function light(row, index) {
+  if (index === lit[row]) return;
+  if (lit[row] !== null) dots[row][lit[row]].classList.remove("lit");
+  if (index !== null) dots[row][index].classList.add("lit");
+  lit[row] = index;
 }
 
 function renderPending() {
   const pending = Boolean(clock) && settings.meter !== shown;
-  $("pending").textContent = pending ? "The new time signature starts at the next bar." : "";
-  for (const dot of dots) dot.disabled = pending; // (the bar shown is about to go, so its accents can't be changed)
+  $("pending").textContent = pending ? "The change starts at the next bar." : "";
+  for (const dot of dots.flat()) dot.disabled = pending; // (the bar shown is about to go, so its accents can't be changed)
 }
 
 function renderRunning() {
@@ -267,7 +301,8 @@ function setMeter(meter, from = null) {
   $("split-label").hidden = !canSplit(meter);
   $("split").value = meter.split ?? 1;
   $("swing").disabled = !canSwing(meter);
-  $("reset").hidden = !meter.accents;
+  $("cross").value = meter.cross ?? "";
+  renderReset();
   drawNote(tempoNote(meter));
   renderPending();
   saveSettings();
@@ -278,11 +313,12 @@ function showGroupsError(show) {
   $("groups-error").textContent = show ? `The beats need to add up to ${settings.meter.top}, such as ${defaultGroups(settings.meter.top, settings.meter.bottom).join("+")}.` : "";
 }
 
-// A meter with its beats split into this many notes, if they can be.
-const withSplit = (meter, split = 1) => (split > 1 && canSplit(meter) ? { ...meter, split } : meter);
+// A meter with the usual accents, its beats split into this many notes (if they can be), and a cross-rhythm if any.
+const makeMeter = ({ top, bottom, groups = defaultGroups(top, bottom), split = 1, cross }) => ({
+  top, bottom, groups, ...(split > 1 && canSplit({ groups }) && { split }), ...(cross && { cross }) });
 
-// (the split is kept where it can be, so trying 3/4 after 4/4 keeps the eighth notes)
-const setSignature = (top, bottom, from) => setMeter(withSplit({ top, bottom, groups: defaultGroups(top, bottom) }, settings.meter.split), from);
+// (the split is kept where it can be, so trying 3/4 after 4/4 keeps the eighth notes, and so is the cross-rhythm)
+const setSignature = (top, bottom, from) => setMeter(makeMeter({ top, bottom, split: settings.meter.split, cross: settings.meter.cross }), from);
 
 $("presets").append(...PRESETS.map((name) => {
   const b = document.createElement("button");
@@ -307,13 +343,17 @@ $("groups").addEventListener("input", () => {
   const groups = parseGroups($("groups").value, settings.meter.top);
   // (the same beats typed differently, such as with spaces, keep their accents)
   if (groups?.join() === settings.meter.groups.join()) showGroupsError(false);
-  else if (groups) setMeter({ top: settings.meter.top, bottom: settings.meter.bottom, groups }, $("groups"));
+  else if (groups) setMeter(makeMeter({ ...settings.meter, groups, split: 1 }), $("groups"));
   else showGroupsError(true);
 });
 $("split").append(...Array.from({ length: MAX_SPLIT }, (_, i) => new Option(i + 1, i + 1)));
-$("split").addEventListener("change", () => {
-  const { top, bottom, groups } = settings.meter;
-  setMeter(withSplit({ top, bottom, groups }, Number($("split").value)));
+$("split").addEventListener("change", () => setMeter(makeMeter({ ...settings.meter, split: Number($("split").value) })));
+$("cross").append(new Option("Off", ""), ...Array.from({ length: MAX_CROSS - MIN_CROSS + 1 }, (_, i) => new Option(MIN_CROSS + i, MIN_CROSS + i)));
+$("cross").addEventListener("change", () => {
+  // (the bar itself is the same, so it keeps its accents)
+  const meter = makeMeter({ ...settings.meter, cross: Number($("cross").value) });
+  if (settings.meter.accents) meter.accents = settings.meter.accents;
+  setMeter(meter);
 });
 // an unfinished grouping goes back to the one in use
 $("groups").addEventListener("change", () => {
@@ -334,6 +374,7 @@ $("swing").addEventListener("input", () => {
   settings.swing = $("swing").valueAsNumber;
   clock?.setSwing(settings.swing);
   renderSwing();
+  placeDots();
   saveSettings();
 });
 
@@ -347,6 +388,7 @@ $("volume").addEventListener("input", () => {
 });
 $("reset").addEventListener("click", () => {
   delete settings.meter.accents;
+  delete settings.meter.crossAccents;
   renderAccents();
   saveSettings();
 });
