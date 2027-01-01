@@ -83,6 +83,8 @@
   #bpm { width: 4.2em; }
   #slider { flex: 1 1 240px; min-width: 0; }
   #top { width: 3.4em; }
+  #swing { vertical-align: middle; }
+  label:has(:disabled) { color: #999; }
   #groups { width: 11em; max-width: 100%; box-sizing: border-box; }
   #groups[aria-invalid="true"] { outline: 2px solid #c00; }
   #presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -120,6 +122,11 @@
   <div class="row">
     <span><input type="number" id="top" min="1" aria-label="Notes in a bar"> / <select id="bottom" aria-label="Note length"></select></span>
     <label title="How many notes each beat has, adding up to the top number">Beats <input type="text" id="groups" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div class="row">
+    <label id="split-label" title="How many notes to play in each beat, such as 2 for eighth notes in 4/4">Notes per beat <select id="split"></select></label>
+    <label title="Delay the second note of each pair, in beats of 2 or 4 notes: the percentage is the first note's share of the pair">Swing <input type="range" id="swing" list="swing-marks"> <span id="swing-value"></span></label>
+    <datalist id="swing-marks"></datalist>
   </div>
   <p id="groups-error" class="note" aria-live="polite"></p>
   <p class="note">Beats can be different lengths: 7/8 can be 2+2+3 or 3+2+2. The tempo counts the note shown beside it, which in compound time such as 6/8 is the dotted beat.</p>
@@ -220,13 +227,25 @@
   var MAX_BPM = 1e3;
   var MAX_TOP = 32;
   var BOTTOMS = [1, 2, 4, 8, 16];
+  var MAX_SPLIT = 4;
+  var MIN_SWING = 50;
+  var MAX_SWING = 75;
+  var TRIPLET_SWING = 67;
   var STRONG = 2;
   var MEDIUM = 1;
   var QUIET = 0;
   var SILENT = -1;
   var nextLevel = (level) => level === SILENT ? STRONG : level - 1;
-  var isMeter = (m) => Number.isInteger(m?.top) && m.top >= 1 && m.top <= MAX_TOP && BOTTOMS.includes(m.bottom) && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top && (m.accents === void 0 || Array.isArray(m.accents) && m.accents.length === m.top && m.accents.every((a) => [STRONG, MEDIUM, QUIET, SILENT].includes(a)));
+  var isMeter = (m) => Number.isInteger(m?.top) && m.top >= 1 && m.top <= MAX_TOP && BOTTOMS.includes(m.bottom) && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top && (m.split === void 0 || canSplit(m) && Number.isInteger(m.split) && m.split >= 2 && m.split <= MAX_SPLIT) && (m.accents === void 0 || Array.isArray(m.accents) && m.accents.length === sum(beatSizes(m)) && m.accents.every((a) => [STRONG, MEDIUM, QUIET, SILENT].includes(a)));
   var sum = (ns) => ns.reduce((a, b) => a + b, 0);
+  var canSplit = ({ groups }) => groups.every((g) => g === 1);
+  var beatSizes = ({ groups, split = 1 }) => groups.map((g) => g * split);
+  var swings = (size) => size === 2 || size === 4;
+  var canSwing = (meter) => beatSizes(meter).some(swings);
+  function noteLengths(meter, swing) {
+    const first = swing === TRIPLET_SWING ? 4 / 3 : swing / 50;
+    return beatSizes(meter).flatMap((size) => Array.from({ length: size }, (_, j) => (swings(size) ? j % 2 ? 2 - first : first : 1) / (meter.split ?? 1)));
+  }
   function defaultGroups(top, bottom) {
     const short = bottom >= 8;
     if (top % 3 === 0 && (top > 3 || short)) return new Array(top / 3).fill(3);
@@ -252,18 +271,19 @@
     const count = bottom >= 8 ? 2 : 1;
     return { ...singleNote(count, bottom), count };
   }
-  var defaultLevels = ({ groups }) => groups.flatMap((g, i) => Array.from({ length: g }, (_, j) => j ? QUIET : i ? MEDIUM : STRONG));
+  var defaultLevels = (meter) => beatSizes(meter).flatMap((g, i) => Array.from({ length: g }, (_, j) => j ? QUIET : i ? MEDIUM : STRONG));
   var levels = (meter) => meter.accents ?? defaultLevels(meter);
   function setAccent(meter, index, level) {
     const accents = levels(meter).with(index, level);
     if (defaultLevels(meter).every((l, i) => l === accents[i])) delete meter.accents;
     else meter.accents = accents;
   }
-  var beatStarts = ({ groups }) => groups.flatMap((g) => Array.from({ length: g }, (_, j) => j === 0));
+  var beatStarts = (meter) => beatSizes(meter).flatMap((g) => Array.from({ length: g }, (_, j) => j === 0));
   var noteSeconds = (meter, bpm) => 60 / bpm / tempoNote(meter).count;
   var Clock = class {
-    constructor(meter, bpm, start2) {
+    constructor(meter, bpm, start2, swing = MIN_SWING) {
       this.bpm = bpm;
+      this.swing = swing;
       this.next = start2;
       this.index = 0;
       this.pending = null;
@@ -272,19 +292,23 @@
     #use(meter) {
       this.meter = meter;
       this.beats = beatStarts(meter);
-      this.step = noteSeconds(meter, this.bpm);
+      this.unit = noteSeconds(meter, this.bpm);
     }
     // Change the tempo now, including for the rest of the wait for the next note.
     setTempo(bpm, now) {
       if (this.next > now) this.next = now + (this.next - now) * this.bpm / bpm;
       this.bpm = bpm;
-      this.step = noteSeconds(this.meter, bpm);
+      this.unit = noteSeconds(this.meter, bpm);
+    }
+    // Change the swing from the next beat (changing it within a beat would move the beats after it).
+    setSwing(swing) {
+      this.swing = swing;
     }
     // Change the meter from the next bar.
     setMeter(meter) {
       this.pending = meter;
     }
-    // The notes due before a time, each { time, index, level, beat, meter }, leaving out any before now (when the caller
+    // The notes due before a time, each { time, seconds, index, level, beat, meter }, leaving out any before now (when the caller
     // was held up, so they're too late to play) while still counting them.
     take(until, now = -Infinity) {
       const notes = [];
@@ -293,8 +317,10 @@
           this.#use(this.pending);
           this.pending = null;
         }
-        if (this.next >= now) notes.push({ time: this.next, index: this.index, level: levels(this.meter)[this.index], beat: this.beats[this.index], meter: this.meter });
-        this.next += this.step;
+        if (this.beats[this.index]) this.lengths = noteLengths(this.meter, this.swing);
+        const seconds = this.unit * this.lengths[this.index];
+        if (this.next >= now) notes.push({ time: this.next, seconds, index: this.index, level: levels(this.meter)[this.index], beat: this.beats[this.index], meter: this.meter });
+        this.next += seconds;
         this.index = (this.index + 1) % this.beats.length;
       }
       return notes;
@@ -310,7 +336,7 @@
   var $ = (id) => document.getElementById(id);
   var SETTINGS = "metronome-settings";
   var PRESETS = ["2/4", "3/4", "4/4", "2/2", "6/8", "9/8", "12/8", "5/8", "7/8"];
-  var DEFAULTS = { bpm: 120, meter: { top: 4, bottom: 4, groups: [1, 1, 1, 1] }, subdivisions: true, volume: 70 };
+  var DEFAULTS = { bpm: 120, meter: { top: 4, bottom: 4, groups: [1, 1, 1, 1] }, swing: MIN_SWING, subdivisions: true, volume: 70 };
   var validBpm = (v) => Number.isInteger(v) && v >= MIN_BPM && v <= MAX_BPM;
   function loadSettings() {
     const s = { ...DEFAULTS };
@@ -318,6 +344,7 @@
       const saved = JSON.parse(localStorage.getItem(SETTINGS)) ?? {};
       if (validBpm(saved.bpm)) s.bpm = saved.bpm;
       if (isMeter(saved.meter)) s.meter = saved.meter;
+      if (Number.isInteger(saved.swing) && saved.swing >= MIN_SWING && saved.swing <= MAX_SWING) s.swing = saved.swing;
       if (typeof saved.subdivisions === "boolean") s.subdivisions = saved.subdivisions;
       if (Number.isInteger(saved.volume) && saved.volume >= 0 && saved.volume <= 100) s.volume = saved.volume;
     } catch {
@@ -389,7 +416,7 @@
     } finally {
       starting = false;
     }
-    clock = new Clock(settings.meter, settings.bpm, audio.context.currentTime + 0.06);
+    clock = new Clock(settings.meter, settings.bpm, audio.context.currentTime + 0.06, settings.swing);
     schedule();
     timer = setInterval(schedule, TICK);
     requestAnimationFrame(frame);
@@ -414,7 +441,7 @@
     while (queue.length && queue[0].time <= heard) current = queue.shift();
     if (current) {
       if (current.meter !== shown) buildBar(current.meter);
-      light(heard < current.time + clock.step * 0.7 ? current.index : null);
+      light(heard < current.time + current.seconds * 0.7 ? current.index : null);
     }
     requestAnimationFrame(frame);
   }
@@ -429,7 +456,7 @@
     dots = [];
     lit = null;
     const beats = beatStarts(meter);
-    $("bar").replaceChildren(...meter.groups.map((size, beat) => {
+    $("bar").replaceChildren(...beatSizes(meter).map((size, beat) => {
       const group = document.createElement("span");
       group.className = "group";
       for (let i = 0; i < size; i++) {
@@ -449,7 +476,7 @@
       }
       return group;
     }));
-    $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}`);
+    $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}${meter.split ? `, each split into ${meter.split}` : ""}`);
     renderAccents();
     renderPending();
   }
@@ -535,7 +562,10 @@
     if (from !== $("groups")) $("groups").value = meter.groups.join("+");
     showGroupsError(false);
     for (const b of $("presets").children) b.setAttribute("aria-pressed", b.textContent === `${meter.top}/${meter.bottom}`);
-    $("subdivisions").disabled = meter.groups.every((g) => g === 1);
+    $("subdivisions").disabled = beatSizes(meter).every((size) => size === 1);
+    $("split-label").hidden = !canSplit(meter);
+    $("split").value = meter.split ?? 1;
+    $("swing").disabled = !canSwing(meter);
     $("reset").hidden = !meter.accents;
     drawNote(tempoNote(meter));
     renderPending();
@@ -545,7 +575,8 @@
     $("groups").setAttribute("aria-invalid", show);
     $("groups-error").textContent = show ? `The beats need to add up to ${settings.meter.top}, such as ${defaultGroups(settings.meter.top, settings.meter.bottom).join("+")}.` : "";
   }
-  var setSignature = (top, bottom, from) => setMeter({ top, bottom, groups: defaultGroups(top, bottom) }, from);
+  var withSplit = (meter, split = 1) => split > 1 && canSplit(meter) ? { ...meter, split } : meter;
+  var setSignature = (top, bottom, from) => setMeter(withSplit({ top, bottom, groups: defaultGroups(top, bottom) }, settings.meter.split), from);
   $("presets").append(...PRESETS.map((name) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -571,9 +602,26 @@
     else if (groups) setMeter({ top: settings.meter.top, bottom: settings.meter.bottom, groups }, $("groups"));
     else showGroupsError(true);
   });
+  $("split").append(...Array.from({ length: MAX_SPLIT }, (_, i) => new Option(i + 1, i + 1)));
+  $("split").addEventListener("change", () => {
+    const { top, bottom, groups } = settings.meter;
+    setMeter(withSplit({ top, bottom, groups }, Number($("split").value)));
+  });
   $("groups").addEventListener("change", () => {
     $("groups").value = settings.meter.groups.join("+");
     showGroupsError(false);
+  });
+  var SWING_NAMES = { [MIN_SWING]: " (even)", [TRIPLET_SWING]: " (triplet)", [MAX_SWING]: " (dotted)" };
+  function renderSwing() {
+    const text = `${settings.swing}%${SWING_NAMES[settings.swing] ?? ""}`;
+    $("swing-value").textContent = text;
+    $("swing").setAttribute("aria-valuetext", text);
+  }
+  $("swing").addEventListener("input", () => {
+    settings.swing = $("swing").valueAsNumber;
+    clock?.setSwing(settings.swing);
+    renderSwing();
+    saveSettings();
   });
   $("subdivisions").addEventListener("change", () => {
     settings.subdivisions = $("subdivisions").checked;
@@ -601,6 +649,11 @@
   $("bpm").min = MIN_BPM;
   $("bpm").max = MAX_BPM;
   $("slider").max = SLIDER;
+  $("swing").min = MIN_SWING;
+  $("swing").max = MAX_SWING;
+  $("swing").value = settings.swing;
+  $("swing-marks").append(...[MIN_SWING, TRIPLET_SWING, MAX_SWING].map((v) => new Option("", v)));
+  renderSwing();
   $("subdivisions").checked = settings.subdivisions;
   $("volume").value = settings.volume;
   setTempo(settings.bpm);

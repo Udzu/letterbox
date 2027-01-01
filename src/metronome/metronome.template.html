@@ -82,6 +82,8 @@
   #bpm { width: 4.2em; }
   #slider { flex: 1 1 240px; min-width: 0; }
   #top { width: 3.4em; }
+  #swing { vertical-align: middle; }
+  label:has(:disabled) { color: #999; }
   #groups { width: 11em; max-width: 100%; box-sizing: border-box; }
   #groups[aria-invalid="true"] { outline: 2px solid #c00; }
   #presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -119,6 +121,11 @@
   <div class="row">
     <span><input type="number" id="top" min="1" aria-label="Notes in a bar"> / <select id="bottom" aria-label="Note length"></select></span>
     <label title="How many notes each beat has, adding up to the top number">Beats <input type="text" id="groups" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div class="row">
+    <label id="split-label" title="How many notes to play in each beat, such as 2 for eighth notes in 4/4">Notes per beat <select id="split"></select></label>
+    <label title="Delay the second note of each pair, in beats of 2 or 4 notes: the percentage is the first note's share of the pair">Swing <input type="range" id="swing" list="swing-marks"> <span id="swing-value"></span></label>
+    <datalist id="swing-marks"></datalist>
   </div>
   <p id="groups-error" class="note" aria-live="polite"></p>
   <p class="note">Beats can be different lengths: 7/8 can be 2+2+3 or 3+2+2. The tempo counts the note shown beside it, which in compound time such as 6/8 is the dotted beat.</p>

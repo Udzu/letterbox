@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOTTOMS, Clock, MAX_TOP, beatStarts, defaultGroups, isMeter, levels, nextLevel, noteSeconds, parseGroups, setAccent, tapTempo, tempoNote } from "../src/metronome/metronome.js";
+import { BOTTOMS, Clock, MAX_TOP, beatStarts, canSwing, defaultGroups, isMeter, levels, nextLevel, noteLengths, noteSeconds, parseGroups, setAccent, tapTempo, tempoNote } from "../src/metronome/metronome.js";
 
 const meter = (top, bottom, groups = defaultGroups(top, bottom)) => ({ top, bottom, groups });
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} isn't ${b}`);
@@ -105,4 +105,34 @@ test("a running clock uses changed accents at once, and where the beats are does
   setAccent(m, 3, -1);
   assert.deepEqual(clock.take(1.9).map((n) => [n.level, n.beat]), [[2, false], [-1, true], [0, false], [0, false]]);
   assert.deepEqual(beatStarts(m), [true, false, false, true, false, false]);
+});
+
+test("beats of one note can be split, and keep their tempo", () => {
+  const m = { ...meter(3, 4), split: 2 };
+  assert.ok(isMeter(m));
+  assert.deepEqual(levels(m), [2, 0, 1, 0, 1, 0]);
+  assert.deepEqual(tempoNote(m), tempoNote(meter(3, 4)));
+  assert.deepEqual(new Clock(m, 60, 0).take(2.9).map((n) => n.time), [0, 0.5, 1, 1.5, 2, 2.5]);
+  setAccent(m, 5, 2);
+  assert.ok(isMeter(m));
+  for (const split of [1, 5, 2.5, "2"]) assert.equal(isMeter({ ...meter(3, 4), split }), false, split);
+  assert.equal(isMeter({ ...meter(6, 8), split: 2 }), false);
+});
+
+test("swing moves the second note of each pair, and only in beats of 2 or 4", () => {
+  const near = (actual, expected) => { assert.equal(actual.length, expected.length); actual.forEach((a, i) => close(a, expected[i])); };
+  near(noteLengths(meter(7, 8), 75), [1.5, 0.5, 1.5, 0.5, 1, 1, 1]);
+  near(noteLengths({ ...meter(1, 4), split: 2 }, 67), [2 / 3, 1 / 3]);
+  near(noteLengths({ ...meter(1, 4), split: 4 }, 60), [0.3, 0.2, 0.3, 0.2]);
+  near(noteLengths({ ...meter(2, 4), split: 3 }, 75), new Array(6).fill(1 / 3));
+  assert.deepEqual([meter(4, 4), meter(6, 8), { ...meter(4, 4), split: 3 }].map(canSwing), [false, false, false]);
+  assert.deepEqual([meter(7, 8), { ...meter(4, 4), split: 2 }].map(canSwing), [true, true]);
+});
+
+test("changing the swing while running leaves the beats on time", () => {
+  const clock = new Clock({ ...meter(4, 4), split: 2 }, 60, 0, 50);
+  clock.take(0.1);
+  clock.setSwing(75);
+  const times = clock.take(3.9).map((n) => n.time);
+  [0.5, 1, 1.75, 2, 2.75, 3, 3.75].forEach((t, i) => close(times[i], t));
 });
