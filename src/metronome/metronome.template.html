@@ -44,23 +44,33 @@
     background: #222;
   }
   .group { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+  /* size shows where the beats are, and colour how strong each note is */
   .dot {
+    --colour: #b4bac6;
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
     width: 22px;
     height: 22px;
+    padding: 0;
+    border: 2px solid var(--colour);
     border-radius: 50%;
     background: #3a3f4b;
-    color: #b4bac6;
+    color: #d5dae4;
     font-weight: 600;
   }
-  .dot.level1 { width: 46px; height: 46px; }
-  .dot.level2 { width: 58px; height: 58px; border: 3px solid #ff8a3d; }
-  .dot.lit { background: #4fc3ff; color: #000; }
-  .dot.level0.lit { background: #d5dae4; }
-  .dot.level2.lit { background: #ff8a3d; }
+  .dot::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; } /* a larger area to tap */
+  .dot:disabled { cursor: default; }
+  .dot:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .dot.beat { width: 46px; height: 46px; border-width: 3px; }
+  .dot.first { width: 58px; height: 58px; }
+  .dot[data-level="strong"] { --colour: #ff8a3d; }
+  .dot[data-level="medium"] { --colour: #4fc3ff; }
+  .dot[data-level="silent"] { --colour: #7d8494; border-style: dashed; background: none; }
+  .dot.lit { background: var(--colour); color: #000; }
+  .dot[data-level="silent"].lit { background: #50576a; color: #d5dae4; }
   #pending { min-height: 1.3em; margin: 6px 0; text-align: center; }
 
   #start { min-width: 7em; padding: 8px 20px; border: 1px solid #1757c2; border-radius: 6px; background: #1757c2; color: #fff; font-size: 1.15rem; font-weight: 600; }
@@ -88,13 +98,14 @@
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;· <b>Metronome</b>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <a href="shading.html">Shading</a>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
 <main>
-  <p class="intro">A metronome for any time signature, with a click and a light for each note.</p>
-  <div id="bar" role="img"></div>
+  <p class="intro">A metronome for any time signature, with a click and a light for each note. Click a circle to make its note strong, medium, quiet or silent.</p>
+  <div id="bar" role="group"></div>
   <p id="pending" class="note"></p>
   <div class="row">
     <button type="button" id="start" title="Start or stop (space)">Start</button>
     <label>Volume <input type="range" id="volume" min="0" max="100" style="vertical-align: middle"></label>
     <label title="Click on the notes between the beats too, such as the eighth notes in 6/8"><input type="checkbox" id="subdivisions"> Click between beats</label>
+    <button type="button" id="reset" title="Go back to the usual accents for these beats" hidden>Reset accents</button>
   </div>
   <p id="message" class="note" role="alert"></p>
   <h2>Tempo</h2>

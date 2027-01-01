@@ -1,4 +1,4 @@
-import { BOTTOMS, Clock, MAX_BPM, MAX_TOP, MIN_BPM, defaultGroups, isMeter, levels, parseGroups, tapTempo, tempoNote } from "./metronome.js";
+import { BOTTOMS, Clock, MAX_BPM, MAX_TOP, MIN_BPM, SILENT, beatStarts, defaultGroups, isMeter, levels, nextLevel, parseGroups, setAccent, tapTempo, tempoNote } from "./metronome.js";
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = "metronome-settings";
@@ -25,7 +25,7 @@ const saveSettings = () => { try { localStorage.setItem(SETTINGS, JSON.stringify
 
 // ---- sound
 
-// the clicks for the notes between beats, for beats and for the start of the bar
+// the clicks for quiet, medium and strong notes
 const CLICKS = [{ hz: 800, gain: 0.3 }, { hz: 1100, gain: 0.6 }, { hz: 1650, gain: 0.9 }];
 const CLICK_SECONDS = 0.04;
 
@@ -52,7 +52,7 @@ function makeAudio() {
 const gainOf = (volume) => (volume / 100) ** 2; // (squared, as loudness isn't linear)
 
 function playClick(note) {
-  if (note.level === 0 && !settings.subdivisions) return;
+  if (note.level === SILENT || (!note.beat && !settings.subdivisions)) return;
   const source = audio.context.createBufferSource();
   source.buffer = audio.clicks[note.level];
   source.connect(audio.volume);
@@ -142,21 +142,41 @@ function buildBar(meter) {
   shown = meter;
   dots = [];
   lit = null;
-  const strengths = levels(meter);
+  const beats = beatStarts(meter);
   $("bar").replaceChildren(...meter.groups.map((size, beat) => {
     const group = document.createElement("span");
     group.className = "group";
     for (let i = 0; i < size; i++) {
-      const dot = document.createElement("span");
-      dot.className = `dot level${strengths[dots.length]}`;
+      const dot = document.createElement("button");
+      const index = dots.length;
+      dot.type = "button";
+      dot.className = index === 0 ? "dot beat first" : beats[index] ? "dot beat" : "dot";
+      dot.dataset.name = `Beat ${beat + 1}${i ? `, note ${i + 1}` : ""}`;
       if (i === 0) dot.textContent = beat + 1;
+      dot.addEventListener("click", () => {
+        setAccent(meter, index, nextLevel(levels(meter)[index]));
+        renderAccents();
+        saveSettings();
+      });
       dots.push(dot);
       group.append(dot);
     }
     return group;
   }));
   $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}`);
+  renderAccents();
   renderPending();
+}
+
+const LEVEL_NAMES = { 2: "strong", 1: "medium", 0: "quiet", [SILENT]: "silent" };
+
+function renderAccents() {
+  levels(shown).forEach((level, i) => {
+    dots[i].dataset.level = LEVEL_NAMES[level];
+    dots[i].setAttribute("aria-label", `${dots[i].dataset.name}: ${LEVEL_NAMES[level]}`);
+    dots[i].title = `${dots[i].dataset.name}: ${LEVEL_NAMES[level]} (click to change)`;
+  });
+  $("reset").hidden = !settings.meter.accents;
 }
 
 function light(index) {
@@ -166,7 +186,11 @@ function light(index) {
   lit = index;
 }
 
-const renderPending = () => { $("pending").textContent = clock && settings.meter !== shown ? "The new time signature starts at the next bar." : ""; };
+function renderPending() {
+  const pending = Boolean(clock) && settings.meter !== shown;
+  $("pending").textContent = pending ? "The new time signature starts at the next bar." : "";
+  for (const dot of dots) dot.disabled = pending; // (the bar shown is about to go, so its accents can't be changed)
+}
 
 function renderRunning() {
   $("start").textContent = clock ? "Stop" : "Start";
@@ -239,6 +263,7 @@ function setMeter(meter, from = null) {
   for (const b of $("presets").children) b.setAttribute("aria-pressed", b.textContent === `${meter.top}/${meter.bottom}`);
   // with a beat on every note there's nothing between the beats
   $("subdivisions").disabled = meter.groups.every((g) => g === 1);
+  $("reset").hidden = !meter.accents;
   drawNote(tempoNote(meter));
   renderPending();
   saveSettings();
@@ -272,7 +297,9 @@ $("top").addEventListener("change", () => {
 $("bottom").addEventListener("change", () => setSignature(settings.meter.top, Number($("bottom").value)));
 $("groups").addEventListener("input", () => {
   const groups = parseGroups($("groups").value, settings.meter.top);
-  if (groups) setMeter({ ...settings.meter, groups }, $("groups"));
+  // (the same beats typed differently, such as with spaces, keep their accents)
+  if (groups?.join() === settings.meter.groups.join()) showGroupsError(false);
+  else if (groups) setMeter({ top: settings.meter.top, bottom: settings.meter.bottom, groups }, $("groups"));
   else showGroupsError(true);
 });
 // an unfinished grouping goes back to the one in use
@@ -287,6 +314,11 @@ $("subdivisions").addEventListener("change", () => { settings.subdivisions = $("
 $("volume").addEventListener("input", () => {
   settings.volume = $("volume").valueAsNumber;
   audio?.volume.gain.setTargetAtTime(gainOf(settings.volume), audio.context.currentTime, 0.01);
+  saveSettings();
+});
+$("reset").addEventListener("click", () => {
+  delete settings.meter.accents;
+  renderAccents();
   saveSettings();
 });
 $("start").addEventListener("click", toggle);

@@ -1,15 +1,21 @@
 // Time signatures, how their notes group into beats, and the timing of a metronome's clicks.
 //
 // A meter is { top, bottom, groups }: top notes of 1/bottom each, in groups (the beats) adding up to top, so
-// 3/4 is [1, 1, 1], 6/8 is [3, 3] and 7/8 might be [2, 2, 3].
+// 3/4 is [1, 1, 1], 6/8 is [3, 3] and 7/8 might be [2, 2, 3]. It can also have accents, the strength of each note,
+// replacing those that follow from the groups.
 
 export const MIN_BPM = 20;
 export const MAX_BPM = 1000;
 export const MAX_TOP = 32;
 export const BOTTOMS = [1, 2, 4, 8, 16];
 
+// The strengths of a note, in the order that clicking goes through them.
+export const STRONG = 2, MEDIUM = 1, QUIET = 0, SILENT = -1;
+export const nextLevel = (level) => (level === SILENT ? STRONG : level - 1);
+
 export const isMeter = (m) => Number.isInteger(m?.top) && m.top >= 1 && m.top <= MAX_TOP && BOTTOMS.includes(m.bottom)
-  && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top;
+  && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top
+  && (m.accents === undefined || (Array.isArray(m.accents) && m.accents.length === m.top && m.accents.every((a) => [STRONG, MEDIUM, QUIET, SILENT].includes(a))));
 const sum = (ns) => ns.reduce((a, b) => a + b, 0);
 
 // The usual grouping: threes for compound meters (6, 9, 12, ... on top, and 3/8 and 3/16), otherwise a beat for
@@ -48,8 +54,20 @@ export function tempoNote({ bottom, groups }) {
   return { ...singleNote(count, bottom), count };
 }
 
-// How strong each note of a bar is: 2 for the start of the bar, 1 for the start of another beat, 0 in between.
-export const levels = ({ groups }) => groups.flatMap((g, i) => Array.from({ length: g }, (_, j) => (j ? 0 : i ? 1 : 2)));
+// How strong each note of a bar is from its groups alone: strong at the start of the bar, medium at the start of
+// another beat and quiet in between.
+export const defaultLevels = ({ groups }) => groups.flatMap((g, i) => Array.from({ length: g }, (_, j) => (j ? QUIET : i ? MEDIUM : STRONG)));
+export const levels = (meter) => meter.accents ?? defaultLevels(meter);
+
+// Change the strength of one note (in place, so a running clock picks it up), dropping accents that match the groups.
+export function setAccent(meter, index, level) {
+  const accents = levels(meter).with(index, level);
+  if (defaultLevels(meter).every((l, i) => l === accents[i])) delete meter.accents;
+  else meter.accents = accents;
+}
+
+// Whether each note of a bar starts a beat.
+export const beatStarts = ({ groups }) => groups.flatMap((g) => Array.from({ length: g }, (_, j) => j === 0));
 
 // The seconds from one note to the next.
 export const noteSeconds = (meter, bpm) => 60 / bpm / tempoNote(meter).count;
@@ -67,7 +85,7 @@ export class Clock {
 
   #use(meter) {
     this.meter = meter;
-    this.levels = levels(meter);
+    this.beats = beatStarts(meter);
     this.step = noteSeconds(meter, this.bpm);
   }
 
@@ -83,7 +101,7 @@ export class Clock {
     this.pending = meter;
   }
 
-  // The notes due before a time, each { time, index, level, meter }, leaving out any before now (when the caller
+  // The notes due before a time, each { time, index, level, beat, meter }, leaving out any before now (when the caller
   // was held up, so they're too late to play) while still counting them.
   take(until, now = -Infinity) {
     const notes = [];
@@ -92,9 +110,9 @@ export class Clock {
         this.#use(this.pending);
         this.pending = null;
       }
-      if (this.next >= now) notes.push({ time: this.next, index: this.index, level: this.levels[this.index], meter: this.meter });
+      if (this.next >= now) notes.push({ time: this.next, index: this.index, level: levels(this.meter)[this.index], beat: this.beats[this.index], meter: this.meter });
       this.next += this.step;
-      this.index = (this.index + 1) % this.levels.length;
+      this.index = (this.index + 1) % this.beats.length;
     }
     return notes;
   }
