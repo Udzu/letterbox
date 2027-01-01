@@ -1,4 +1,4 @@
-import { BOTTOMS, Clock, MAX_BPM, MAX_TOP, MIN_BPM, SILENT, beatStarts, defaultGroups, isMeter, levels, nextLevel, parseGroups, setAccent, tapTempo, tempoNote } from "./metronome.js";
+import { BOTTOMS, Clock, MAX_BPM, MAX_SPLIT, MAX_SWING, MAX_TOP, MIN_BPM, MIN_SWING, SILENT, TRIPLET_SWING, beatSizes, beatStarts, canSplit, canSwing, defaultGroups, isMeter, levels, nextLevel, parseGroups, setAccent, tapTempo, tempoNote } from "./metronome.js";
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS = "metronome-settings";
@@ -6,7 +6,7 @@ const PRESETS = ["2/4", "3/4", "4/4", "2/2", "6/8", "9/8", "12/8", "5/8", "7/8"]
 
 // ---- settings
 
-const DEFAULTS = { bpm: 120, meter: { top: 4, bottom: 4, groups: [1, 1, 1, 1] }, subdivisions: true, volume: 70 };
+const DEFAULTS = { bpm: 120, meter: { top: 4, bottom: 4, groups: [1, 1, 1, 1] }, swing: MIN_SWING, subdivisions: true, volume: 70 };
 const validBpm = (v) => Number.isInteger(v) && v >= MIN_BPM && v <= MAX_BPM;
 
 function loadSettings() {
@@ -15,6 +15,7 @@ function loadSettings() {
     const saved = JSON.parse(localStorage.getItem(SETTINGS)) ?? {};
     if (validBpm(saved.bpm)) s.bpm = saved.bpm;
     if (isMeter(saved.meter)) s.meter = saved.meter;
+    if (Number.isInteger(saved.swing) && saved.swing >= MIN_SWING && saved.swing <= MAX_SWING) s.swing = saved.swing;
     if (typeof saved.subdivisions === "boolean") s.subdivisions = saved.subdivisions;
     if (Number.isInteger(saved.volume) && saved.volume >= 0 && saved.volume <= 100) s.volume = saved.volume;
   } catch {}
@@ -95,7 +96,7 @@ async function start() {
   } finally {
     starting = false;
   }
-  clock = new Clock(settings.meter, settings.bpm, audio.context.currentTime + 0.06);
+  clock = new Clock(settings.meter, settings.bpm, audio.context.currentTime + 0.06, settings.swing);
   schedule();
   timer = setInterval(schedule, TICK);
   requestAnimationFrame(frame);
@@ -125,7 +126,7 @@ function frame() {
   if (current) {
     if (current.meter !== shown) buildBar(current.meter);
     // (lit for part of the note, so a bar of one note still flashes)
-    light(heard < current.time + clock.step * 0.7 ? current.index : null);
+    light(heard < current.time + current.seconds * 0.7 ? current.index : null);
   }
   requestAnimationFrame(frame);
 }
@@ -143,7 +144,7 @@ function buildBar(meter) {
   dots = [];
   lit = null;
   const beats = beatStarts(meter);
-  $("bar").replaceChildren(...meter.groups.map((size, beat) => {
+  $("bar").replaceChildren(...beatSizes(meter).map((size, beat) => {
     const group = document.createElement("span");
     group.className = "group";
     for (let i = 0; i < size; i++) {
@@ -163,7 +164,7 @@ function buildBar(meter) {
     }
     return group;
   }));
-  $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}`);
+  $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}${meter.split ? `, each split into ${meter.split}` : ""}`);
   renderAccents();
   renderPending();
 }
@@ -262,7 +263,10 @@ function setMeter(meter, from = null) {
   showGroupsError(false);
   for (const b of $("presets").children) b.setAttribute("aria-pressed", b.textContent === `${meter.top}/${meter.bottom}`);
   // with a beat on every note there's nothing between the beats
-  $("subdivisions").disabled = meter.groups.every((g) => g === 1);
+  $("subdivisions").disabled = beatSizes(meter).every((size) => size === 1);
+  $("split-label").hidden = !canSplit(meter);
+  $("split").value = meter.split ?? 1;
+  $("swing").disabled = !canSwing(meter);
   $("reset").hidden = !meter.accents;
   drawNote(tempoNote(meter));
   renderPending();
@@ -274,7 +278,11 @@ function showGroupsError(show) {
   $("groups-error").textContent = show ? `The beats need to add up to ${settings.meter.top}, such as ${defaultGroups(settings.meter.top, settings.meter.bottom).join("+")}.` : "";
 }
 
-const setSignature = (top, bottom, from) => setMeter({ top, bottom, groups: defaultGroups(top, bottom) }, from);
+// A meter with its beats split into this many notes, if they can be.
+const withSplit = (meter, split = 1) => (split > 1 && canSplit(meter) ? { ...meter, split } : meter);
+
+// (the split is kept where it can be, so trying 3/4 after 4/4 keeps the eighth notes)
+const setSignature = (top, bottom, from) => setMeter(withSplit({ top, bottom, groups: defaultGroups(top, bottom) }, settings.meter.split), from);
 
 $("presets").append(...PRESETS.map((name) => {
   const b = document.createElement("button");
@@ -302,10 +310,31 @@ $("groups").addEventListener("input", () => {
   else if (groups) setMeter({ top: settings.meter.top, bottom: settings.meter.bottom, groups }, $("groups"));
   else showGroupsError(true);
 });
+$("split").append(...Array.from({ length: MAX_SPLIT }, (_, i) => new Option(i + 1, i + 1)));
+$("split").addEventListener("change", () => {
+  const { top, bottom, groups } = settings.meter;
+  setMeter(withSplit({ top, bottom, groups }, Number($("split").value)));
+});
 // an unfinished grouping goes back to the one in use
 $("groups").addEventListener("change", () => {
   $("groups").value = settings.meter.groups.join("+");
   showGroupsError(false);
+});
+
+// ---- swing
+
+const SWING_NAMES = { [MIN_SWING]: " (even)", [TRIPLET_SWING]: " (triplet)", [MAX_SWING]: " (dotted)" };
+
+function renderSwing() {
+  const text = `${settings.swing}%${SWING_NAMES[settings.swing] ?? ""}`;
+  $("swing-value").textContent = text;
+  $("swing").setAttribute("aria-valuetext", text);
+}
+$("swing").addEventListener("input", () => {
+  settings.swing = $("swing").valueAsNumber;
+  clock?.setSwing(settings.swing);
+  renderSwing();
+  saveSettings();
 });
 
 // ---- the rest
@@ -337,6 +366,11 @@ document.addEventListener("keydown", (e) => {
 $("bpm").min = MIN_BPM;
 $("bpm").max = MAX_BPM;
 $("slider").max = SLIDER;
+$("swing").min = MIN_SWING;
+$("swing").max = MAX_SWING;
+$("swing").value = settings.swing;
+$("swing-marks").append(...[MIN_SWING, TRIPLET_SWING, MAX_SWING].map((v) => new Option("", v)));
+renderSwing();
 $("subdivisions").checked = settings.subdivisions;
 $("volume").value = settings.volume;
 setTempo(settings.bpm);
