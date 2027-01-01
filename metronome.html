@@ -1,0 +1,562 @@
+<!doctype html>
+<!-- Generated from src/metronome/metronome.template.html by scripts/build.mjs: do not edit -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Metronome</title>
+<style>
+  /* (no double-tap zoom on phones, as the tempo is tapped; pinch zoom still works) */
+  html { touch-action: manipulation; }
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  .intro { margin: 0 0 16px; color: #666; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+  label { color: #444; }
+  select, button, input { font: inherit; font-size: 1rem; }
+  button { cursor: pointer; }
+  h2 { font-size: 1rem; margin: 20px 0 8px; color: #333; }
+  .note { margin: 0 0 10px; color: #666; font-size: 0.9rem; }
+
+  /* the bar: a circle for each note, larger on the beats, in a group for each beat */
+  #bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px 22px;
+    min-height: 64px;
+    padding: 20px 12px;
+    border-radius: 8px;
+    background: #222;
+  }
+  .group { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+  .dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #3a3f4b;
+    color: #b4bac6;
+    font-weight: 600;
+  }
+  .dot.level1 { width: 46px; height: 46px; }
+  .dot.level2 { width: 58px; height: 58px; border: 3px solid #ff8a3d; }
+  .dot.lit { background: #4fc3ff; color: #000; }
+  .dot.level0.lit { background: #d5dae4; }
+  .dot.level2.lit { background: #ff8a3d; }
+  #pending { min-height: 1.3em; margin: 6px 0; text-align: center; }
+
+  #start { min-width: 7em; padding: 8px 20px; border: 1px solid #1757c2; border-radius: 6px; background: #1757c2; color: #fff; font-size: 1.15rem; font-weight: 600; }
+  #start.running { background: #fff; color: #1757c2; }
+  #message:empty, #groups-error:empty { display: none; }
+  #message, #groups-error { color: #c00; }
+  #note { display: inline-flex; color: #000; }
+  .tempo { display: inline-flex; align-items: center; gap: 6px; }
+  #bpm { width: 4.2em; }
+  #slider { flex: 1 1 240px; min-width: 0; }
+  #top { width: 3.4em; }
+  #groups { width: 11em; max-width: 100%; box-sizing: border-box; }
+  #groups[aria-invalid="true"] { outline: 2px solid #c00; }
+  #presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #presets button { min-width: 3.2em; padding: 4px 8px; border: 1px solid #bbb; border-radius: 4px; background: #f4f4f4; color: #222; }
+  #presets button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;· <b>Metronome</b>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <a href="shading.html">Shading</a>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
+<main>
+  <p class="intro">A metronome for any time signature, with a click and a light for each note.</p>
+  <div id="bar" role="img"></div>
+  <p id="pending" class="note"></p>
+  <div class="row">
+    <button type="button" id="start" title="Start or stop (space)">Start</button>
+    <label>Volume <input type="range" id="volume" min="0" max="100" style="vertical-align: middle"></label>
+    <label title="Click on the notes between the beats too, such as the eighth notes in 6/8"><input type="checkbox" id="subdivisions"> Click between beats</label>
+  </div>
+  <p id="message" class="note" role="alert"></p>
+  <h2>Tempo</h2>
+  <div class="row">
+    <span class="tempo"><span id="note"></span> = <input type="number" id="bpm"> bpm</span>
+    <button type="button" id="tap" title="Tap a few times at the tempo you want">Tap tempo</button>
+    <input type="range" id="slider" min="0" aria-label="Tempo">
+  </div>
+  <h2>Time signature</h2>
+  <div id="presets" role="group" aria-label="Common time signatures"></div>
+  <div class="row">
+    <span><input type="number" id="top" min="1" aria-label="Notes in a bar"> / <select id="bottom" aria-label="Note length"></select></span>
+    <label title="How many notes each beat has, adding up to the top number">Beats <input type="text" id="groups" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <p id="groups-error" class="note" aria-live="polite"></p>
+  <p class="note">Beats can be different lengths: 7/8 can be 2+2+3 or 3+2+2. The tempo counts the note shown beside it, which in compound time such as 6/8 is the dotted beat.</p>
+</main>
+<script>
+(() => {
+  // src/shared/steppers.js
+  var STYLE = `
+  .stepper { display: inline-flex; align-items: stretch; gap: 4px; vertical-align: middle; }
+  .stepper > button { display: none; }
+  @media (pointer: coarse) {
+    .stepper > button {
+      display: block; min-width: 1.8em; padding: 0 4px; font: inherit; font-size: 1.1em; line-height: 1;
+      border: 1px solid #bbb; border-radius: 4px; background: #f4f4f4; color: #222;
+      touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    .stepper > button:active { background: #ddd; }
+    /* the buttons make typing rarer, so the inputs only need room for about four digits */
+    input[type="number"] { width: 3.2em !important; }
+    .stepper:has(input:disabled) > button { color: #bbb; background: #f8f8f8; }
+  }
+`;
+  var DELAY = 400;
+  var REPEAT = 100;
+  function stepped(input, direction) {
+    const before = input.value;
+    try {
+      if (direction > 0) input.stepUp();
+      else input.stepDown();
+    } catch {
+      const value = (Number(input.value) || 0) + direction;
+      const min = input.min === "" ? -Infinity : Number(input.min);
+      const max = input.max === "" ? Infinity : Number(input.max);
+      input.value = String(Math.min(max, Math.max(min, value)));
+    }
+    const after = input.value;
+    input.value = before;
+    return after === before ? null : after;
+  }
+  function addStepper(input) {
+    const wrapper = document.createElement("span");
+    wrapper.className = "stepper";
+    input.replaceWith(wrapper);
+    const minus = button("\u2212", "Decrease", -1);
+    const plus = button("+", "Increase", 1);
+    wrapper.append(input, minus, plus);
+    if (!input.hasAttribute("inputmode") && input.min !== "" && Number(input.min) >= 0) {
+      input.inputMode = input.step === "any" ? "decimal" : "numeric";
+    }
+    function button(text, label, direction) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.setAttribute("aria-label", label);
+      b.tabIndex = -1;
+      let timer = null;
+      let changed = false;
+      const step = () => {
+        const value = stepped(input, direction);
+        if (value === null) return stop();
+        input.value = value;
+        changed = true;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      const stop = () => {
+        clearTimeout(timer);
+        clearInterval(timer);
+        timer = null;
+      };
+      const release = () => {
+        stop();
+        if (changed) input.dispatchEvent(new Event("change", { bubbles: true }));
+        changed = false;
+      };
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (input.disabled) return;
+        b.setPointerCapture(e.pointerId);
+        step();
+        timer = setTimeout(() => timer = setInterval(step, REPEAT), DELAY);
+      });
+      b.addEventListener("pointerup", release);
+      b.addEventListener("pointercancel", release);
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+      return b;
+    }
+  }
+  var style = document.createElement("style");
+  style.textContent = STYLE;
+  document.head.append(style);
+  for (const input of document.querySelectorAll('input[type="number"]:not([data-no-stepper])')) addStepper(input);
+})();
+</script>
+<script>
+(() => {
+  // src/metronome/metronome.js
+  var MIN_BPM = 20;
+  var MAX_BPM = 1e3;
+  var MAX_TOP = 32;
+  var BOTTOMS = [1, 2, 4, 8, 16];
+  var isMeter = (m) => Number.isInteger(m?.top) && m.top >= 1 && m.top <= MAX_TOP && BOTTOMS.includes(m.bottom) && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top;
+  var sum = (ns) => ns.reduce((a, b) => a + b, 0);
+  function defaultGroups(top, bottom) {
+    const short = bottom >= 8;
+    if (top % 3 === 0 && (top > 3 || short)) return new Array(top / 3).fill(3);
+    if (!short || top === 1) return new Array(top).fill(1);
+    const groups = new Array(Math.floor(top / 2)).fill(2);
+    if (top % 2) groups[groups.length - 1] = 3;
+    return groups;
+  }
+  function parseGroups(text, top) {
+    const parts = text.trim().split(/\s*[+,]\s*|\s+/);
+    if (!parts.every((p) => /^\d{1,2}$/.test(p))) return null;
+    const groups = parts.map(Number);
+    return groups.every((g) => g >= 1) && sum(groups) === top ? groups : null;
+  }
+  function singleNote(count, bottom) {
+    const dotted = count % 3 === 0;
+    const note = bottom / (dotted ? count * 2 / 3 : count);
+    return BOTTOMS.includes(note) ? { note, dotted } : null;
+  }
+  function tempoNote({ bottom, groups }) {
+    const beat = groups.every((g) => g === groups[0]) && singleNote(groups[0], bottom);
+    if (beat) return { ...beat, count: groups[0] };
+    const count = bottom >= 8 ? 2 : 1;
+    return { ...singleNote(count, bottom), count };
+  }
+  var levels = ({ groups }) => groups.flatMap((g, i) => Array.from({ length: g }, (_, j) => j ? 0 : i ? 1 : 2));
+  var noteSeconds = (meter, bpm) => 60 / bpm / tempoNote(meter).count;
+  var Clock = class {
+    constructor(meter, bpm, start2) {
+      this.bpm = bpm;
+      this.next = start2;
+      this.index = 0;
+      this.pending = null;
+      this.#use(meter);
+    }
+    #use(meter) {
+      this.meter = meter;
+      this.levels = levels(meter);
+      this.step = noteSeconds(meter, this.bpm);
+    }
+    // Change the tempo now, including for the rest of the wait for the next note.
+    setTempo(bpm, now) {
+      if (this.next > now) this.next = now + (this.next - now) * this.bpm / bpm;
+      this.bpm = bpm;
+      this.step = noteSeconds(this.meter, bpm);
+    }
+    // Change the meter from the next bar.
+    setMeter(meter) {
+      this.pending = meter;
+    }
+    // The notes due before a time, each { time, index, level, meter }, leaving out any before now (when the caller
+    // was held up, so they're too late to play) while still counting them.
+    take(until, now = -Infinity) {
+      const notes = [];
+      while (this.next < until) {
+        if (this.index === 0 && this.pending) {
+          this.#use(this.pending);
+          this.pending = null;
+        }
+        if (this.next >= now) notes.push({ time: this.next, index: this.index, level: this.levels[this.index], meter: this.meter });
+        this.next += this.step;
+        this.index = (this.index + 1) % this.levels.length;
+      }
+      return notes;
+    }
+  };
+  function tapTempo(times) {
+    if (times.length < 2) return null;
+    const bpm = 6e4 * (times.length - 1) / (times.at(-1) - times[0]);
+    return Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(bpm)));
+  }
+
+  // src/metronome/page.js
+  var $ = (id) => document.getElementById(id);
+  var SETTINGS = "metronome-settings";
+  var PRESETS = ["2/4", "3/4", "4/4", "2/2", "6/8", "9/8", "12/8", "5/8", "7/8"];
+  var DEFAULTS = { bpm: 120, meter: { top: 4, bottom: 4, groups: [1, 1, 1, 1] }, subdivisions: true, volume: 70 };
+  var validBpm = (v) => Number.isInteger(v) && v >= MIN_BPM && v <= MAX_BPM;
+  function loadSettings() {
+    const s = { ...DEFAULTS };
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS)) ?? {};
+      if (validBpm(saved.bpm)) s.bpm = saved.bpm;
+      if (isMeter(saved.meter)) s.meter = saved.meter;
+      if (typeof saved.subdivisions === "boolean") s.subdivisions = saved.subdivisions;
+      if (Number.isInteger(saved.volume) && saved.volume >= 0 && saved.volume <= 100) s.volume = saved.volume;
+    } catch {
+    }
+    return s;
+  }
+  var settings = loadSettings();
+  var saveSettings = () => {
+    try {
+      localStorage.setItem(SETTINGS, JSON.stringify(settings));
+    } catch {
+    }
+  };
+  var CLICKS = [{ hz: 800, gain: 0.3 }, { hz: 1100, gain: 0.6 }, { hz: 1650, gain: 0.9 }];
+  var CLICK_SECONDS = 0.04;
+  var audio = null;
+  function makeAudio() {
+    const context = new AudioContext({ latencyHint: "interactive" });
+    const volume = context.createGain();
+    volume.gain.value = gainOf(settings.volume);
+    volume.connect(context.destination);
+    const clicks = CLICKS.map(({ hz, gain }) => {
+      const buffer = context.createBuffer(1, Math.ceil(CLICK_SECONDS * context.sampleRate), context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const t = i / context.sampleRate;
+        data[i] = gain * Math.sin(2 * Math.PI * hz * t) * Math.exp(-t * 130) * Math.min(1, t * 1e3);
+      }
+      return buffer;
+    });
+    return { context, volume, clicks };
+  }
+  var gainOf = (volume) => (volume / 100) ** 2;
+  function playClick(note) {
+    if (note.level === 0 && !settings.subdivisions) return;
+    const source = audio.context.createBufferSource();
+    source.buffer = audio.clicks[note.level];
+    source.connect(audio.volume);
+    source.start(note.time);
+    sources.add(source);
+    source.onended = () => sources.delete(source);
+  }
+  var TICK = 25;
+  var AHEAD = 0.1;
+  var AHEAD_HIDDEN = 2.5;
+  var clock = null;
+  var timer = null;
+  var queue = [];
+  var current = null;
+  var sources = /* @__PURE__ */ new Set();
+  var starting = false;
+  function schedule() {
+    const now = audio.context.currentTime;
+    for (const note of clock.take(now + (document.hidden ? AHEAD_HIDDEN : AHEAD), now)) {
+      playClick(note);
+      queue.push(note);
+    }
+  }
+  async function start() {
+    if (clock || starting) return;
+    starting = true;
+    $("message").textContent = "";
+    try {
+      audio ??= makeAudio();
+      await audio.context.resume();
+    } catch {
+      $("message").textContent = "This browser couldn't start the sound.";
+      return;
+    } finally {
+      starting = false;
+    }
+    clock = new Clock(settings.meter, settings.bpm, audio.context.currentTime + 0.06);
+    schedule();
+    timer = setInterval(schedule, TICK);
+    requestAnimationFrame(frame);
+    renderRunning();
+  }
+  function stop() {
+    if (!clock) return;
+    clearInterval(timer);
+    for (const source of sources) source.stop();
+    sources.clear();
+    clock = null;
+    queue = [];
+    current = null;
+    buildBar(settings.meter);
+    renderRunning();
+    audio.context.suspend();
+  }
+  var toggle = () => clock ? stop() : start();
+  function frame() {
+    if (!clock) return;
+    const heard = audio.context.currentTime - (audio.context.outputLatency || audio.context.baseLatency || 0);
+    while (queue.length && queue[0].time <= heard) current = queue.shift();
+    if (current) {
+      if (current.meter !== shown) buildBar(current.meter);
+      light(heard < current.time + clock.step * 0.7 ? current.index : null);
+    }
+    requestAnimationFrame(frame);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (clock) schedule();
+  });
+  var shown = null;
+  var dots = [];
+  var lit = null;
+  function buildBar(meter) {
+    shown = meter;
+    dots = [];
+    lit = null;
+    const strengths = levels(meter);
+    $("bar").replaceChildren(...meter.groups.map((size, beat) => {
+      const group = document.createElement("span");
+      group.className = "group";
+      for (let i = 0; i < size; i++) {
+        const dot = document.createElement("span");
+        dot.className = `dot level${strengths[dots.length]}`;
+        if (i === 0) dot.textContent = beat + 1;
+        dots.push(dot);
+        group.append(dot);
+      }
+      return group;
+    }));
+    $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}`);
+    renderPending();
+  }
+  function light(index) {
+    if (index === lit) return;
+    if (lit !== null) dots[lit].classList.remove("lit");
+    if (index !== null) dots[index].classList.add("lit");
+    lit = index;
+  }
+  var renderPending = () => {
+    $("pending").textContent = clock && settings.meter !== shown ? "The new time signature starts at the next bar." : "";
+  };
+  function renderRunning() {
+    $("start").textContent = clock ? "Stop" : "Start";
+    $("start").classList.toggle("running", Boolean(clock));
+  }
+  var NOTE_NAMES = { 1: "whole note", 2: "half note", 4: "quarter note", 8: "eighth note", 16: "sixteenth note" };
+  function drawNote({ note, dotted }) {
+    const flag = (y) => `<path d="M12.2 ${y}c.5 3.5 5 4 3.6 9" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
+    $("note").innerHTML = `<svg viewBox="0 0 23 26" width="23" height="26" aria-hidden="true">
+    <ellipse cx="8" cy="21" rx="4.6" ry="3.2" transform="rotate(-20 8 21)" fill="${note >= 4 ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.5"/>
+    ${note >= 2 ? '<path d="M12.4 20V2" stroke="currentColor" stroke-width="1.5"/>' : ""}${note >= 8 ? flag(2) : ""}${note >= 16 ? flag(7) : ""}
+    ${dotted ? '<circle cx="19" cy="21" r="1.7" fill="currentColor"/>' : ""}</svg>`;
+    const name = (dotted ? "dotted " : "") + NOTE_NAMES[note];
+    $("note").title = `The tempo counts ${name}s`;
+    $("bpm").setAttribute("aria-label", `Tempo, in ${name}s per minute`);
+  }
+  var SLIDER = 1e3;
+  var toSlider = (bpm) => Math.round(SLIDER * Math.log(bpm / MIN_BPM) / Math.log(MAX_BPM / MIN_BPM));
+  var fromSlider = (v) => Math.round(MIN_BPM * (MAX_BPM / MIN_BPM) ** (v / SLIDER));
+  function setTempo(bpm, from = null) {
+    settings.bpm = bpm;
+    clock?.setTempo(bpm, audio.context.currentTime);
+    if (from !== $("bpm")) $("bpm").value = bpm;
+    if (from !== $("slider")) $("slider").value = toSlider(bpm);
+    $("slider").setAttribute("aria-valuetext", `${bpm} bpm`);
+    saveSettings();
+  }
+  $("bpm").addEventListener("input", () => {
+    if (validBpm($("bpm").valueAsNumber)) setTempo($("bpm").valueAsNumber, $("bpm"));
+  });
+  $("bpm").addEventListener("change", () => {
+    const value = Math.round($("bpm").valueAsNumber);
+    setTempo(Number.isNaN(value) ? settings.bpm : Math.min(MAX_BPM, Math.max(MIN_BPM, value)));
+  });
+  $("slider").addEventListener("input", () => setTempo(fromSlider($("slider").valueAsNumber), $("slider")));
+  $("slider").addEventListener("keydown", (e) => {
+    const change = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (!change) return;
+    e.preventDefault();
+    setTempo(Math.min(MAX_BPM, Math.max(MIN_BPM, settings.bpm + change)));
+  });
+  var taps = [];
+  function tap(time) {
+    if (taps.length && time - taps.at(-1) > 6e4 / MIN_BPM + 200) taps = [];
+    taps = [...taps, time].slice(-8);
+    const bpm = tapTempo(taps);
+    if (bpm) setTempo(bpm);
+  }
+  $("tap").addEventListener("pointerdown", (e) => {
+    if (e.button === 0) tap(e.timeStamp);
+  });
+  $("tap").addEventListener("click", (e) => {
+    if (e.detail === 0) tap(e.timeStamp);
+  });
+  function setMeter(meter, from = null) {
+    settings.meter = meter;
+    if (clock) clock.setMeter(meter);
+    else buildBar(meter);
+    if (from !== $("top")) $("top").value = meter.top;
+    $("bottom").value = meter.bottom;
+    if (from !== $("groups")) $("groups").value = meter.groups.join("+");
+    showGroupsError(false);
+    for (const b of $("presets").children) b.setAttribute("aria-pressed", b.textContent === `${meter.top}/${meter.bottom}`);
+    $("subdivisions").disabled = meter.groups.every((g) => g === 1);
+    drawNote(tempoNote(meter));
+    renderPending();
+    saveSettings();
+  }
+  function showGroupsError(show) {
+    $("groups").setAttribute("aria-invalid", show);
+    $("groups-error").textContent = show ? `The beats need to add up to ${settings.meter.top}, such as ${defaultGroups(settings.meter.top, settings.meter.bottom).join("+")}.` : "";
+  }
+  var setSignature = (top, bottom, from) => setMeter({ top, bottom, groups: defaultGroups(top, bottom) }, from);
+  $("presets").append(...PRESETS.map((name) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name;
+    b.addEventListener("click", () => setSignature(...name.split("/").map(Number)));
+    return b;
+  }));
+  $("bottom").append(...BOTTOMS.map((n) => new Option(n, n)));
+  $("top").max = MAX_TOP;
+  $("top").addEventListener("input", () => {
+    const top = $("top").valueAsNumber;
+    if (Number.isInteger(top) && top >= 1 && top <= MAX_TOP && top !== settings.meter.top) setSignature(top, settings.meter.bottom, $("top"));
+  });
+  $("top").addEventListener("change", () => {
+    const top = Math.min(MAX_TOP, Math.max(1, Math.round($("top").valueAsNumber) || settings.meter.top));
+    if (top !== settings.meter.top) setSignature(top, settings.meter.bottom);
+    else $("top").value = top;
+  });
+  $("bottom").addEventListener("change", () => setSignature(settings.meter.top, Number($("bottom").value)));
+  $("groups").addEventListener("input", () => {
+    const groups = parseGroups($("groups").value, settings.meter.top);
+    if (groups) setMeter({ ...settings.meter, groups }, $("groups"));
+    else showGroupsError(true);
+  });
+  $("groups").addEventListener("change", () => {
+    $("groups").value = settings.meter.groups.join("+");
+    showGroupsError(false);
+  });
+  $("subdivisions").addEventListener("change", () => {
+    settings.subdivisions = $("subdivisions").checked;
+    saveSettings();
+  });
+  $("volume").addEventListener("input", () => {
+    settings.volume = $("volume").valueAsNumber;
+    audio?.volume.gain.setTargetAtTime(gainOf(settings.volume), audio.context.currentTime, 0.01);
+    saveSettings();
+  });
+  $("start").addEventListener("click", toggle);
+  document.addEventListener("click", (e) => {
+    if (e.detail > 0 && document.activeElement?.matches("button, input[type=checkbox]")) document.activeElement.blur();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== " " || e.ctrlKey || e.altKey || e.metaKey || e.target.closest("button, select, a, input[type=checkbox], input[type=text]")) return;
+    e.preventDefault();
+    if (!e.repeat) toggle();
+  });
+  $("bpm").min = MIN_BPM;
+  $("bpm").max = MAX_BPM;
+  $("slider").max = SLIDER;
+  $("subdivisions").checked = settings.subdivisions;
+  $("volume").value = settings.volume;
+  setTempo(settings.bpm);
+  setMeter(settings.meter);
+})();
+</script>
+<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
+</body>
+</html>
