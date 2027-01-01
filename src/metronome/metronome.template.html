@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>
+  // the service worker that keeps the site working offline (see scripts/build-sw.mjs); not over file://
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+<title>Metronome</title>
+<style>
+  /* (no double-tap zoom on phones, as the tempo is tapped; pinch zoom still works) */
+  html { touch-action: manipulation; }
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: #fff;
+    color: #000;
+    font-family: system-ui, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  .intro { margin: 0 0 16px; color: #666; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+  label { color: #444; }
+  select, button, input { font: inherit; font-size: 1rem; }
+  button { cursor: pointer; }
+  h2 { font-size: 1rem; margin: 20px 0 8px; color: #333; }
+  .note { margin: 0 0 10px; color: #666; font-size: 0.9rem; }
+
+  /* the bar: a circle for each note, larger on the beats, in a group for each beat */
+  #bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px 22px;
+    min-height: 64px;
+    padding: 20px 12px;
+    border-radius: 8px;
+    background: #222;
+  }
+  .group { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+  .dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #3a3f4b;
+    color: #b4bac6;
+    font-weight: 600;
+  }
+  .dot.level1 { width: 46px; height: 46px; }
+  .dot.level2 { width: 58px; height: 58px; border: 3px solid #ff8a3d; }
+  .dot.lit { background: #4fc3ff; color: #000; }
+  .dot.level0.lit { background: #d5dae4; }
+  .dot.level2.lit { background: #ff8a3d; }
+  #pending { min-height: 1.3em; margin: 6px 0; text-align: center; }
+
+  #start { min-width: 7em; padding: 8px 20px; border: 1px solid #1757c2; border-radius: 6px; background: #1757c2; color: #fff; font-size: 1.15rem; font-weight: 600; }
+  #start.running { background: #fff; color: #1757c2; }
+  #message:empty, #groups-error:empty { display: none; }
+  #message, #groups-error { color: #c00; }
+  #note { display: inline-flex; color: #000; }
+  .tempo { display: inline-flex; align-items: center; gap: 6px; }
+  #bpm { width: 4.2em; }
+  #slider { flex: 1 1 240px; min-width: 0; }
+  #top { width: 3.4em; }
+  #groups { width: 11em; max-width: 100%; box-sizing: border-box; }
+  #groups[aria-invalid="true"] { outline: 2px solid #c00; }
+  #presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #presets button { min-width: 3.2em; padding: 4px 8px; border: 1px solid #bbb; border-radius: 4px; background: #f4f4f4; color: #222; }
+  #presets button[aria-pressed="true"] { background: #1757c2; border-color: #1757c2; color: #fff; }
+
+  nav { margin: -24px 0 20px; text-align: center; font-size: 0.95rem; color: #666; padding: 10px 0; background: #fbf3e6; box-shadow: 0 0 0 100vmax #fbf3e6, 0 1px 0 100vmax #ecdcbf; clip-path: inset(0 -100vmax -1px); }
+  nav a, nav b { white-space: nowrap; }
+  nav a { color: #06c; }
+  nav b { color: #000; }
+  nav img { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+</style>
+</head>
+<body>
+<nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;· <b>Metronome</b>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <a href="shading.html">Shading</a>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
+<main>
+  <p class="intro">A metronome for any time signature, with a click and a light for each note.</p>
+  <div id="bar" role="img"></div>
+  <p id="pending" class="note"></p>
+  <div class="row">
+    <button type="button" id="start" title="Start or stop (space)">Start</button>
+    <label>Volume <input type="range" id="volume" min="0" max="100" style="vertical-align: middle"></label>
+    <label title="Click on the notes between the beats too, such as the eighth notes in 6/8"><input type="checkbox" id="subdivisions"> Click between beats</label>
+  </div>
+  <p id="message" class="note" role="alert"></p>
+  <h2>Tempo</h2>
+  <div class="row">
+    <span class="tempo"><span id="note"></span> = <input type="number" id="bpm"> bpm</span>
+    <button type="button" id="tap" title="Tap a few times at the tempo you want">Tap tempo</button>
+    <input type="range" id="slider" min="0" aria-label="Tempo">
+  </div>
+  <h2>Time signature</h2>
+  <div id="presets" role="group" aria-label="Common time signatures"></div>
+  <div class="row">
+    <span><input type="number" id="top" min="1" aria-label="Notes in a bar"> / <select id="bottom" aria-label="Note length"></select></span>
+    <label title="How many notes each beat has, adding up to the top number">Beats <input type="text" id="groups" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <p id="groups-error" class="note" aria-live="polite"></p>
+  <p class="note">Beats can be different lengths: 7/8 can be 2+2+3 or 3+2+2. The tempo counts the note shown beside it, which in compound time such as 6/8 is the dotted beat.</p>
+</main>
+<!-- @inline ../shared/steppers.js -->
+<!-- @inline page.js -->
+<footer style="margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; font-size: 0.8rem; color: #666">Unless otherwise stated, the content of this site is in the <a href="https://github.com/Udzu/letterbox/blob/main/LICENSE">public domain</a>. The site was implemented with the help of AI.</footer>
+</body>
+</html>

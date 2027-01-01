@@ -1,0 +1,81 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BOTTOMS, Clock, MAX_TOP, defaultGroups, isMeter, levels, noteSeconds, parseGroups, tapTempo, tempoNote } from "../src/metronome/metronome.js";
+
+const meter = (top, bottom, groups = defaultGroups(top, bottom)) => ({ top, bottom, groups });
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} isn't ${b}`);
+
+test("the usual groupings of simple, compound and irregular meters", () => {
+  const cases = { "4/4": "1+1+1+1", "3/4": "1+1+1", "2/2": "1+1", "6/8": "3+3", "9/8": "3+3+3", "12/8": "3+3+3+3", "6/4": "3+3", "3/8": "3", "5/8": "2+3", "7/8": "2+2+3", "8/8": "2+2+2+2", "5/4": "1+1+1+1+1", "1/8": "1" };
+  for (const [name, groups] of Object.entries(cases)) assert.equal(defaultGroups(...name.split("/").map(Number)).join("+"), groups, name);
+});
+
+test("every time signature has a valid default grouping and a note for its tempo", () => {
+  for (const bottom of BOTTOMS) for (let top = 1; top <= MAX_TOP; top++) {
+    for (const m of [meter(top, bottom), meter(top, bottom, [top])]) {
+      assert.ok(isMeter(m), `${top}/${bottom}`);
+      const { note, count } = tempoNote(m);
+      assert.ok(BOTTOMS.includes(note) && count >= 1, `${top}/${bottom}`);
+    }
+  }
+  assert.equal(isMeter(meter(7, 8, [2, 2])), false);
+  assert.equal(isMeter(null), false);
+});
+
+test("groupings are read with plus signs, commas or spaces, and must add up", () => {
+  assert.deepEqual(parseGroups("2+2+3", 7), [2, 2, 3]);
+  assert.deepEqual(parseGroups(" 3 + 2, 2 ", 7), [3, 2, 2]);
+  assert.deepEqual(parseGroups("3 2 2", 7), [3, 2, 2]);
+  for (const text of ["", "2+2", "2+2+", "0+7", "a", "-1+8", "2.5+4.5"]) assert.equal(parseGroups(text, 7), null, text);
+});
+
+test("the tempo counts the beat, or a plain note when beats differ", () => {
+  assert.deepEqual(tempoNote(meter(4, 4)), { note: 4, dotted: false, count: 1 });
+  assert.deepEqual(tempoNote(meter(2, 2)), { note: 2, dotted: false, count: 1 });
+  assert.deepEqual(tempoNote(meter(6, 8)), { note: 4, dotted: true, count: 3 });
+  assert.deepEqual(tempoNote(meter(7, 8)), { note: 4, dotted: false, count: 2 });
+  assert.deepEqual(tempoNote(meter(5, 4, [3, 2])), { note: 4, dotted: false, count: 1 });
+  assert.deepEqual(tempoNote(meter(5, 8, [5])), { note: 4, dotted: false, count: 2 }); // (no one note lasts five eighths)
+  close(noteSeconds(meter(6, 8), 60), 1 / 3);
+  close(noteSeconds(meter(7, 8), 120), 1 / 4);
+});
+
+test("levels mark the bar start, the other beats and the notes between", () => {
+  assert.deepEqual(levels(meter(7, 8)), [2, 0, 1, 0, 1, 0, 0]);
+});
+
+test("the clock gives each note once, however often it's asked", () => {
+  const clock = new Clock(meter(6, 8), 100, 1);
+  const notes = [];
+  for (let t = 0; t < 10; t += 0.033) notes.push(...clock.take(t));
+  notes.forEach((n, i) => { close(n.time, 1 + i * 0.2); assert.equal(n.index, i % 6); });
+  assert.ok(notes.length >= 44);
+});
+
+test("a tempo change applies to the rest of the current wait", () => {
+  const clock = new Clock(meter(4, 4), 20, 0);
+  clock.take(0.1);
+  clock.setTempo(60, 1.5); // halfway through a 3 second note, so half a 1 second note is left
+  assert.deepEqual(clock.take(3.1).map((n) => n.time), [2, 3]);
+});
+
+test("a new meter starts at the next bar", () => {
+  const clock = new Clock(meter(3, 4), 60, 0);
+  clock.take(0.5);
+  clock.setMeter(meter(6, 8));
+  const notes = clock.take(4.1);
+  assert.deepEqual(notes.map((n) => [n.index, n.meter.top]), [[1, 3], [2, 3], [0, 6], [1, 6], [2, 6], [3, 6]]);
+  close(notes[3].time, 3 + 1 / 3);
+});
+
+test("notes missed while held up are counted but not given", () => {
+  const notes = new Clock(meter(4, 4), 60, 0).take(6.5, 5);
+  assert.deepEqual(notes.map((n) => [n.time, n.index]), [[5, 1], [6, 2]]);
+});
+
+test("tapped tempos are averaged and kept in range", () => {
+  assert.equal(tapTempo([0]), null);
+  assert.equal(tapTempo([0, 480, 1000]), 120);
+  assert.equal(tapTempo([0, 10]), 1000);
+  assert.equal(tapTempo([0, 3100]), 20);
+});
