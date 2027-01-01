@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOTTOMS, Clock, MAX_TOP, defaultGroups, isMeter, levels, noteSeconds, parseGroups, tapTempo, tempoNote } from "../src/metronome/metronome.js";
+import { BOTTOMS, Clock, MAX_TOP, beatStarts, defaultGroups, isMeter, levels, nextLevel, noteSeconds, parseGroups, setAccent, tapTempo, tempoNote } from "../src/metronome/metronome.js";
 
 const meter = (top, bottom, groups = defaultGroups(top, bottom)) => ({ top, bottom, groups });
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} isn't ${b}`);
@@ -78,4 +78,31 @@ test("tapped tempos are averaged and kept in range", () => {
   assert.equal(tapTempo([0, 480, 1000]), 120);
   assert.equal(tapTempo([0, 10]), 1000);
   assert.equal(tapTempo([0, 3100]), 20);
+});
+
+test("clicking goes through strong, medium, quiet and silent", () => {
+  assert.deepEqual([2, 1, 0, -1].map(nextLevel), [1, 0, -1, 2]);
+});
+
+test("accents replace the usual levels, until they match them again", () => {
+  const m = meter(4, 4);
+  setAccent(m, 0, -1);
+  setAccent(m, 1, 2);
+  assert.deepEqual(levels(m), [-1, 2, 1, 1]);
+  assert.ok(isMeter(m));
+  setAccent(m, 0, 2);
+  setAccent(m, 1, 1);
+  assert.equal(m.accents, undefined);
+  assert.equal(isMeter({ ...m, accents: [2, 1] }), false);
+  assert.equal(isMeter({ ...m, accents: [3, 1, 1, 1] }), false);
+});
+
+test("a running clock uses changed accents at once, and where the beats are doesn't change", () => {
+  const m = meter(6, 8);
+  const clock = new Clock(m, 60, 0);
+  clock.take(0.5);
+  setAccent(m, 2, 2);
+  setAccent(m, 3, -1);
+  assert.deepEqual(clock.take(1.9).map((n) => [n.level, n.beat]), [[2, false], [-1, true], [0, false], [0, false]]);
+  assert.deepEqual(beatStarts(m), [true, false, false, true, false, false]);
 });

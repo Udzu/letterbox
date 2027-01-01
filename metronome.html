@@ -45,23 +45,33 @@
     background: #222;
   }
   .group { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+  /* size shows where the beats are, and colour how strong each note is */
   .dot {
+    --colour: #b4bac6;
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
     width: 22px;
     height: 22px;
+    padding: 0;
+    border: 2px solid var(--colour);
     border-radius: 50%;
     background: #3a3f4b;
-    color: #b4bac6;
+    color: #d5dae4;
     font-weight: 600;
   }
-  .dot.level1 { width: 46px; height: 46px; }
-  .dot.level2 { width: 58px; height: 58px; border: 3px solid #ff8a3d; }
-  .dot.lit { background: #4fc3ff; color: #000; }
-  .dot.level0.lit { background: #d5dae4; }
-  .dot.level2.lit { background: #ff8a3d; }
+  .dot::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; } /* a larger area to tap */
+  .dot:disabled { cursor: default; }
+  .dot:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .dot.beat { width: 46px; height: 46px; border-width: 3px; }
+  .dot.first { width: 58px; height: 58px; }
+  .dot[data-level="strong"] { --colour: #ff8a3d; }
+  .dot[data-level="medium"] { --colour: #4fc3ff; }
+  .dot[data-level="silent"] { --colour: #7d8494; border-style: dashed; background: none; }
+  .dot.lit { background: var(--colour); color: #000; }
+  .dot[data-level="silent"].lit { background: #50576a; color: #d5dae4; }
   #pending { min-height: 1.3em; margin: 6px 0; text-align: center; }
 
   #start { min-width: 7em; padding: 8px 20px; border: 1px solid #1757c2; border-radius: 6px; background: #1757c2; color: #fff; font-size: 1.15rem; font-weight: 600; }
@@ -89,13 +99,14 @@
 <body>
 <nav><div><a href="index.html" title="Letterbox"><img src="icons/icon.svg" alt="Letterbox"></a> &nbsp;|&nbsp; <a href="letters.html">Letters</a>&nbsp;· <a href="maths.html" style="font-weight: bold">Maths</a>&nbsp;· <a href="playlists.html">Playlists</a></div><div class="pages" style="margin-top: 3px"><a href="automata.html">Automata</a>&nbsp;· <a href="dates.html">Dates</a>&nbsp;· <a href="dice.html">Dice</a>&nbsp;· <a href="lsystems.html">L-Systems</a>&nbsp;· <b>Metronome</b>&nbsp;&nbsp;|&nbsp; <a href="numbers.html">Numbers</a>&nbsp;· <a href="shading.html">Shading</a>&nbsp;· <a href="squares.html">Squares</a>&nbsp;· <a href="toggles.html">Toggles</a></div></nav>
 <main>
-  <p class="intro">A metronome for any time signature, with a click and a light for each note.</p>
-  <div id="bar" role="img"></div>
+  <p class="intro">A metronome for any time signature, with a click and a light for each note. Click a circle to make its note strong, medium, quiet or silent.</p>
+  <div id="bar" role="group"></div>
   <p id="pending" class="note"></p>
   <div class="row">
     <button type="button" id="start" title="Start or stop (space)">Start</button>
     <label>Volume <input type="range" id="volume" min="0" max="100" style="vertical-align: middle"></label>
     <label title="Click on the notes between the beats too, such as the eighth notes in 6/8"><input type="checkbox" id="subdivisions"> Click between beats</label>
+    <button type="button" id="reset" title="Go back to the usual accents for these beats" hidden>Reset accents</button>
   </div>
   <p id="message" class="note" role="alert"></p>
   <h2>Tempo</h2>
@@ -209,7 +220,12 @@
   var MAX_BPM = 1e3;
   var MAX_TOP = 32;
   var BOTTOMS = [1, 2, 4, 8, 16];
-  var isMeter = (m) => Number.isInteger(m?.top) && m.top >= 1 && m.top <= MAX_TOP && BOTTOMS.includes(m.bottom) && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top;
+  var STRONG = 2;
+  var MEDIUM = 1;
+  var QUIET = 0;
+  var SILENT = -1;
+  var nextLevel = (level) => level === SILENT ? STRONG : level - 1;
+  var isMeter = (m) => Number.isInteger(m?.top) && m.top >= 1 && m.top <= MAX_TOP && BOTTOMS.includes(m.bottom) && Array.isArray(m.groups) && m.groups.every((g) => Number.isInteger(g) && g >= 1) && sum(m.groups) === m.top && (m.accents === void 0 || Array.isArray(m.accents) && m.accents.length === m.top && m.accents.every((a) => [STRONG, MEDIUM, QUIET, SILENT].includes(a)));
   var sum = (ns) => ns.reduce((a, b) => a + b, 0);
   function defaultGroups(top, bottom) {
     const short = bottom >= 8;
@@ -236,7 +252,14 @@
     const count = bottom >= 8 ? 2 : 1;
     return { ...singleNote(count, bottom), count };
   }
-  var levels = ({ groups }) => groups.flatMap((g, i) => Array.from({ length: g }, (_, j) => j ? 0 : i ? 1 : 2));
+  var defaultLevels = ({ groups }) => groups.flatMap((g, i) => Array.from({ length: g }, (_, j) => j ? QUIET : i ? MEDIUM : STRONG));
+  var levels = (meter) => meter.accents ?? defaultLevels(meter);
+  function setAccent(meter, index, level) {
+    const accents = levels(meter).with(index, level);
+    if (defaultLevels(meter).every((l, i) => l === accents[i])) delete meter.accents;
+    else meter.accents = accents;
+  }
+  var beatStarts = ({ groups }) => groups.flatMap((g) => Array.from({ length: g }, (_, j) => j === 0));
   var noteSeconds = (meter, bpm) => 60 / bpm / tempoNote(meter).count;
   var Clock = class {
     constructor(meter, bpm, start2) {
@@ -248,7 +271,7 @@
     }
     #use(meter) {
       this.meter = meter;
-      this.levels = levels(meter);
+      this.beats = beatStarts(meter);
       this.step = noteSeconds(meter, this.bpm);
     }
     // Change the tempo now, including for the rest of the wait for the next note.
@@ -261,7 +284,7 @@
     setMeter(meter) {
       this.pending = meter;
     }
-    // The notes due before a time, each { time, index, level, meter }, leaving out any before now (when the caller
+    // The notes due before a time, each { time, index, level, beat, meter }, leaving out any before now (when the caller
     // was held up, so they're too late to play) while still counting them.
     take(until, now = -Infinity) {
       const notes = [];
@@ -270,9 +293,9 @@
           this.#use(this.pending);
           this.pending = null;
         }
-        if (this.next >= now) notes.push({ time: this.next, index: this.index, level: this.levels[this.index], meter: this.meter });
+        if (this.next >= now) notes.push({ time: this.next, index: this.index, level: levels(this.meter)[this.index], beat: this.beats[this.index], meter: this.meter });
         this.next += this.step;
-        this.index = (this.index + 1) % this.levels.length;
+        this.index = (this.index + 1) % this.beats.length;
       }
       return notes;
     }
@@ -329,7 +352,7 @@
   }
   var gainOf = (volume) => (volume / 100) ** 2;
   function playClick(note) {
-    if (note.level === 0 && !settings.subdivisions) return;
+    if (note.level === SILENT || !note.beat && !settings.subdivisions) return;
     const source = audio.context.createBufferSource();
     source.buffer = audio.clicks[note.level];
     source.connect(audio.volume);
@@ -405,21 +428,39 @@
     shown = meter;
     dots = [];
     lit = null;
-    const strengths = levels(meter);
+    const beats = beatStarts(meter);
     $("bar").replaceChildren(...meter.groups.map((size, beat) => {
       const group = document.createElement("span");
       group.className = "group";
       for (let i = 0; i < size; i++) {
-        const dot = document.createElement("span");
-        dot.className = `dot level${strengths[dots.length]}`;
+        const dot = document.createElement("button");
+        const index = dots.length;
+        dot.type = "button";
+        dot.className = index === 0 ? "dot beat first" : beats[index] ? "dot beat" : "dot";
+        dot.dataset.name = `Beat ${beat + 1}${i ? `, note ${i + 1}` : ""}`;
         if (i === 0) dot.textContent = beat + 1;
+        dot.addEventListener("click", () => {
+          setAccent(meter, index, nextLevel(levels(meter)[index]));
+          renderAccents();
+          saveSettings();
+        });
         dots.push(dot);
         group.append(dot);
       }
       return group;
     }));
     $("bar").setAttribute("aria-label", `A bar of ${meter.top}/${meter.bottom}, in beats of ${meter.groups.join(" + ")}`);
+    renderAccents();
     renderPending();
+  }
+  var LEVEL_NAMES = { 2: "strong", 1: "medium", 0: "quiet", [SILENT]: "silent" };
+  function renderAccents() {
+    levels(shown).forEach((level, i) => {
+      dots[i].dataset.level = LEVEL_NAMES[level];
+      dots[i].setAttribute("aria-label", `${dots[i].dataset.name}: ${LEVEL_NAMES[level]}`);
+      dots[i].title = `${dots[i].dataset.name}: ${LEVEL_NAMES[level]} (click to change)`;
+    });
+    $("reset").hidden = !settings.meter.accents;
   }
   function light(index) {
     if (index === lit) return;
@@ -427,9 +468,11 @@
     if (index !== null) dots[index].classList.add("lit");
     lit = index;
   }
-  var renderPending = () => {
-    $("pending").textContent = clock && settings.meter !== shown ? "The new time signature starts at the next bar." : "";
-  };
+  function renderPending() {
+    const pending = Boolean(clock) && settings.meter !== shown;
+    $("pending").textContent = pending ? "The new time signature starts at the next bar." : "";
+    for (const dot of dots) dot.disabled = pending;
+  }
   function renderRunning() {
     $("start").textContent = clock ? "Stop" : "Start";
     $("start").classList.toggle("running", Boolean(clock));
@@ -493,6 +536,7 @@
     showGroupsError(false);
     for (const b of $("presets").children) b.setAttribute("aria-pressed", b.textContent === `${meter.top}/${meter.bottom}`);
     $("subdivisions").disabled = meter.groups.every((g) => g === 1);
+    $("reset").hidden = !meter.accents;
     drawNote(tempoNote(meter));
     renderPending();
     saveSettings();
@@ -523,7 +567,8 @@
   $("bottom").addEventListener("change", () => setSignature(settings.meter.top, Number($("bottom").value)));
   $("groups").addEventListener("input", () => {
     const groups = parseGroups($("groups").value, settings.meter.top);
-    if (groups) setMeter({ ...settings.meter, groups }, $("groups"));
+    if (groups?.join() === settings.meter.groups.join()) showGroupsError(false);
+    else if (groups) setMeter({ top: settings.meter.top, bottom: settings.meter.bottom, groups }, $("groups"));
     else showGroupsError(true);
   });
   $("groups").addEventListener("change", () => {
@@ -537,6 +582,11 @@
   $("volume").addEventListener("input", () => {
     settings.volume = $("volume").valueAsNumber;
     audio?.volume.gain.setTargetAtTime(gainOf(settings.volume), audio.context.currentTime, 0.01);
+    saveSettings();
+  });
+  $("reset").addEventListener("click", () => {
+    delete settings.meter.accents;
+    renderAccents();
     saveSettings();
   });
   $("start").addEventListener("click", toggle);

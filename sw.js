@@ -19,7 +19,7 @@ const FILES = {
   "lipograms.html": "d542ebc56b81",
   "lsystems.html": "f7f20ae12b74",
   "maths.html": "2b7291d2d372",
-  "metronome.html": "71f690739d2f",
+  "metronome.html": "929ea15ee544",
   "numbers.html": "0b9cda6e029e",
   "palindromes.html": "dc523efec02a",
   "pangrams.html": "acb4fe7123c6",
